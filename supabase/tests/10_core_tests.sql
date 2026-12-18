@@ -160,23 +160,21 @@ end $$;
 
 -- ---------- money precision, partial payments, receipts ----------
 do $$ declare pay1 uuid; pay2 uuid; rc1 uuid; rc2 uuid; snap jsonb; begin
-  insert into public.payments(id,property_id,reservation_id,kind,method,amount,received_on,idempotency_key)
-   values ('a0000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a','70000000-0000-0000-0000-000000000001','deposit','transfer',1000.10,'2027-01-02',gen_random_uuid()) returning id into pay1;
-  insert into public.payments(id,property_id,reservation_id,kind,method,amount,received_on,idempotency_key)
-   values ('a0000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-00000000000a','70000000-0000-0000-0000-000000000001','payment','promptpay',0.20,'2027-01-10',gen_random_uuid()) returning id into pay2;
-  insert into public.payments(property_id,reservation_id,kind,method,amount,received_on,idempotency_key)
-   values ('20000000-0000-0000-0000-00000000000a','70000000-0000-0000-0000-000000000001','refund','transfer',0.10,'2027-01-11',gen_random_uuid());
+  pay1 := public.record_payment('70000000-0000-0000-0000-000000000001', jsonb_build_object('kind','deposit','method','transfer','amount',1000.10,
+            'received_on','2026-01-02','idempotency_key','a1000000-0000-0000-0000-000000000001'));
+  pay2 := public.record_payment('70000000-0000-0000-0000-000000000001', jsonb_build_object('kind','payment','method','promptpay','amount',0.20,
+            'received_on','2026-01-10','idempotency_key','a1000000-0000-0000-0000-000000000002'));
+  perform public.record_payment('70000000-0000-0000-0000-000000000001', jsonb_build_object('kind','refund','method','transfer','amount',0.10,
+            'received_on','2026-01-11','idempotency_key','a1000000-0000-0000-0000-000000000003'));
   perform test.ok((select received from public.reservation_balances where reservation_id='70000000-0000-0000-0000-000000000001') = 1000.20,
     'deposit 1000.10 + payment 0.20 - refund 0.10 = 1000.20 exactly');
   perform test.ok((select outstanding from public.reservation_balances where reservation_id='70000000-0000-0000-0000-000000000001') = 2491.87,
     'outstanding = (3600.10 - 108.03) - 1000.20 = 2491.87');
-  begin
-    insert into public.transactions(property_id,type,category,amount,occurred_on,idempotency_key)
-     values ('20000000-0000-0000-0000-00000000000a','expense','utilities',1450.50,'2027-01-05','90000000-0000-0000-0000-0000000000ee');
-    insert into public.transactions(property_id,type,category,amount,occurred_on,idempotency_key)
-     values ('20000000-0000-0000-0000-00000000000a','expense','utilities',1450.50,'2027-01-05','90000000-0000-0000-0000-0000000000ee');
-    perform test.ok(false,'same expense form submitted twice is rejected');
-  exception when unique_violation then perform test.ok(true,'same expense form submitted twice is rejected'); end;
+  perform test.ok(public.record_expense('20000000-0000-0000-0000-00000000000a', jsonb_build_object('category','utilities','amount',1450.50,
+      'occurred_on','2026-01-05','idempotency_key','90000000-0000-0000-0000-0000000000ee'))
+    = public.record_expense('20000000-0000-0000-0000-00000000000a', jsonb_build_object('category','utilities','amount',1450.50,
+      'occurred_on','2026-01-05','idempotency_key','90000000-0000-0000-0000-0000000000ee')), 'same expense form submitted twice is recorded once');
+  perform test.ok((select count(*) from public.transactions where idempotency_key='90000000-0000-0000-0000-0000000000ee') = 1, 'only one expense row exists');
 
   rc1 := public.issue_receipt(pay1,'th');
   rc2 := public.issue_receipt(pay2,'en');
@@ -480,6 +478,127 @@ select test.as_user('00000000-0000-0000-0000-0000000000b1');
 do $$ declare t date := (now() at time zone 'Asia/Bangkok')::date; begin
   perform test.ok((select count(*) from public.work_board('20000000-0000-0000-0000-00000000000a', t - 30, t + 90)) = 0, 'owner of B sees nothing of A on the work board');
   perform test.ok((select count(*) from public.equipment_status('20000000-0000-0000-0000-00000000000a')) = 0, 'owner of B sees no lockers or bikes of A');
+end $$;
+
+-- ---------- 1F: payments, receipts, expenses, monthly report ----------
+select test.as_user('00000000-0000-0000-0000-0000000000a1');
+do $$ declare bk uuid := '70000000-0000-0000-0000-000000000001'; p1 uuid; p2 uuid; rf uuid; rc uuid; rc2 uuid; n1 text; e uuid; j jsonb;
+  pay jsonb := jsonb_build_object('kind','payment','method','cash','amount',500,'received_on','2026-02-03');
+begin
+  begin
+    perform public.record_payment(bk, pay || jsonb_build_object('idempotency_key', gen_random_uuid(), 'received_on', '2099-01-01'));
+    perform test.ok(false, 'payment date in the future is rejected');
+  exception when others then perform test.ok(sqlerrm = 'payment date cannot be in the future', 'payment date in the future is rejected', sqlerrm); end;
+  begin
+    perform public.record_payment(bk, pay || jsonb_build_object('idempotency_key', gen_random_uuid(), 'amount', 10.555));
+    perform test.ok(false, 'more than 2 decimals is rejected');
+  exception when others then perform test.ok(sqlerrm = 'invalid amount', 'more than 2 decimals is rejected', sqlerrm); end;
+  begin
+    perform public.record_payment('70000000-0000-0000-0000-000000000002', pay || jsonb_build_object('idempotency_key', gen_random_uuid(), 'kind', 'channel_payout'));
+    perform test.ok(false, 'Airbnb payout only on Airbnb bookings');
+  exception when others then perform test.ok(sqlerrm = 'payouts are for Airbnb bookings only', 'Airbnb payout only on Airbnb bookings', sqlerrm); end;
+  p1 := public.record_payment(bk, pay || jsonb_build_object('idempotency_key', 'a2000000-0000-0000-0000-000000000001'));
+  perform test.ok(p1 = public.record_payment(bk, pay || jsonb_build_object('idempotency_key', 'a2000000-0000-0000-0000-000000000001')),
+    'double tap on Save records the payment once');
+  begin
+    perform public.record_payment(bk, pay || jsonb_build_object('idempotency_key', gen_random_uuid()));
+    perform test.ok(false, 'same amount same day is flagged as a possible duplicate');
+  exception when others then perform test.ok(sqlerrm = 'possible duplicate payment', 'same amount same day is flagged as a possible duplicate', sqlerrm); end;
+  p2 := public.record_payment(bk, pay || jsonb_build_object('idempotency_key', gen_random_uuid(), 'allow_duplicate', true));
+  perform test.ok(p2 is not null, 'a real second payment can be confirmed as not a duplicate');
+  begin
+    perform public.record_payment(bk, pay || jsonb_build_object('idempotency_key', gen_random_uuid(), 'kind', 'refund', 'amount', 99999));
+    perform test.ok(false, 'refund cannot exceed money received');
+  exception when others then perform test.ok(sqlerrm = 'refund is more than the money received', 'refund cannot exceed money received', sqlerrm); end;
+
+  rc := public.issue_receipt(p1, 'th');
+  n1 := (select number from public.receipts where id = rc);
+  perform test.ok(n1 ~ '^TA[0-9]{4}-[0-9]{4}$', 'receipt number has prefix-year-sequence', n1);
+  perform test.ok(public.issue_receipt(p1, 'en') = rc, 'English copy uses the same receipt number');
+  perform public.void_payment(p1, 'test: entered by mistake');
+  perform test.ok((select voided_at is not null from public.receipts where id = rc), 'voiding a payment voids its receipt');
+  perform test.ok((select received from public.reservation_balances where reservation_id = bk) = 1500.20, 'voided payment no longer counts (1000.20 + 500)');
+  begin
+    perform public.issue_receipt(p1, 'th');
+    perform test.ok(false, 'no receipt for a voided payment');
+  exception when others then perform test.ok(true, 'no receipt for a voided payment'); end;
+  rc := public.issue_receipt(p2, 'th');
+  perform public.void_receipt(rc, 'test: wrong name');
+  rc2 := public.issue_receipt(p2, 'th');
+  perform test.ok(rc2 <> rc and (select number from public.receipts where id = rc2) <> (select number from public.receipts where id = rc),
+    're-issuing after a void gives a new number, the old one stays on record');
+  rf := public.record_payment(bk, pay || jsonb_build_object('idempotency_key', gen_random_uuid(), 'kind', 'refund', 'amount', 1500.20, 'received_on', '2026-02-04'));
+  begin
+    perform public.void_payment(p2, 'test');
+    perform test.ok(false, 'cannot void a payment that a refund depends on');
+  exception when others then perform test.ok(sqlerrm = 'void the refund first', 'cannot void a payment that a refund depends on', sqlerrm); end;
+  begin
+    insert into public.payments(property_id, reservation_id, kind, method, amount, received_on, idempotency_key)
+    values ('20000000-0000-0000-0000-00000000000a', bk, 'payment', 'cash', 1, '2026-02-01', gen_random_uuid());
+    perform test.ok(false, 'payments cannot be written directly (only through checked functions)');
+  exception when insufficient_privilege then perform test.ok(true, 'payments cannot be written directly (only through checked functions)'); end;
+  begin
+    update public.payments set amount = 1 where id = p2;
+    perform test.ok(false, 'a payment amount cannot be edited');
+  exception when insufficient_privilege then perform test.ok(true, 'a payment amount cannot be edited'); end;
+
+  -- expenses
+  begin
+    perform public.record_expense('20000000-0000-0000-0000-00000000000a', jsonb_build_object('category','other','amount',50,'occurred_on','2026-02-05','idempotency_key',gen_random_uuid()));
+    perform test.ok(false, '"other" expense needs a description');
+  exception when others then perform test.ok(sqlerrm = 'please describe the expense', '"other" expense needs a description', sqlerrm); end;
+  e := public.record_expense('20000000-0000-0000-0000-00000000000a', jsonb_build_object('category','laundry','amount',120.25,'occurred_on','2026-02-05','idempotency_key',gen_random_uuid()));
+  perform public.record_expense('20000000-0000-0000-0000-00000000000a', jsonb_build_object('category','repair','amount',80,'occurred_on','2026-02-06','idempotency_key',gen_random_uuid()));
+  perform public.void_expense(e, 'test: duplicate bill');
+  begin
+    perform public.void_expense((select id from public.transactions where purchase_id is not null limit 1), 'test');
+    perform test.ok(false, 'a stock purchase expense is not voided from the money page');
+  exception when others then perform test.ok(sqlerrm = 'this expense comes from a stock purchase', 'a stock purchase expense is not voided from the money page', sqlerrm); end;
+
+  -- monthly report: Feb 2026 = +500 +500 (one voided) -1500.20 refund, expenses 80 (120.25 voided)
+  j := public.finance_month('20000000-0000-0000-0000-00000000000a', '2026-02-15');
+  perform test.ok((j->'cash'->>'received')::numeric = 500 and (j->'cash'->>'refunded')::numeric = 1500.20
+    and (j->'cash'->>'expenses')::numeric = 80 and (j->'cash'->>'net')::numeric = -1080.20, 'monthly cash report adds up (voided items excluded)', j->>'cash');
+  perform test.ok((j->'expenses_by_category'->>'repair')::numeric = 80 and not (j->'expenses_by_category' ? 'laundry'), 'expenses grouped by category');
+
+  -- a stay over month end is split by night: 3 nights, 2 in March
+  reset role;
+  insert into public.reservations(id, property_id, channel, check_in_date, check_out_date, adults, gross_amount, channel_fee)
+  values ('70000000-0000-0000-0000-0000000000f1', '20000000-0000-0000-0000-00000000000a', 'airbnb', '2027-03-30', '2027-04-02', 1, 3000, 300);
+  insert into public.reservation_rooms(property_id, reservation_id, room_id, check_in_date, check_out_date, guests_count)
+  values ('20000000-0000-0000-0000-00000000000a', '70000000-0000-0000-0000-0000000000f1', '30000000-0000-0000-0000-000000000103', '2027-03-30', '2027-04-02', 1);
+  set role authenticated;
+  j := public.finance_month('20000000-0000-0000-0000-00000000000a', '2027-03-01');
+  perform test.ok((j->'stays'->>'gross')::numeric = 2000 and (j->'stays'->>'channel_fee')::numeric = 200 and (j->'stays'->>'expected_net')::numeric = 1800
+    and (j->'stays'->>'room_nights')::int = 2 and (j->'stays'->>'available_room_nights')::int = 62, 'stay across month end is split by nights', j->>'stays');
+end $$;
+select test.as_user('00000000-0000-0000-0000-0000000000a2');
+do $$ begin
+  begin
+    perform public.record_payment('70000000-0000-0000-0000-000000000001', jsonb_build_object('kind','payment','method','cash','amount',1,'received_on','2026-02-01','idempotency_key',gen_random_uuid()));
+    perform test.ok(false, 'admin without money permission cannot record payments');
+  exception when insufficient_privilege then perform test.ok(true, 'admin without money permission cannot record payments'); end;
+  perform test.ok((select count(*) from public.payments) = 0, 'admin without money permission sees no payments');
+end $$;
+select test.as_user('00000000-0000-0000-0000-0000000000a3');
+do $$ begin
+  perform test.ok((select count(*) from public.payments) = 0 and (select count(*) from public.receipts) = 0, 'housekeeping sees no money');
+  begin
+    perform public.finance_month('20000000-0000-0000-0000-00000000000a', '2026-02-01');
+    perform test.ok(false, 'housekeeping cannot open the monthly report');
+  exception when insufficient_privilege then perform test.ok(true, 'housekeeping cannot open the monthly report'); end;
+end $$;
+select test.as_user('00000000-0000-0000-0000-0000000000b1');
+do $$ begin
+  begin
+    perform public.record_payment('70000000-0000-0000-0000-000000000001', jsonb_build_object('kind','payment','method','cash','amount',1,'received_on','2026-02-01','idempotency_key',gen_random_uuid()));
+    perform test.ok(false, 'owner of B cannot add a payment to a booking of A');
+  exception when insufficient_privilege then perform test.ok(true, 'owner of B cannot add a payment to a booking of A'); end;
+  begin
+    perform public.finance_month('20000000-0000-0000-0000-00000000000a', '2026-02-01');
+    perform test.ok(false, 'owner of B cannot see the report of A');
+  exception when insufficient_privilege then perform test.ok(true, 'owner of B cannot see the report of A'); end;
+  perform test.ok((select count(*) from public.payments where property_id = '20000000-0000-0000-0000-00000000000a') = 0, 'owner of B sees no payments of A');
 end $$;
 
 reset role;

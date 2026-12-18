@@ -43,7 +43,7 @@ export default async function ReceiptSettings({ searchParams }: PageProps<"/sett
         </fieldset>
         {canEdit && <button className="btn-primary w-full">{t("บันทึก", "Save")}</button>}
       </form>
-      <p className="text-xs text-mute">{t("การใส่โลโก้จะเพิ่มพร้อมระบบใบเสร็จ PDF ในงานย่อย 1F", "Logo upload arrives with PDF receipts in step 1F.")}</p>
+      <p className="text-xs text-mute">{t("ใบเสร็จยังไม่แสดงโลโก้ (เพิ่มได้ภายหลังถ้าต้องการ) ออกใบเสร็จได้จากหน้าการจอง ในส่วน การเงินของการจองนี้", "Receipts don't show a logo yet (can be added later). Issue receipts from a booking's Money section.")}</p>
     </div>
   );
 }

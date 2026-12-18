@@ -8,6 +8,7 @@ import { STATUS, CHANNEL, fmtDate, fmtMoney, nights, bookingWarnings } from "@/l
 import { BOOKING_COLS, guestsFor, type BookingRow } from "../data";
 import { addGuestAction, removeGuestAction, statusAction } from "../actions";
 import { Operations } from "./Operations";
+import { Payments } from "./Payments";
 
 export default async function BookingDetail({ params, searchParams }: PageProps<"/bookings/[id]">) {
   const { id } = await params;
@@ -92,6 +93,8 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
           {b.cancel_reason && <Row k={t("เหตุผลยกเลิก", "Cancel reason")} v={b.cancel_reason} />}
         </dl>
       </section>
+
+      <Payments supabase={supabase} prop={prop} b={b} lang={lang} dupError={sp.error === "possible duplicate payment"} />
 
       <Operations supabase={supabase} prop={prop} b={b} lang={lang} />
 

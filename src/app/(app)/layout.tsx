@@ -26,6 +26,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     { href: "/calendar", th: "ปฏิทิน", en: "Calendar", icon: "▦", show: true },
     { href: "/work", th: "งาน", en: "Work", icon: "✓", show: true },
     { href: "/stock", th: "สต๊อก", en: "Stock", icon: "▤", show: true },
+    { href: "/money", th: "การเงิน", en: "Money", icon: "฿", show: can(prop, "finance_view") },
   ].filter((n) => n.show);
 
   return (
@@ -45,7 +46,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <ul className="mx-auto flex max-w-3xl justify-around">
           {nav.map((n) => (
             <li key={n.href}>
-              <Link href={n.href} className="flex min-h-14 min-w-16 flex-col items-center justify-center text-xs text-mute">
+              <Link href={n.href} className="flex min-h-14 min-w-14 flex-col items-center justify-center text-xs text-mute">
                 <span aria-hidden className="text-lg leading-none">{n.icon}</span>
                 {t(n.th, n.en)}
               </Link>

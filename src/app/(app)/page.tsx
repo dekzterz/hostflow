@@ -79,8 +79,8 @@ export default async function Home() {
 
       <p className="text-xs text-mute">
         {t(
-          "เวอร์ชันนี้ถึงงานย่อย 1E: การจอง ปฏิทิน งานประจำวัน และสต๊อก ส่วนการเงิน ใบเสร็จ และ ตม.30 จะเพิ่มในงานย่อยถัดไป",
-          "This build covers up to step 1E: bookings, calendar, daily work and stock. Money, receipts and TM.30 arrive next.",
+          "เวอร์ชันนี้ถึงงานย่อย 1F: การจอง ปฏิทิน งานประจำวัน สต๊อก การเงิน และใบเสร็จ ส่วน ตม.30 และระบบสำรองข้อมูลจะเพิ่มในงานย่อยถัดไป",
+          "This build covers up to step 1F: bookings, calendar, daily work, stock, money and receipts. TM.30 and backups arrive next.",
         )}
       </p>
     </div>

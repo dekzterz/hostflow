@@ -46,3 +46,8 @@ body { font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; 
 @utility field { @apply block w-full min-h-11 rounded-xl border border-line bg-panel px-3 text-base text-ink; }
 @utility label { @apply mb-1 block text-sm text-mute; }
 @utility err { @apply rounded-xl bg-bad-bg px-3 py-2 text-sm text-bad; }
+
+@media print {
+  @page { margin: 12mm; }
+  body { background: #fff !important; }
+}
