@@ -27,7 +27,8 @@
    - `NEXT_PUBLIC_SUPABASE_URL` = Project URL ของ hostflow-dev
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` = Publishable key ของ hostflow-dev
    - `NEXT_PUBLIC_APP_ENV` = `demo`
-4. Deploy → ได้ลิงก์ `….vercel.app`
+4. กด Create Project ก่อน แล้วจึงกด Deploy (ห้ามกด Add ของ Supabase ในหน้านี้ เพราะจะสร้างฐานข้อมูลใหม่ซ้ำ) → ได้ลิงก์ `….vercel.app`
+   - ถ้าขึ้น "repository couldn't be found" ให้อนุญาต Vercel GitHub App เข้าถึง hostflow ที่ https://github.com/settings/installations
 5. บน iPhone เปิดลิงก์ใน Safari → ปุ่มแชร์ → "Add to Home Screen" จะได้ไอคอน HostFlow เหมือนแอป
 
 หมายเหตุ: Vercel Hobby ใช้ได้เฉพาะงานไม่เชิงพาณิชย์ ก่อนเปิดใช้จริงจะเลือกระหว่าง Cloudflare (ฟรี) หรือ Vercel Pro ร่วมกับคุณก่อน
