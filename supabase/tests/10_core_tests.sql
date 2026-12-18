@@ -388,6 +388,100 @@ do $$ begin
   exception when others then perform test.ok(true, 'owner of B cannot create bookings in A via RPC'); end;
 end $$;
 
+
+-- ---------- 1E: day-to-day work ----------
+reset role;
+insert into public.bicycles(id, property_id, name) values
+ ('60000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a','Test Bike 1');
+set role authenticated;
+select test.as_user('00000000-0000-0000-0000-0000000000a1');
+do $$ declare t date := (now() at time zone 'Asia/Bangkok')::date; rid uuid; rr uuid; a uuid; l uuid; x uuid; before numeric; c uuid; begin
+  begin
+    perform public.submit_stock_count('20000000-0000-0000-0000-00000000000a', true,
+      jsonb_build_array(jsonb_build_object('item_id','50000000-0000-0000-0000-000000000001','qty',10)));
+    perform test.ok(false, 'opening stock can only be confirmed once');
+  exception when others then perform test.ok(true, 'opening stock can only be confirmed once', sqlerrm); end;
+  select on_hand into before from public.inventory_levels where item_id = '50000000-0000-0000-0000-000000000005';
+  c := public.submit_stock_count('20000000-0000-0000-0000-00000000000a', false,
+      jsonb_build_array(jsonb_build_object('item_id','50000000-0000-0000-0000-000000000005','qty', before + 3)));
+  perform test.ok((select on_hand from public.inventory_levels where item_id = '50000000-0000-0000-0000-000000000005') = before + 3
+      and (select qty from public.stock_movements where count_id = c) = 3, 'a later count posts only the difference as an adjustment');
+
+  rid := public.save_reservation('20000000-0000-0000-0000-00000000000a', jsonb_build_object(
+    'channel','direct','room_id','30000000-0000-0000-0000-000000000101','check_in_date', t, 'check_out_date', t + 2, 'adults', 2));
+  select id into rr from public.reservation_rooms where reservation_id = rid;
+  x := public.add_welcome_extra(rr, '50000000-0000-0000-0000-000000000003', 2, 'birthday (test)');
+  perform test.ok((select qty from public.work_board('20000000-0000-0000-0000-00000000000a', t, t) b,
+      jsonb_to_recordset(b.needs) as n(item_id uuid, qty numeric) where b.reservation_room_id = rr and n.item_id = '50000000-0000-0000-0000-000000000003') = 4,
+      'one-off extra adds to the standard rule without changing it');
+  perform test.ok((select qty from public.welcome_rules where item_id = '50000000-0000-0000-0000-000000000003') = 1, 'standard rule unchanged');
+  perform public.prepare_welcome_set(rr);
+  begin
+    perform public.add_welcome_extra(rr, '50000000-0000-0000-0000-000000000003', 1, null);
+    perform test.ok(false, 'extras cannot be added after preparation');
+  exception when others then perform test.ok(true, 'extras cannot be added after preparation'); end;
+
+  -- lockers
+  a := public.assign_locker(rid, '40000000-0000-0000-0000-00000000000a', '4821');
+  perform test.ok(public.reveal_locker_pin(a) = '4821', 'locker code stored encrypted and revealed to an allowed user');
+  reset role;
+  perform test.ok((select position(convert_to('4821','UTF8') in pin_enc) = 0 from public.locker_assignments where id = a), 'locker code is not stored as plain text');
+  set role authenticated;
+  begin
+    perform public.assign_locker(rid, '40000000-0000-0000-0000-00000000000a', 'abc');
+    perform test.ok(false, 'locker code must be digits');
+  exception when others then perform test.ok(true, 'locker code must be digits'); end;
+
+  -- bicycles
+  begin
+    perform public.lend_bicycle(rid, '60000000-0000-0000-0000-000000000001');
+    perform test.ok(false, 'bicycles only for checked-in guests');
+  exception when others then perform test.ok(true, 'bicycles only for checked-in guests'); end;
+  perform public.set_reservation_status(rid, 'check_in');
+  l := public.lend_bicycle(rid, '60000000-0000-0000-0000-000000000001');
+  begin
+    perform public.lend_bicycle(rid, '60000000-0000-0000-0000-000000000001');
+    perform test.ok(false, 'the same bicycle cannot be lent twice');
+  exception when others then perform test.ok(sqlerrm = 'this bicycle is already out', 'the same bicycle cannot be lent twice', sqlerrm); end;
+  perform public.return_bicycle(l);
+  perform test.ok((select not in_use from public.equipment_status('20000000-0000-0000-0000-00000000000a') where id = '60000000-0000-0000-0000-000000000001'),
+    'returned bicycle is available again');
+
+  -- cleaning
+  begin
+    perform public.mark_room_cleaned(rr);
+    perform test.ok(false, 'a room cannot be marked clean while the guest is staying');
+  exception when others then perform test.ok(true, 'a room cannot be marked clean while the guest is staying'); end;
+  perform public.set_reservation_status(rid, 'check_out');
+  perform test.ok((select reset_pending from public.equipment_status('20000000-0000-0000-0000-00000000000a') where id = '40000000-0000-0000-0000-00000000000a'),
+    'after check-out the locker shows "change the code"');
+  perform public.confirm_locker_reset(a);
+  reset role;
+  perform test.ok((select pin_enc is null and not active from public.locker_assignments where id = a), 'after reset the old code is erased');
+  set role authenticated;
+  perform public.mark_room_cleaned(rr);
+  perform public.mark_room_cleaned(rr);
+  perform test.ok((select count(*) from public.housekeeping_tasks where reservation_room_id = rr and type = 'clean') = 1, 'cleaning twice keeps one record');
+end $$;
+select test.as_user('00000000-0000-0000-0000-0000000000a3');
+do $$ declare t date := (now() at time zone 'Asia/Bangkok')::date; rid uuid; begin
+  perform test.ok((select count(*) from public.work_board('20000000-0000-0000-0000-00000000000a', t - 1, t + 1)) > 0, 'housekeeping sees the work board');
+  begin
+    perform public.submit_stock_count('20000000-0000-0000-0000-00000000000a', false,
+      jsonb_build_array(jsonb_build_object('item_id','50000000-0000-0000-0000-000000000001','qty',999)));
+    perform test.ok(false, 'housekeeping cannot change stock counts');
+  exception when others then perform test.ok(true, 'housekeeping cannot change stock counts'); end;
+  begin
+    select la.id into rid from public.locker_assignments la limit 1;
+    perform test.ok(rid is null, 'housekeeping cannot list locker assignments');
+  exception when insufficient_privilege then perform test.ok(true, 'housekeeping cannot list locker assignments'); end;
+end $$;
+select test.as_user('00000000-0000-0000-0000-0000000000b1');
+do $$ declare t date := (now() at time zone 'Asia/Bangkok')::date; begin
+  perform test.ok((select count(*) from public.work_board('20000000-0000-0000-0000-00000000000a', t - 30, t + 90)) = 0, 'owner of B sees nothing of A on the work board');
+  perform test.ok((select count(*) from public.equipment_status('20000000-0000-0000-0000-00000000000a')) = 0, 'owner of B sees no lockers or bikes of A');
+end $$;
+
 reset role;
 select n, case when ok then 'PASS' else 'FAIL' end as result, name, detail from test.results order by n;
 select count(*) filter (where ok) as passed, count(*) filter (where not ok) as failed from test.results;

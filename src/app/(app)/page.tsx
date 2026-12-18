@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 
@@ -31,12 +32,12 @@ export default async function Home() {
       </div>
 
       {!opening?.length && (
-        <div className="rounded-2xl bg-warn-bg p-4 text-sm text-warn">
+        <Link href="/stock/count" className="block rounded-2xl bg-warn-bg p-4 text-sm text-warn">
           {t(
-            "ยังไม่ได้ยืนยันยอดสต๊อกตั้งต้น ตัวเลขสต๊อกด้านล่างจะเป็น 0 จนกว่าจะนับของจริงและยืนยัน (หน้านับสต๊อกจะมาในงานย่อย 1E)",
-            "Opening stock is not confirmed yet. Stock below stays 0 until a real count is confirmed (stock count screen arrives in step 1E).",
+            "ยังไม่ได้ยืนยันยอดสต๊อกตั้งต้น ตัวเลขสต๊อกด้านล่างจะเป็น 0 จนกว่าจะนับของจริงและยืนยัน แตะที่นี่เพื่อนับสต๊อกตั้งต้น ›",
+            "Opening stock is not confirmed yet. Stock below stays 0 until a real count is confirmed. Tap here to count it ›",
           )}
-        </div>
+        </Link>
       )}
 
       <div className="grid grid-cols-2 gap-3">
@@ -78,8 +79,8 @@ export default async function Home() {
 
       <p className="text-xs text-mute">
         {t(
-          "เวอร์ชันนี้คืองานย่อย 1B–1C: เข้าสู่ระบบ ตั้งค่าเริ่มต้น และหน้าหลัก เมนูการจอง ปฏิทิน งาน และการเงินจะเพิ่มในงานย่อยถัดไป",
-          "This build covers steps 1B–1C: sign-in, initial setup and home. Bookings, calendar, tasks and money arrive in the next steps.",
+          "เวอร์ชันนี้ถึงงานย่อย 1E: การจอง ปฏิทิน งานประจำวัน และสต๊อก ส่วนการเงิน ใบเสร็จ และ ตม.30 จะเพิ่มในงานย่อยถัดไป",
+          "This build covers up to step 1E: bookings, calendar, daily work and stock. Money, receipts and TM.30 arrive next.",
         )}
       </p>
     </div>

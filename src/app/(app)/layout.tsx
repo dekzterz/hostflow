@@ -24,7 +24,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     { href: "/", th: "หน้าหลัก", en: "Home", icon: "⌂", show: true },
     { href: "/bookings", th: "การจอง", en: "Bookings", icon: "☰", show: can(prop, "bookings") },
     { href: "/calendar", th: "ปฏิทิน", en: "Calendar", icon: "▦", show: true },
-    { href: "/settings", th: "ตั้งค่า", en: "Settings", icon: "⚙", show: true },
+    { href: "/work", th: "งาน", en: "Work", icon: "✓", show: true },
+    { href: "/stock", th: "สต๊อก", en: "Stock", icon: "▤", show: true },
   ].filter((n) => n.show);
 
   return (
@@ -37,13 +38,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             {prop.role === "owner" ? "Owner" : prop.role === "admin" ? "Admin" : "Housekeeping"}
           </div>
         </div>
+        <Link href="/settings" className="ml-auto grid size-11 place-items-center rounded-xl text-xl text-mute" aria-label={t("ตั้งค่า", "Settings")}>⚙</Link>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-4">{children}</main>
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto flex max-w-3xl justify-around">
           {nav.map((n) => (
             <li key={n.href}>
-              <Link href={n.href} className="flex min-h-14 min-w-20 flex-col items-center justify-center text-xs text-mute">
+              <Link href={n.href} className="flex min-h-14 min-w-16 flex-col items-center justify-center text-xs text-mute">
                 <span aria-hidden className="text-lg leading-none">{n.icon}</span>
                 {t(n.th, n.en)}
               </Link>

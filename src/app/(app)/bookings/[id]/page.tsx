@@ -7,6 +7,7 @@ import { Notice } from "@/components/Notice";
 import { STATUS, CHANNEL, fmtDate, fmtMoney, nights, bookingWarnings } from "@/lib/booking";
 import { BOOKING_COLS, guestsFor, type BookingRow } from "../data";
 import { addGuestAction, removeGuestAction, statusAction } from "../actions";
+import { Operations } from "./Operations";
 
 export default async function BookingDetail({ params, searchParams }: PageProps<"/bookings/[id]">) {
   const { id } = await params;
@@ -91,6 +92,8 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
           {b.cancel_reason && <Row k={t("เหตุผลยกเลิก", "Cancel reason")} v={b.cancel_reason} />}
         </dl>
       </section>
+
+      <Operations supabase={supabase} prop={prop} b={b} lang={lang} />
 
       {canGuests && (
         <section className="card space-y-3 text-sm">

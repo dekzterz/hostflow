@@ -27,6 +27,24 @@ const EXACT: Record<string, Pair> = {
   "please give a reason": ["กรุณาระบุเหตุผลการยกเลิก", "Please give a reason"],
   "iCal URL must start with https://": ["ลิงก์ iCal ต้องขึ้นต้นด้วย https://", "The iCal link must start with https://"],
   ical_not_airbnb: ["ลิงก์นี้ไม่ใช่ลิงก์ปฏิทินของ Airbnb (ต้องเป็นโดเมน airbnb)", "This is not an Airbnb calendar link"],
+  qty_invalid: ["จำนวนไม่ถูกต้อง (ตัวเลข ทศนิยมได้ไม่เกิน 2 ตำแหน่ง)", "Invalid quantity"],
+  opening_all_items: ["สต๊อกตั้งต้นต้องนับให้ครบทุกรายการ (ถ้าไม่มีให้ใส่ 0)", "Opening stock needs every item (enter 0 if none)"],
+  "opening stock must be the first entry of the ledger": ["มีรายการสต๊อกแล้ว จึงตั้งยอดตั้งต้นซ้ำไม่ได้ ให้ใช้การนับประจำงวดแทน", "Stock already has entries; use a regular count instead"],
+  "confirm the opening stock first": ["ต้องยืนยันสต๊อกตั้งต้นก่อน", "Confirm the opening stock first"],
+  "nothing counted": ["ยังไม่ได้กรอกจำนวนที่นับ", "Nothing counted yet"],
+  vendor_required: ["กรุณาใส่ร้านที่ซื้อ", "Please enter the shop"],
+  date_required: ["กรุณาใส่วันที่ซื้อ", "Please enter the purchase date"],
+  line_invalid: ["รายการสินค้าไม่ครบ: เลือกของ ใส่จำนวน และราคารวมของบรรทัดนั้น", "Each line needs an item, quantity and line total"],
+  photo_failed: ["บันทึกการซื้อแล้ว แต่อัปโหลดรูปใบเสร็จไม่สำเร็จ", "Purchase saved, but the receipt photo failed to upload"],
+  "already prepared": ["จัด Welcome Set ห้องนี้ไปแล้ว (กันตัดสต๊อกซ้ำ)", "Already prepared (stock is never deducted twice)"],
+  "booking is not active": ["การจองนี้ไม่ได้อยู่ในสถานะที่ทำรายการได้", "This booking is not active"],
+  "quantity must be more than 0": ["จำนวนต้องมากกว่า 0", "Quantity must be more than 0"],
+  "invalid code": ["รหัส Locker ต้องเป็นตัวเลข 3–8 หลัก", "Locker code must be 3–8 digits"],
+  "lend bicycles to checked-in guests only": ["ให้ยืมจักรยานได้เมื่อแขกเช็กอินแล้ว", "Lend bicycles to checked-in guests only"],
+  "this bicycle is already out": ["จักรยานคันนี้ถูกยืมอยู่", "This bicycle is already out"],
+  "guest has not checked out yet": ["แขกยังไม่เช็กเอาต์", "The guest has not checked out yet"],
+  "already reversed": ["ยกเลิกไปแล้ว", "Already reversed"],
+  "one_booking_per_locker": ["Locker นี้ถูกใช้กับการจองอื่นในช่วงวันเดียวกัน", "This locker is taken on those dates"],
   money_invalid: ["จำนวนเงินไม่ถูกต้อง (ทศนิยมได้ไม่เกิน 2 ตำแหน่ง)", "Invalid amount (max 2 decimals)"],
   nationality_invalid: ["สัญชาติใช้รหัส 3 ตัวอักษร เช่น THA, CHN, JPN", "Nationality uses a 3-letter code, e.g. THA, CHN, JPN"],
 };
@@ -34,6 +52,10 @@ const EXACT: Record<string, Pair> = {
 export function errorText(e: string, lang: "th" | "en"): string {
   const pick = (p: Pair) => (lang === "en" ? p[1] : p[0]);
   if (EXACT[e]) return pick(EXACT[e]);
+  if (e.startsWith("not enough stock on hand"))
+    return pick([`ของในสต๊อกไม่พอ: ${e.split(": ")[1] ?? ""} (รับของเข้าหรือนับสต๊อกก่อน)`, `Not enough stock: ${e.split(": ")[1] ?? ""}`]);
+  if (e.startsWith("lines (")) return pick(["ยอดรวมของแต่ละบรรทัดไม่เท่ากับยอดรวมใบเสร็จ", "Line totals don't add up to the receipt total"]);
+  if (e.includes("one_booking_per_locker")) return pick(EXACT.one_booking_per_locker);
   if (e.includes("no_double_booking"))
     return pick(["ห้องนี้มีการจองในช่วงวันนั้นแล้ว (กันจองซ้ำ)", "This room is already booked on those dates"]);
   return e;

@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
     },
   },
   poweredByHeader: false,
+  // Receipt photos are shrunk on the phone first (about 0.5 MB); this is a safety ceiling.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
 };
 
 export default nextConfig;
