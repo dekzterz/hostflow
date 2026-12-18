@@ -3,6 +3,7 @@ import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { addDays, fmtDate } from "@/lib/booking";
+import { ScrollToToday } from "./ScrollToToday";
 
 type Board = { reservation_room_id: string; room_code: string; check_in_date: string; check_out_date: string; guests_count: number; status: string };
 
@@ -48,7 +49,7 @@ export default async function Calendar({ searchParams }: PageProps<"/calendar">)
             <tr>
               <th className="sticky left-0 z-[1] bg-panel px-2 py-1 text-left">{t("ห้อง", "Room")}</th>
               {days.map((d) => (
-                <th key={d} className={`min-w-9 px-0.5 py-1 font-normal ${d === today ? "text-sage font-bold" : "text-mute"}`}>
+                <th key={d} id={d === today ? "cal-today" : undefined} className={`min-w-9 px-0.5 py-1 font-normal ${d === today ? "text-sage font-bold" : "text-mute"}`}>
                   <div>{wd(d)}</div><div>{Number(d.slice(8))}</div>
                 </th>
               ))}
@@ -79,6 +80,7 @@ export default async function Calendar({ searchParams }: PageProps<"/calendar">)
           </tbody>
         </table>
       </div>
+      <ScrollToToday />
       <ul className="flex flex-wrap gap-3 text-xs text-mute">
         <li><span className="mr-1 inline-block size-3 rounded bg-sage2 align-middle" />{t("จองแล้ว", "Booked")}</li>
         <li><span className="mr-1 inline-block size-3 rounded bg-sage align-middle" />{t("เข้าพักอยู่", "In-house")}</li>
