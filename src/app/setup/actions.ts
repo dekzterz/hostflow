@@ -13,6 +13,12 @@ async function ownerContext() {
   return { ...ctx, prop };
 }
 
+type Sb = Awaited<ReturnType<typeof requireUser>>["supabase"];
+async function already(supabase: Sb, table: string, propertyId: string) {
+  const { count } = await supabase.from(table).select("id", { count: "exact", head: true }).eq("property_id", propertyId);
+  return (count ?? 0) > 0;
+}
+
 export async function createPropertyAction(formData: FormData) {
   const { supabase } = await requireUser();
   const name = String(formData.get("name") ?? "").trim();
@@ -37,6 +43,8 @@ export async function saveRoomsAction(formData: FormData) {
   if (!rows.length) fail("room_required");
   if (rows.some((r) => !Number.isInteger(r.max_guests) || r.max_guests < 1 || r.max_guests > 50)) fail("max_guests_invalid");
   if (new Set(rows.map((r) => r.code)).size !== rows.length) fail("room_duplicate");
+  // A double tap sends the form twice: if rooms are already saved, just move on.
+  if (await already(supabase, "rooms", prop.property_id)) redirect("/setup");
   const { error } = await supabase.from("rooms").insert(rows);
   if (error) fail(error.message);
   redirect("/setup");
@@ -49,6 +57,7 @@ export async function saveLockersBikesAction(formData: FormData) {
   const bikes = Number(formData.get("bikes") ?? 0);
   if (new Set(lockers).size !== lockers.length) fail("locker_duplicate");
   if (!Number.isInteger(bikes) || bikes < 0 || bikes > 50) fail("bikes_invalid");
+  if ((await already(supabase, "lockers", prop.property_id)) || (await already(supabase, "bicycles", prop.property_id))) redirect("/setup");
   if (lockers.length) {
     const { error } = await supabase.from("lockers").insert(lockers.map((code) => ({ property_id: prop.property_id, code })));
     if (error) fail(error.message);
@@ -74,6 +83,7 @@ export async function saveWelcomeAction(formData: FormData) {
   const unitsEn = formData.getAll("unit_en").map(String);
   const qtys = formData.getAll("qty").map((v) => Number(v));
   const bases = formData.getAll("basis").map(String);
+  if (await already(supabase, "inventory_items", prop.property_id)) redirect("/setup");
   for (let i = 0; i < names.length; i++) {
     const name = names[i].trim();
     if (!name) continue;

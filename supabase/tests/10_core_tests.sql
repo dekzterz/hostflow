@@ -284,6 +284,110 @@ do $$ begin
   exception when foreign_key_violation then perform test.ok(true,'a booking in B cannot point at a room of A'); end;
 end $$;
 
+-- ---------- 1D: bookings via RPC (dates relative to today) ----------
+select test.as_user('00000000-0000-0000-0000-0000000000a1');
+do $$ declare rid uuid; r2 uuid; t date := (now() at time zone 'Asia/Bangkok')::date; v record; begin
+  rid := public.save_reservation('20000000-0000-0000-0000-00000000000a', jsonb_build_object(
+    'channel','direct','room_id','30000000-0000-0000-0000-000000000103',
+    'check_in_date', t + 40, 'check_out_date', t + 42, 'adults', 2,
+    'gross_amount', '1500.555', 'expected_arrival_time','15:30', 'early_check_in_time','11:00',
+    'luggage_storage', true, 'bikes_requested', 2,
+    'primary_guest', jsonb_build_object('full_name','Test Booker','nationality','fra')));
+  select * into v from public.reservations where id = rid;
+  perform test.ok(v.gross_amount = 1500.56 and v.channel_fee = 0 and v.luggage_storage and v.bikes_requested = 2 and v.early_check_in_time = '11:00',
+    'save_reservation stores money (2 decimals), early check-in, luggage and bikes');
+  perform test.ok((select g.nationality from public.guests g join public.reservation_guests rg on rg.guest_id = g.id where rg.reservation_id = rid and rg.is_primary) = 'FRA',
+    'primary guest saved with nationality');
+  perform public.add_co_guest(rid, 'Test Co Guest', 'deu');
+  perform test.ok((select count(*) from public.reservation_guests where reservation_id = rid) = 2, 'co-guest added to the same booking');
+  begin
+    r2 := public.save_reservation('20000000-0000-0000-0000-00000000000a', jsonb_build_object(
+      'channel','direct','room_id','30000000-0000-0000-0000-000000000103','check_in_date', t + 41, 'check_out_date', t + 43, 'adults', 1));
+    perform test.ok(false, 'save_reservation rejects an overlapping booking');
+  exception when exclusion_violation then perform test.ok(true, 'save_reservation rejects an overlapping booking'); end;
+  begin
+    perform public.set_reservation_status(rid, 'check_in');
+    perform test.ok(false, 'cannot check in before the check-in date');
+  exception when others then perform test.ok(true, 'cannot check in before the check-in date', sqlerrm); end;
+  begin
+    perform public.save_reservation('20000000-0000-0000-0000-00000000000a', jsonb_build_object(
+      'channel','direct','room_id','30000000-0000-0000-0000-000000000103','check_in_date', t + 60, 'check_out_date', t + 61, 'adults', 3));
+    perform test.ok(false, 'a booking cannot exceed the room maximum guests');
+  exception when others then perform test.ok(sqlerrm = 'too many guests for this room', 'a booking cannot exceed the room maximum guests', sqlerrm); end;
+  -- airbnb fee default
+  update public.properties set default_airbnb_fee_pct = 3 where id = '20000000-0000-0000-0000-00000000000a';
+  r2 := public.save_reservation('20000000-0000-0000-0000-00000000000a', jsonb_build_object(
+      'channel','airbnb','room_id','30000000-0000-0000-0000-000000000103','check_in_date', t + 50, 'check_out_date', t + 51, 'adults', 1, 'gross_amount', 1000));
+  perform test.ok((select channel_fee from public.reservations where id = r2) = 30.00, 'Airbnb fee defaults to the property % and is editable per booking');
+  perform public.save_reservation('20000000-0000-0000-0000-00000000000a', jsonb_build_object('id', r2,
+      'channel','airbnb','room_id','30000000-0000-0000-0000-000000000103','check_in_date', t + 50, 'check_out_date', t + 52, 'adults', 2, 'gross_amount', 1000, 'channel_fee', '45.5'));
+  perform test.ok((select channel_fee from public.reservations where id = r2) = 45.50
+      and (select check_out_date from public.reservation_rooms where reservation_id = r2) = t + 52, 'editing a booking updates fee and room dates together');
+  begin
+    perform public.set_reservation_status(r2, 'cancel', '');
+    perform test.ok(false, 'cancel needs a reason');
+  exception when others then perform test.ok(true, 'cancel needs a reason'); end;
+  perform public.set_reservation_status(r2, 'cancel', 'guest changed plans (test)');
+  perform test.ok((select active from public.reservation_rooms where reservation_id = r2) = false, 'cancelled booking frees the room');
+  -- today's stay: check in / no-show rules
+  r2 := public.save_reservation('20000000-0000-0000-0000-00000000000a', jsonb_build_object(
+      'channel','direct','room_id','30000000-0000-0000-0000-000000000103','check_in_date', t, 'check_out_date', t + 1, 'adults', 1));
+  perform public.set_reservation_status(r2, 'check_in');
+  perform test.ok((select status::text from public.reservations where id = r2) = 'checked_in'
+      and (select actual_check_in_at from public.reservations where id = r2) is not null, 'check-in records the actual time');
+  begin
+    perform public.set_reservation_status(r2, 'no_show');
+    perform test.ok(false, 'a checked-in guest cannot be a no-show');
+  exception when others then perform test.ok(true, 'a checked-in guest cannot be a no-show'); end;
+  perform public.set_reservation_status(r2, 'check_out');
+  begin
+    perform public.save_reservation('20000000-0000-0000-0000-00000000000a', jsonb_build_object('id', r2,
+      'channel','direct','room_id','30000000-0000-0000-0000-000000000103','check_in_date', t, 'check_out_date', t + 3, 'adults', 1));
+    perform test.ok(false, 'a checked-out booking cannot be edited');
+  exception when others then perform test.ok(true, 'a checked-out booking cannot be edited'); end;
+end $$;
+
+-- ---------- 1D: Airbnb iCal import ----------
+reset role;
+insert into public.ical_feeds(id, property_id, room_id, source) values
+ ('90000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a','30000000-0000-0000-0000-000000000101','airbnb');
+set role authenticated;
+select test.as_user('00000000-0000-0000-0000-0000000000a1');
+do $$ declare t date := (now() at time zone 'Asia/Bangkok')::date; res jsonb; begin
+  res := public.apply_ical_events('90000000-0000-0000-0000-000000000001', jsonb_build_array(
+    jsonb_build_object('uid','ical-test-1','start', t + 60, 'end', t + 62),
+    jsonb_build_object('uid','ical-test-2','start', t + 70, 'end', t + 71),
+    jsonb_build_object('uid','block-1','start', t + 80, 'end', t + 85, 'blocked', true)));
+  perform test.ok((res ->> 'new')::int = 2, 'iCal imports 2 Airbnb stays and skips blocked days', res::text);
+  perform test.ok((select bool_and(not guest_count_confirmed and gross_amount is null) from public.reservations where external_uid like 'ical-test-%'),
+    'imported stays are flagged: price and guest count unknown');
+  res := public.apply_ical_events('90000000-0000-0000-0000-000000000001', jsonb_build_array(
+    jsonb_build_object('uid','ical-test-1','start', t + 60, 'end', t + 63)));
+  perform test.ok((res ->> 'updated')::int = 1 and (res ->> 'cancelled')::int = 1 and (res ->> 'new')::int = 0,
+    'second sync: no duplicates, date change applied, removed stay cancelled', res::text);
+  res := public.apply_ical_events('90000000-0000-0000-0000-000000000001', '[]'::jsonb);
+  perform test.ok((select status::text from public.reservations where external_uid = 'ical-test-1') = 'confirmed',
+    'an empty feed never cancels bookings');
+  res := public.apply_ical_events('90000000-0000-0000-0000-000000000001', null, 'HTTP 404');
+  perform test.ok((select last_status::text from public.ical_feeds where id = '90000000-0000-0000-0000-000000000001') = 'error',
+    'a failed sync is recorded with its error');
+end $$;
+select test.as_user('00000000-0000-0000-0000-0000000000a3');
+do $$ begin
+  begin
+    perform public.ical_feeds_for_sync('20000000-0000-0000-0000-00000000000a');
+    perform test.ok(false, 'housekeeping cannot read the private iCal link');
+  exception when others then perform test.ok(true, 'housekeeping cannot read the private iCal link'); end;
+end $$;
+select test.as_user('00000000-0000-0000-0000-0000000000b1');
+do $$ begin
+  begin
+    perform public.save_reservation('20000000-0000-0000-0000-00000000000a', jsonb_build_object(
+      'channel','direct','room_id','30000000-0000-0000-0000-000000000101','check_in_date', current_date + 90, 'check_out_date', current_date + 91, 'adults', 1));
+    perform test.ok(false, 'owner of B cannot create bookings in A via RPC');
+  exception when others then perform test.ok(true, 'owner of B cannot create bookings in A via RPC'); end;
+end $$;
+
 reset role;
 select n, case when ok then 'PASS' else 'FAIL' end as result, name, detail from test.results order by n;
 select count(*) filter (where ok) as passed, count(*) filter (where not ok) as failed from test.results;

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { appEnv } from "@/lib/env";
 import { getT } from "@/lib/i18n";
+import { can } from "@/lib/perm";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { properties } = await requireUser();
@@ -20,9 +21,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   }
 
   const nav = [
-    { href: "/", th: "หน้าหลัก", en: "Home", icon: "⌂" },
-    { href: "/settings", th: "ตั้งค่า", en: "Settings", icon: "⚙" },
-  ];
+    { href: "/", th: "หน้าหลัก", en: "Home", icon: "⌂", show: true },
+    { href: "/bookings", th: "การจอง", en: "Bookings", icon: "☰", show: can(prop, "bookings") },
+    { href: "/calendar", th: "ปฏิทิน", en: "Calendar", icon: "▦", show: true },
+    { href: "/settings", th: "ตั้งค่า", en: "Settings", icon: "⚙", show: true },
+  ].filter((n) => n.show);
 
   return (
     <div className="flex flex-1 flex-col">

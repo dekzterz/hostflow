@@ -29,6 +29,7 @@ export default async function Settings() {
       <section className="card divide-y divide-line p-0">
         {[
           ["/settings/welcome", t("กฎ Welcome Set", "Welcome Set rules"), true],
+          ["/settings/ical", "Airbnb iCal", prop.role === "owner" || (prop.role === "admin" && !!prop.permissions?.settings)],
           ["/settings/receipt", t("หัวใบเสร็จ", "Receipt header"), prop.role !== "housekeeping"],
           ["/settings/team", t("ทีมและสิทธิ์", "Team and permissions"), prop.role === "owner"],
         ].filter(([, , show]) => show).map(([href, label]) => (
