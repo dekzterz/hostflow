@@ -1,4 +1,5 @@
 "use server";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -29,7 +30,13 @@ export async function signUp(_: AuthState, formData: FormData): Promise<AuthStat
     return { error: en ? "Use at least 10 characters." : "รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร" };
   }
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  const h = await headers();
+  const origin = h.get("origin") ?? `https://${h.get("host")}`;
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: `${origin}/auth/callback` },
+  });
   if (error) {
     return { error: en ? `Could not create the account: ${error.message}` : `สร้างบัญชีไม่สำเร็จ: ${error.message}` };
   }
