@@ -12,12 +12,10 @@
 2. New project ชื่อ `hostflow-dev` Region: Southeast Asia (Singapore)
 3. Database Password: กด Generate แล้วเก็บในที่จดรหัสผ่าน (เช่น iCloud Keychain) **ห้ามส่งให้ใครในแชท**
 4. ทำซ้ำอีกโปรเจกต์ชื่อ `hostflow-prod`
-5. ในแต่ละโปรเจกต์: SQL Editor → New query → วางไฟล์ `supabase/migrations/20261218000001_init.sql` → Run แล้วทำต่อทีละไฟล์ตามลำดับชื่อ (`…000002_setup.sql`, `…000003_members.sql`)
-6. สร้างกุญแจเข้ารหัส (รหัส Locker และพาสปอร์ต) โดยรันคำสั่งนี้ 1 ครั้งต่อโปรเจกต์ใน SQL Editor:
-   ```sql
-   select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'hostflow_data_key');
-   ```
-   Supabase สุ่มกุญแจขึ้นมาเองและเก็บใน Vault ไม่มีใครต้องเห็นค่า **ห้ามลบหรือสร้างใหม่หลังมีข้อมูลแล้ว** เพราะข้อมูลที่เข้ารหัสไว้จะอ่านไม่ได้
+5. ในแต่ละโปรเจกต์: เมนูซ้าย SQL Editor → New query → เปิดไฟล์ `supabase/install/install-all.sql` คัดลอกทั้งหมดมาวาง → กด Run
+   - ถ้าสำเร็จจะเห็นข้อความ `HostFlow installed OK`
+   - ไฟล์นี้สร้างกุญแจเข้ารหัส (สำหรับรหัส Locker และพาสปอร์ต) ให้อัตโนมัติใน Vault ไม่มีใครเห็นค่า **ห้ามลบกุญแจ `hostflow_data_key` หลังมีข้อมูลแล้ว** เพราะข้อมูลที่เข้ารหัสไว้จะอ่านไม่ได้
+6. (ไม่ต้องทำแยก กุญแจสร้างในข้อ 5 แล้ว)
 7. Authentication → Sign In / Providers → Email: เปิด Confirm email
 8. หลังสร้างบัญชีเจ้าของที่พักใน Production แล้ว ให้ปิด "Allow new users to sign up" เพื่อไม่ให้คนอื่นสมัครเองได้
 9. Project Settings → API: คัดลอก Project URL และ Publishable key (ส่งให้ Claude ได้ เพราะเป็นค่าที่เปิดเผยได้) **ห้ามส่ง secret / service_role key**
