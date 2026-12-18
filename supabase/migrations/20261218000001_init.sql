@@ -1,0 +1,1120 @@
+-- =====================================================================
+-- HostFlow · Phase 1 · initial schema
+-- Multi-tenant (organization -> property) from day one.
+-- Every business table carries property_id and is protected by RLS.
+-- Money: numeric(12,2). Quantities: numeric(12,2). Never float.
+-- Secrets (locker PINs, passport numbers) are encrypted with a key
+-- that lives in Supabase Vault (secret name: hostflow_data_key).
+-- =====================================================================
+
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+create extension if not exists btree_gist with schema extensions;
+
+create schema if not exists private;   -- helper functions, not exposed by the API
+revoke all on schema private from public;
+grant usage on schema private to authenticated, service_role;
+
+-- ---------------------------------------------------------------------
+-- Enums
+-- ---------------------------------------------------------------------
+create type public.member_role      as enum ('owner','admin','housekeeping');
+create type public.room_status      as enum ('active','maintenance','inactive');
+create type public.booking_channel  as enum ('airbnb','direct','other');
+create type public.booking_status   as enum ('confirmed','checked_in','checked_out','cancelled','no_show');
+create type public.rule_basis       as enum ('per_guest_per_night','per_guest_per_stay','per_room_per_stay');
+create type public.movement_type    as enum ('opening','receive','consume','adjust','reverse');
+create type public.payment_kind     as enum ('deposit','payment','refund','channel_payout');
+create type public.payment_method   as enum ('transfer','promptpay','cash','airbnb','other');
+create type public.txn_type         as enum ('income','expense');
+create type public.task_type        as enum ('prepare','clean');
+create type public.task_status      as enum ('open','done','cancelled');
+create type public.sync_status      as enum ('never','ok','error');
+create type public.count_status     as enum ('draft','confirmed');
+
+-- ---------------------------------------------------------------------
+-- Tenancy & users
+-- ---------------------------------------------------------------------
+create table public.organizations (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null,
+  created_at  timestamptz not null default now()
+);
+
+create table public.properties (
+  id                    uuid primary key default gen_random_uuid(),
+  organization_id       uuid not null references public.organizations(id) on delete restrict,
+  name                  text not null,
+  province              text,
+  timezone              text not null default 'Asia/Bangkok',
+  currency              char(3) not null default 'THB',
+  check_in_time         time not null default '14:00',
+  check_out_time        time not null default '12:00',
+  -- Demo data may only ever live in a property flagged is_demo = true.
+  is_demo               boolean not null default false,
+  setup_completed_at    timestamptz,           -- set by the Initial Setup Wizard
+  go_live_on            date,                  -- first day of real operation
+  -- receipt header (snapshotted into each receipt when issued)
+  legal_name            text,
+  address               text,
+  phone                 text,
+  tax_id                text,
+  receipt_payee_name    text,
+  receipt_prefix        text not null default 'RN',
+  logo_path             text,                  -- Storage path, private bucket
+  default_airbnb_fee_pct numeric(5,2) not null default 0 check (default_airbnb_fee_pct between 0 and 100),
+  forecast_occupancy_pct numeric(5,2) not null default 60 check (forecast_occupancy_pct between 0 and 100),
+  tm30_portal_url       text,                  -- official URL, confirmed by the owner
+  created_at            timestamptz not null default now()
+);
+
+create table public.profiles (
+  id          uuid primary key references auth.users(id) on delete cascade,
+  full_name   text,
+  locale      text not null default 'th' check (locale in ('th','en')),
+  theme       text not null default 'auto' check (theme in ('auto','light','dark')),
+  created_at  timestamptz not null default now()
+);
+
+-- Admin permissions are granted by the owner, one flag at a time.
+create table public.memberships (
+  property_id  uuid not null references public.properties(id) on delete cascade,
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  role         public.member_role not null,
+  permissions  jsonb not null default '{}'::jsonb,
+  created_at   timestamptz not null default now(),
+  primary key (property_id, user_id)
+);
+create index on public.memberships (user_id);
+
+-- ---------------------------------------------------------------------
+-- Permission helpers (security definer, used inside RLS policies)
+-- ---------------------------------------------------------------------
+create or replace function private.role_in(p_property uuid)
+returns public.member_role language sql stable security definer set search_path = '' as $$
+  select m.role from public.memberships m
+  where m.property_id = p_property and m.user_id = auth.uid()
+$$;
+
+create or replace function private.is_member(p_property uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.memberships m
+                 where m.property_id = p_property and m.user_id = auth.uid())
+$$;
+
+-- Owner: everything. Admin: only flags the owner switched on. Housekeeping: never via this.
+-- Flags: bookings, guests, finance_view, finance_edit, inventory_edit, tm30, locker_pin, settings
+create or replace function private.can(p_property uuid, p_perm text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select case m.role
+             when 'owner' then true
+             when 'admin' then coalesce((m.permissions ->> p_perm)::boolean, false)
+             else false end
+    from public.memberships m
+    where m.property_id = p_property and m.user_id = auth.uid()), false)
+$$;
+
+create or replace function private.is_owner(p_property uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce(private.role_in(p_property) = 'owner', false)
+$$;
+
+-- Encryption key from Supabase Vault. The key is created by the owner, never by code.
+create or replace function private.data_key()
+returns text language plpgsql stable security definer set search_path = '' as $$
+declare k text;
+begin
+  select decrypted_secret into k from vault.decrypted_secrets where name = 'hostflow_data_key';
+  if k is null then raise exception 'hostflow_data_key is missing in Vault'; end if;
+  return k;
+end $$;
+
+create or replace function private.enc(p text)
+returns bytea language sql stable security definer set search_path = '' as $$
+  select case when p is null then null else extensions.pgp_sym_encrypt(p, private.data_key()) end
+$$;
+
+create or replace function private.dec(p bytea)
+returns text language sql stable security definer set search_path = '' as $$
+  select case when p is null then null else extensions.pgp_sym_decrypt(p, private.data_key()) end
+$$;
+
+-- ---------------------------------------------------------------------
+-- Audit log (append-only)
+-- ---------------------------------------------------------------------
+create table public.audit_logs (
+  id           bigint generated always as identity primary key,
+  property_id  uuid references public.properties(id) on delete cascade,
+  actor_id     uuid,
+  action       text not null,
+  entity       text not null,
+  entity_id    text,
+  before       jsonb,
+  after        jsonb,
+  created_at   timestamptz not null default now()
+);
+create index on public.audit_logs (property_id, created_at desc);
+
+create or replace function private.audit(p_property uuid, p_action text, p_entity text, p_id text, p_before jsonb, p_after jsonb)
+returns void language sql security definer set search_path = '' as $$
+  insert into public.audit_logs(property_id, actor_id, action, entity, entity_id, before, after)
+  values (p_property, auth.uid(), p_action, p_entity, p_id, p_before, p_after)
+$$;
+
+-- Generic row trigger: logs insert/update/delete. Sensitive columns are stripped.
+create or replace function private.audit_row()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare b jsonb; a jsonb; pid uuid;
+begin
+  b := case when tg_op in ('UPDATE','DELETE') then to_jsonb(old) - 'pin_enc' - 'passport_no_enc' end;
+  a := case when tg_op in ('INSERT','UPDATE') then to_jsonb(new) - 'pin_enc' - 'passport_no_enc' end;
+  pid := coalesce((a ->> 'property_id')::uuid, (b ->> 'property_id')::uuid);
+  perform private.audit(pid, lower(tg_op), tg_table_name, coalesce(a ->> 'id', b ->> 'id'), b, a);
+  return coalesce(new, old);
+end $$;
+
+create or replace function private.block_change()
+returns trigger language plpgsql as $$
+begin
+  raise exception '% is append-only', tg_table_name using errcode = 'P0001';
+end $$;
+
+create trigger audit_logs_append_only before update or delete on public.audit_logs
+  for each row execute function private.block_change();
+
+-- ---------------------------------------------------------------------
+-- Rooms, lockers, bicycles
+-- ---------------------------------------------------------------------
+create table public.rooms (
+  id           uuid primary key default gen_random_uuid(),
+  property_id  uuid not null references public.properties(id) on delete cascade,
+  code         text not null,
+  name         text,
+  max_guests   int not null check (max_guests between 1 and 50),
+  status       public.room_status not null default 'active',
+  sort_order   int not null default 0,
+  unique (property_id, code),
+  unique (property_id, id)
+);
+
+create table public.ical_feeds (
+  id              uuid primary key default gen_random_uuid(),
+  property_id     uuid not null references public.properties(id) on delete cascade,
+  room_id         uuid not null,
+  source          public.booking_channel not null default 'airbnb',
+  url_enc         bytea,                     -- the feed URL is private: encrypted
+  last_synced_at  timestamptz,
+  last_status     public.sync_status not null default 'never',
+  last_error      text,
+  last_event_count int,
+  foreign key (property_id, room_id) references public.rooms(property_id, id) on delete cascade,
+  unique (room_id, source)
+);
+
+create table public.lockers (
+  id           uuid primary key default gen_random_uuid(),
+  property_id  uuid not null references public.properties(id) on delete cascade,
+  code         text not null,
+  unique (property_id, code),
+  unique (property_id, id)
+);
+
+create table public.bicycles (
+  id           uuid primary key default gen_random_uuid(),
+  property_id  uuid not null references public.properties(id) on delete cascade,
+  name         text not null,
+  status       text not null default 'available' check (status in ('available','repair','inactive')),
+  unique (property_id, id)
+);
+
+-- ---------------------------------------------------------------------
+-- Guests (PII). Passport data lives in guest_documents, encrypted.
+-- ---------------------------------------------------------------------
+create table public.guests (
+  id               uuid primary key default gen_random_uuid(),
+  property_id      uuid not null references public.properties(id) on delete cascade,
+  full_name        text not null,
+  nationality      char(3),                 -- ISO 3166-1 alpha-3, e.g. THA, JPN. null = not yet known
+  phone            text,
+  email            text,
+  notes            text,
+  consent_at       timestamptz,
+  purge_after      date,                    -- PDPA retention
+  created_at       timestamptz not null default now(),
+  unique (property_id, id)
+);
+
+create table public.guest_documents (
+  id               uuid primary key default gen_random_uuid(),
+  property_id      uuid not null,
+  guest_id         uuid not null,
+  doc_type         text not null default 'passport',
+  passport_no_enc  bytea,
+  passport_last4   text,
+  issuing_country  char(3),
+  visa_type        text,
+  entry_date       date,
+  point_of_entry   text,
+  arrival_card_no  text,                    -- TDAC / TM.6
+  stay_permitted_until date,
+  updated_at       timestamptz not null default now(),
+  foreign key (property_id, guest_id) references public.guests(property_id, id) on delete cascade,
+  unique (guest_id, doc_type)
+);
+
+-- ---------------------------------------------------------------------
+-- Reservations: one booking, many guests, (future) many rooms
+-- ---------------------------------------------------------------------
+create table public.reservations (
+  id                    uuid primary key default gen_random_uuid(),
+  property_id           uuid not null references public.properties(id) on delete cascade,
+  channel               public.booking_channel not null,
+  external_uid          text,                -- iCal UID / Airbnb confirmation code
+  status                public.booking_status not null default 'confirmed',
+  check_in_date         date not null,
+  check_out_date        date not null,
+  expected_arrival_time time,
+  actual_check_in_at    timestamptz,
+  actual_check_out_at   timestamptz,
+  early_check_in_time   time,                -- null = no early check-in
+  late_check_out_time   time,                -- null = no late check-out
+  luggage_storage       boolean not null default false,
+  bikes_requested       int not null default 0 check (bikes_requested between 0 and 10),
+  adults                int not null default 1 check (adults >= 0),
+  children              int not null default 0 check (children >= 0),
+  -- money (THB, 2 decimals). gross = what the guest pays; fee = channel fee for THIS booking
+  gross_amount          numeric(12,2) check (gross_amount >= 0),
+  channel_fee           numeric(12,2) not null default 0 check (channel_fee >= 0),
+  expected_net          numeric(12,2) generated always as (coalesce(gross_amount,0) - channel_fee) stored,
+  notes                 text,
+  cancelled_at          timestamptz,
+  cancel_reason         text,
+  created_by            uuid default auth.uid(),
+  created_at            timestamptz not null default now(),
+  updated_at            timestamptz not null default now(),
+  check (check_out_date > check_in_date),
+  check (adults + children >= 1),
+  unique (property_id, id),
+  unique (property_id, channel, external_uid)
+);
+create index on public.reservations (property_id, check_in_date);
+
+-- Room nights. Overlap prevention lives here (exclusion constraint),
+-- so two active bookings can never hold the same room on the same night.
+create table public.reservation_rooms (
+  id              uuid primary key default gen_random_uuid(),
+  property_id     uuid not null,
+  reservation_id  uuid not null,
+  room_id         uuid not null,
+  check_in_date   date not null,
+  check_out_date  date not null,
+  guests_count    int not null check (guests_count >= 1),
+  active          boolean not null default true,
+  foreign key (property_id, reservation_id) references public.reservations(property_id, id) on delete cascade,
+  foreign key (property_id, room_id) references public.rooms(property_id, id),
+  check (check_out_date > check_in_date),
+  constraint no_double_booking exclude using gist (
+    room_id with =, daterange(check_in_date, check_out_date, '[)') with &&
+  ) where (active),
+  unique (property_id, id)
+);
+
+create table public.reservation_guests (
+  id              uuid primary key default gen_random_uuid(),
+  property_id     uuid not null,
+  reservation_id  uuid not null,
+  guest_id        uuid not null,
+  is_primary      boolean not null default false,
+  foreign key (property_id, reservation_id) references public.reservations(property_id, id) on delete cascade,
+  foreign key (property_id, guest_id) references public.guests(property_id, id),
+  unique (reservation_id, guest_id)
+);
+create unique index one_primary_guest on public.reservation_guests (reservation_id) where is_primary;
+
+-- Cancelled / no-show bookings release their rooms; others hold them.
+create or replace function private.sync_room_activity()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  update public.reservation_rooms
+     set active = new.status not in ('cancelled','no_show'),
+         check_in_date = case when old.check_in_date is distinct from new.check_in_date then new.check_in_date else check_in_date end,
+         check_out_date = case when old.check_out_date is distinct from new.check_out_date then new.check_out_date else check_out_date end
+   where reservation_id = new.id;
+  new.updated_at := now();
+  if new.status = 'cancelled' and new.cancelled_at is null then new.cancelled_at := now(); end if;
+  return new;
+end $$;
+create trigger reservations_sync_rooms before update on public.reservations
+  for each row execute function private.sync_room_activity();
+
+create or replace function private.check_room_capacity()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare cap int;
+begin
+  select max_guests into cap from public.rooms where id = new.room_id;
+  if new.guests_count > cap then
+    raise exception 'room capacity exceeded (% > %)', new.guests_count, cap using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+create trigger reservation_rooms_capacity before insert or update on public.reservation_rooms
+  for each row execute function private.check_room_capacity();
+
+-- ---------------------------------------------------------------------
+-- Inventory & welcome set
+-- ---------------------------------------------------------------------
+create table public.inventory_items (
+  id             uuid primary key default gen_random_uuid(),
+  property_id    uuid not null references public.properties(id) on delete cascade,
+  name_th        text not null,
+  name_en        text,
+  unit_th        text not null,
+  unit_en        text,
+  reorder_point  numeric(12,2) not null default 0,
+  avg_unit_cost  numeric(12,4),            -- null = unknown yet
+  active         boolean not null default true,
+  unique (property_id, id)
+);
+
+create table public.welcome_rules (
+  id           uuid primary key default gen_random_uuid(),
+  property_id  uuid not null,
+  item_id      uuid not null,
+  qty          numeric(12,2) not null check (qty >= 0),
+  basis        public.rule_basis not null,
+  active       boolean not null default true,
+  foreign key (property_id, item_id) references public.inventory_items(property_id, id)
+);
+
+create table public.reservation_extras (
+  id                  uuid primary key default gen_random_uuid(),
+  property_id         uuid not null,
+  reservation_room_id uuid not null,
+  item_id             uuid not null,
+  qty                 numeric(12,2) not null check (qty > 0),
+  reason              text,
+  foreign key (property_id, reservation_room_id) references public.reservation_rooms(property_id, id) on delete cascade,
+  foreign key (property_id, item_id) references public.inventory_items(property_id, id)
+);
+
+create table public.welcome_preparations (
+  id                   uuid primary key default gen_random_uuid(),
+  property_id          uuid not null,
+  reservation_room_id  uuid not null,
+  snapshot             jsonb not null,       -- [{item_id, qty}] as prepared
+  prepared_by          uuid default auth.uid(),
+  prepared_at          timestamptz not null default now(),
+  reversed_by          uuid,
+  reversed_at          timestamptz,
+  foreign key (property_id, reservation_room_id) references public.reservation_rooms(property_id, id)
+);
+-- the single guarantee against double deduction: one live preparation per room-stay
+create unique index one_live_preparation on public.welcome_preparations (reservation_room_id) where reversed_at is null;
+
+create table public.purchases (
+  id            uuid primary key default gen_random_uuid(),
+  property_id   uuid not null references public.properties(id) on delete cascade,
+  vendor        text not null,                -- Makro, Shopee, ...
+  purchased_on  date not null,
+  receipt_no    text,
+  total_amount  numeric(12,2) not null check (total_amount >= 0),
+  note          text,
+  idempotency_key uuid not null,
+  created_by    uuid default auth.uid(),
+  created_at    timestamptz not null default now(),
+  unique (property_id, idempotency_key),
+  unique (property_id, id)
+);
+
+create table public.purchase_lines (
+  id           uuid primary key default gen_random_uuid(),
+  property_id  uuid not null,
+  purchase_id  uuid not null,
+  item_id      uuid not null,
+  qty          numeric(12,2) not null check (qty > 0),
+  line_total   numeric(12,2) not null check (line_total >= 0),
+  unit_cost    numeric(12,4) generated always as (round(line_total / qty, 4)) stored,
+  foreign key (property_id, purchase_id) references public.purchases(property_id, id) on delete cascade,
+  foreign key (property_id, item_id) references public.inventory_items(property_id, id)
+);
+
+create table public.stock_counts (
+  id            uuid primary key default gen_random_uuid(),
+  property_id   uuid not null references public.properties(id) on delete cascade,
+  is_opening    boolean not null default false,
+  status        public.count_status not null default 'draft',
+  counted_on    date not null,
+  counted_by    uuid default auth.uid(),
+  confirmed_at  timestamptz,
+  note          text,
+  unique (property_id, id)
+);
+create unique index one_opening_count on public.stock_counts (property_id) where is_opening and status = 'confirmed';
+
+create table public.stock_count_lines (
+  id            uuid primary key default gen_random_uuid(),
+  property_id   uuid not null,
+  count_id      uuid not null,
+  item_id       uuid not null,
+  counted_qty   numeric(12,2) not null check (counted_qty >= 0),
+  foreign key (property_id, count_id) references public.stock_counts(property_id, id) on delete cascade,
+  foreign key (property_id, item_id) references public.inventory_items(property_id, id),
+  unique (count_id, item_id)
+);
+
+-- The stock ledger. On-hand = sum(qty). Rows are never edited or deleted.
+create table public.stock_movements (
+  id             bigint generated always as identity primary key,
+  property_id    uuid not null,
+  item_id        uuid not null,
+  type           public.movement_type not null,
+  qty            numeric(12,2) not null check (qty <> 0),
+  unit_cost      numeric(12,4),
+  preparation_id uuid references public.welcome_preparations(id),
+  purchase_line_id uuid references public.purchase_lines(id),
+  count_id       uuid references public.stock_counts(id),
+  note           text,
+  created_by     uuid default auth.uid(),
+  created_at     timestamptz not null default now(),
+  foreign key (property_id, item_id) references public.inventory_items(property_id, id)
+);
+create index on public.stock_movements (property_id, item_id);
+create unique index one_consume_per_prep on public.stock_movements (preparation_id, item_id) where type = 'consume';
+create unique index one_reverse_per_prep on public.stock_movements (preparation_id, item_id) where type = 'reverse';
+create unique index one_receive_per_line on public.stock_movements (purchase_line_id) where type = 'receive';
+create trigger stock_movements_append_only before update or delete on public.stock_movements
+  for each row execute function private.block_change();
+
+-- ---------------------------------------------------------------------
+-- Lockers, bicycles in use
+-- ---------------------------------------------------------------------
+create table public.locker_assignments (
+  id                   uuid primary key default gen_random_uuid(),
+  property_id          uuid not null,
+  locker_id            uuid not null,
+  reservation_id       uuid not null,
+  valid_from           date not null,
+  valid_to             date not null,
+  pin_enc              bytea,
+  active               boolean not null default true,
+  code_reset_confirmed_at timestamptz,       -- set after the guest leaves and the dial is changed
+  foreign key (property_id, locker_id) references public.lockers(property_id, id),
+  foreign key (property_id, reservation_id) references public.reservations(property_id, id) on delete cascade,
+  check (valid_to > valid_from),
+  constraint one_booking_per_locker exclude using gist (
+    locker_id with =, daterange(valid_from, valid_to, '[)') with &&
+  ) where (active),
+  unique (reservation_id)                    -- 1 booking = 1 locker (confirmed by the owner)
+);
+
+create table public.bicycle_loans (
+  id              uuid primary key default gen_random_uuid(),
+  property_id     uuid not null,
+  bicycle_id      uuid not null,
+  reservation_id  uuid not null,
+  out_at          timestamptz not null default now(),
+  returned_at     timestamptz,
+  foreign key (property_id, bicycle_id) references public.bicycles(property_id, id),
+  foreign key (property_id, reservation_id) references public.reservations(property_id, id) on delete cascade,
+  check (returned_at is null or returned_at >= out_at)
+);
+create unique index one_open_loan_per_bike on public.bicycle_loans (bicycle_id) where returned_at is null;
+
+-- ---------------------------------------------------------------------
+-- Housekeeping
+-- ---------------------------------------------------------------------
+create table public.housekeeping_tasks (
+  id                   uuid primary key default gen_random_uuid(),
+  property_id          uuid not null,
+  room_id              uuid not null,
+  reservation_room_id  uuid,
+  type                 public.task_type not null,
+  due_at               timestamptz not null,
+  status               public.task_status not null default 'open',
+  checklist            jsonb not null default '[]'::jsonb,
+  assignee_id          uuid,
+  completed_by         uuid,
+  completed_at         timestamptz,
+  foreign key (property_id, room_id) references public.rooms(property_id, id),
+  foreign key (property_id, reservation_room_id) references public.reservation_rooms(property_id, id) on delete cascade,
+  unique (reservation_room_id, type)
+);
+
+-- ---------------------------------------------------------------------
+-- Money
+-- ---------------------------------------------------------------------
+-- Money that actually moved, for a booking. Refunds are stored positive with kind = refund.
+create table public.payments (
+  id               uuid primary key default gen_random_uuid(),
+  property_id      uuid not null,
+  reservation_id   uuid,
+  kind             public.payment_kind not null,
+  method           public.payment_method not null,
+  amount           numeric(12,2) not null check (amount > 0),
+  received_on      date not null,
+  reference        text,
+  note             text,
+  idempotency_key  uuid not null,
+  voided_at        timestamptz,
+  void_reason      text,
+  created_by       uuid default auth.uid(),
+  created_at       timestamptz not null default now(),
+  foreign key (property_id, reservation_id) references public.reservations(property_id, id),
+  unique (property_id, idempotency_key),
+  unique (property_id, id)
+);
+
+-- Expenses and income not tied to a booking (or tied to a purchase).
+create table public.transactions (
+  id               uuid primary key default gen_random_uuid(),
+  property_id      uuid not null references public.properties(id) on delete cascade,
+  type             public.txn_type not null,
+  category         text not null,
+  amount           numeric(12,2) not null check (amount > 0),
+  occurred_on      date not null,
+  note             text,
+  purchase_id      uuid unique,               -- a purchase creates exactly one expense
+  idempotency_key  uuid not null,
+  voided_at        timestamptz,
+  created_by       uuid default auth.uid(),
+  created_at       timestamptz not null default now(),
+  foreign key (property_id, purchase_id) references public.purchases(property_id, id),
+  unique (property_id, idempotency_key)
+);
+
+-- Receipts: number is unique per property, content frozen at issue time.
+create table public.receipt_sequences (
+  property_id  uuid not null references public.properties(id) on delete cascade,
+  year         int not null,
+  last_value   int not null default 0,
+  primary key (property_id, year)
+);
+
+create table public.receipts (
+  id            uuid primary key default gen_random_uuid(),
+  property_id   uuid not null,
+  payment_id    uuid not null,
+  number        text not null,
+  language      text not null check (language in ('th','en')),
+  issued_at     timestamptz not null default now(),
+  issued_by     uuid default auth.uid(),
+  snapshot      jsonb not null,              -- everything printed on the document
+  pdf_path      text,
+  voided_at     timestamptz,
+  void_reason   text,
+  foreign key (property_id, payment_id) references public.payments(property_id, id),
+  unique (property_id, number)
+);
+create unique index one_live_receipt_per_payment on public.receipts (payment_id, language) where voided_at is null;
+create or replace function private.freeze_receipt()
+returns trigger language plpgsql as $$
+begin
+  if new.snapshot is distinct from old.snapshot or new.number is distinct from old.number
+     or new.payment_id is distinct from old.payment_id or new.issued_at is distinct from old.issued_at then
+    raise exception 'receipt content is frozen after issue' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+create trigger receipts_frozen before update on public.receipts
+  for each row execute function private.freeze_receipt();
+create trigger receipts_no_delete before delete on public.receipts
+  for each row execute function private.block_change();
+
+-- ---------------------------------------------------------------------
+-- TM.30 — one record per foreign guest per booking
+-- ---------------------------------------------------------------------
+create table public.tm30_reports (
+  id               uuid primary key default gen_random_uuid(),
+  property_id      uuid not null,
+  reservation_id   uuid not null,
+  guest_id         uuid not null,
+  reported_at      timestamptz,             -- date+time shown on the official confirmation
+  reference_no     text,
+  evidence_path    text,                    -- Storage path of screenshot / PDF
+  confirmed_by     uuid,
+  confirmed_at     timestamptz,
+  note             text,
+  foreign key (property_id, reservation_id) references public.reservations(property_id, id) on delete cascade,
+  foreign key (property_id, guest_id) references public.guests(property_id, id),
+  unique (reservation_id, guest_id),
+  -- cannot be marked as reported without real evidence data
+  check (confirmed_at is null or (reference_no is not null and length(trim(reference_no)) > 0 and reported_at is not null))
+);
+
+-- ---------------------------------------------------------------------
+-- Messages, notifications
+-- ---------------------------------------------------------------------
+create table public.message_templates (
+  id           uuid primary key default gen_random_uuid(),
+  property_id  uuid not null references public.properties(id) on delete cascade,
+  key          text not null,
+  locale       text not null check (locale in ('th','en')),
+  body         text not null,
+  unique (property_id, key, locale)
+);
+
+create table public.notifications (
+  id           uuid primary key default gen_random_uuid(),
+  property_id  uuid not null references public.properties(id) on delete cascade,
+  user_id      uuid not null,
+  type         text not null,
+  payload      jsonb not null default '{}'::jsonb,
+  read_at      timestamptz,
+  created_at   timestamptz not null default now()
+);
+
+-- =====================================================================
+-- Views (security_invoker: the caller's RLS applies)
+-- =====================================================================
+create view public.reservation_balances with (security_invoker = true) as
+select r.id as reservation_id, r.property_id, r.expected_net,
+       coalesce(sum(case when p.kind = 'refund' then -p.amount else p.amount end)
+                filter (where p.voided_at is null), 0)::numeric(12,2) as received,
+       (r.expected_net - coalesce(sum(case when p.kind = 'refund' then -p.amount else p.amount end)
+                filter (where p.voided_at is null), 0))::numeric(12,2) as outstanding
+from public.reservations r
+left join public.payments p on p.reservation_id = r.id
+group by r.id;
+
+-- Welcome-set need per room-stay, from current rules (+ extras); prepared stays use their snapshot.
+create view public.welcome_needs with (security_invoker = true) as
+with stays as (
+  select rr.id as reservation_room_id, rr.property_id, rr.guests_count,
+         (rr.check_out_date - rr.check_in_date) as nights, r.status
+  from public.reservation_rooms rr join public.reservations r on r.id = rr.reservation_id
+  where rr.active
+), from_rules as (
+  select s.reservation_room_id, s.property_id, w.item_id,
+         sum(case w.basis when 'per_guest_per_night' then w.qty * s.guests_count * s.nights
+                          when 'per_guest_per_stay'  then w.qty * s.guests_count
+                          else w.qty end) as qty
+  from stays s join public.welcome_rules w on w.property_id = s.property_id and w.active
+  group by 1,2,3
+), extras as (
+  select e.reservation_room_id, e.property_id, e.item_id, sum(e.qty) qty
+  from public.reservation_extras e group by 1,2,3
+)
+select reservation_room_id, property_id, item_id, sum(qty)::numeric(12,2) as qty
+from (select * from from_rules union all select * from extras) x
+group by 1,2,3;
+
+-- runs as the view owner so every member (housekeeping too) sees correct reserved numbers;
+-- the WHERE clause limits rows to the caller's own properties.
+create view public.inventory_levels with (security_barrier = true) as
+select i.id as item_id, i.property_id,
+       coalesce((select sum(m.qty) from public.stock_movements m where m.item_id = i.id), 0)::numeric(12,2) as on_hand,
+       coalesce((select sum(n.qty) from public.welcome_needs n
+                 join public.reservation_rooms rr on rr.id = n.reservation_room_id
+                 join public.reservations r on r.id = rr.reservation_id
+                 where n.item_id = i.id and r.status in ('confirmed','checked_in')
+                   and not exists (select 1 from public.welcome_preparations w
+                                   where w.reservation_room_id = rr.id and w.reversed_at is null)), 0)::numeric(12,2) as reserved
+from public.inventory_items i
+where private.is_member(i.property_id);
+
+-- TM.30 status per foreign guest: waiting_info / ready / reported / overdue / not_due
+create view public.tm30_status with (security_invoker = true) as
+select g.property_id, rg.reservation_id, g.id as guest_id, t.id as report_id,
+       r.actual_check_in_at,
+       (r.actual_check_in_at + interval '24 hours') as due_at,
+       case
+         when t.confirmed_at is not null then 'reported'
+         when r.actual_check_in_at is not null and now() > r.actual_check_in_at + interval '24 hours' then 'overdue'
+         when d.passport_last4 is null or d.entry_date is null or d.arrival_card_no is null or g.nationality is null then 'waiting_info'
+         else 'ready'
+       end as status
+from public.reservation_guests rg
+join public.guests g on g.id = rg.guest_id
+join public.reservations r on r.id = rg.reservation_id
+left join public.guest_documents d on d.guest_id = g.id and d.doc_type = 'passport'
+left join public.tm30_reports t on t.reservation_id = rg.reservation_id and t.guest_id = g.id
+where r.status not in ('cancelled','no_show')
+  and (g.nationality is null or g.nationality <> 'THA');
+
+-- =====================================================================
+-- RPC functions (business rules that must be atomic)
+-- =====================================================================
+
+-- Prepare welcome set: deducts stock exactly once per room-stay.
+create or replace function public.prepare_welcome_set(p_reservation_room uuid)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare rr record; prep uuid; snap jsonb; short text;
+begin
+  select rr2.*, r.status into rr
+  from public.reservation_rooms rr2 join public.reservations r on r.id = rr2.reservation_id
+  where rr2.id = p_reservation_room for update of rr2;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not (private.role_in(rr.property_id) in ('owner','admin','housekeeping')) then
+    raise exception 'forbidden' using errcode = '42501'; end if;
+  if rr.status not in ('confirmed','checked_in') or not rr.active then
+    raise exception 'booking is not active' using errcode = 'P0001'; end if;
+  if exists (select 1 from public.welcome_preparations where reservation_room_id = rr.id and reversed_at is null) then
+    raise exception 'already prepared' using errcode = 'P0001'; end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object('item_id', n.item_id, 'qty', n.qty)), '[]'::jsonb)
+    into snap from public.welcome_needs n where n.reservation_room_id = rr.id and n.qty > 0;
+
+  -- lock the items and check on-hand
+  perform 1 from public.inventory_items i where i.id in (select (e->>'item_id')::uuid from jsonb_array_elements(snap) e) for update;
+  select string_agg(i.name_th, ', ') into short
+  from jsonb_array_elements(snap) e join public.inventory_items i on i.id = (e->>'item_id')::uuid
+  where (select coalesce(sum(m.qty),0) from public.stock_movements m where m.item_id = i.id) < (e->>'qty')::numeric;
+  if short is not null then raise exception 'not enough stock on hand: %', short using errcode = 'P0001'; end if;
+
+  insert into public.welcome_preparations(property_id, reservation_room_id, snapshot, prepared_by)
+  values (rr.property_id, rr.id, snap, auth.uid()) returning id into prep;
+
+  insert into public.stock_movements(property_id, item_id, type, qty, preparation_id, created_by)
+  select rr.property_id, (e->>'item_id')::uuid, 'consume', -((e->>'qty')::numeric), prep, auth.uid()
+  from jsonb_array_elements(snap) e;
+
+  update public.housekeeping_tasks set status = 'done', completed_by = auth.uid(), completed_at = now()
+   where reservation_room_id = rr.id and type = 'prepare' and status = 'open';
+  perform private.audit(rr.property_id, 'prepare', 'welcome_preparations', prep::text, null, snap);
+  return prep;
+end $$;
+
+-- Undo a preparation (owner only): returns stock as new 'reverse' rows; history stays.
+create or replace function public.reverse_welcome_set(p_preparation uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare w record;
+begin
+  select * into w from public.welcome_preparations where id = p_preparation for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(w.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if w.reversed_at is not null then raise exception 'already reversed' using errcode = 'P0001'; end if;
+  update public.welcome_preparations set reversed_at = now(), reversed_by = auth.uid() where id = w.id;
+  insert into public.stock_movements(property_id, item_id, type, qty, preparation_id, created_by, note)
+  select w.property_id, (e->>'item_id')::uuid, 'reverse', (e->>'qty')::numeric, w.id, auth.uid(), 'undo preparation'
+  from jsonb_array_elements(w.snapshot) e;
+  perform private.audit(w.property_id, 'reverse', 'welcome_preparations', w.id::text, w.snapshot, null);
+end $$;
+
+-- Confirm a stock count. The opening count can happen once; later counts post adjustments.
+create or replace function public.confirm_stock_count(p_count uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare c record;
+begin
+  select * into c from public.stock_counts where id = p_count for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(c.property_id, 'inventory_edit') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if c.status = 'confirmed' then raise exception 'already confirmed' using errcode = 'P0001'; end if;
+  if c.is_opening and exists (select 1 from public.stock_movements m where m.property_id = c.property_id) then
+    raise exception 'opening stock must be the first entry of the ledger' using errcode = 'P0001'; end if;
+
+  insert into public.stock_movements(property_id, item_id, type, qty, count_id, created_by, note)
+  select c.property_id, l.item_id,
+         case when c.is_opening then 'opening'::public.movement_type else 'adjust'::public.movement_type end,
+         l.counted_qty - coalesce((select sum(m.qty) from public.stock_movements m where m.item_id = l.item_id), 0),
+         c.id, auth.uid(), case when c.is_opening then 'opening stock' else 'stock count' end
+  from public.stock_count_lines l
+  where l.count_id = c.id
+    and l.counted_qty - coalesce((select sum(m.qty) from public.stock_movements m where m.item_id = l.item_id), 0) <> 0;
+
+  update public.stock_counts set status = 'confirmed', confirmed_at = now() where id = c.id;
+  perform private.audit(c.property_id, 'confirm', 'stock_counts', c.id::text, null, null);
+end $$;
+
+-- Record one purchase (one receipt, many lines): receives stock, updates average cost,
+-- creates exactly one expense. Same idempotency key twice = returns the first purchase.
+create or replace function public.record_purchase(
+  p_property uuid, p_idem uuid, p_vendor text, p_date date, p_receipt_no text, p_total numeric, p_note text, p_lines jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare pid uuid; l jsonb; line_id uuid; oh numeric; cur numeric; lines_sum numeric;
+begin
+  if not private.can(p_property, 'inventory_edit') then raise exception 'forbidden' using errcode = '42501'; end if;
+  select id into pid from public.purchases where property_id = p_property and idempotency_key = p_idem;
+  if found then return pid; end if;
+  select coalesce(sum((x->>'line_total')::numeric),0) into lines_sum from jsonb_array_elements(p_lines) x;
+  if round(lines_sum, 2) <> round(p_total, 2) then
+    raise exception 'lines (%) do not add up to receipt total (%)', lines_sum, p_total using errcode = 'P0001'; end if;
+
+  insert into public.purchases(property_id, vendor, purchased_on, receipt_no, total_amount, note, idempotency_key)
+  values (p_property, p_vendor, p_date, p_receipt_no, round(p_total,2), p_note, p_idem) returning id into pid;
+
+  for l in select * from jsonb_array_elements(p_lines) loop
+    insert into public.purchase_lines(property_id, purchase_id, item_id, qty, line_total)
+    values (p_property, pid, (l->>'item_id')::uuid, (l->>'qty')::numeric, round((l->>'line_total')::numeric, 2))
+    returning id into line_id;
+    select coalesce(sum(qty),0) into oh from public.stock_movements where item_id = (l->>'item_id')::uuid;
+    select avg_unit_cost into cur from public.inventory_items where id = (l->>'item_id')::uuid for update;
+    update public.inventory_items
+       set avg_unit_cost = round(case when cur is null or oh <= 0 then (l->>'line_total')::numeric / (l->>'qty')::numeric
+                                      else (cur * oh + (l->>'line_total')::numeric) / (oh + (l->>'qty')::numeric) end, 4)
+     where id = (l->>'item_id')::uuid;
+    insert into public.stock_movements(property_id, item_id, type, qty, unit_cost, purchase_line_id, created_by)
+    values (p_property, (l->>'item_id')::uuid, 'receive', (l->>'qty')::numeric,
+            round((l->>'line_total')::numeric / (l->>'qty')::numeric, 4), line_id, auth.uid());
+  end loop;
+
+  if p_total > 0 then
+    insert into public.transactions(property_id, type, category, amount, occurred_on, note, purchase_id, idempotency_key)
+    values (p_property, 'expense', 'supplies', round(p_total,2), p_date, p_vendor || coalesce(' #' || p_receipt_no, ''), pid, p_idem);
+  end if;
+  return pid;
+end $$;
+
+-- Issue a receipt for a payment. Number: <prefix><year>-<0001>, gap-free per property per year.
+create or replace function public.issue_receipt(p_payment uuid, p_lang text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare p record; prop record; r record; g text; yr int; seq int; rid uuid; num text;
+begin
+  select * into p from public.payments where id = p_payment;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(p.property_id, 'finance_edit') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p.voided_at is not null or p.kind not in ('deposit','payment') then
+    raise exception 'receipts are issued for deposits and payments only' using errcode = 'P0001'; end if;
+  select id into rid from public.receipts where payment_id = p.id and language = p_lang and voided_at is null;
+  if found then return rid; end if;
+
+  select * into prop from public.properties where id = p.property_id;
+  select * into r from public.reservations where id = p.reservation_id;
+  select gu.full_name into g from public.reservation_guests rg join public.guests gu on gu.id = rg.guest_id
+   where rg.reservation_id = p.reservation_id and rg.is_primary;
+
+  yr := extract(year from (now() at time zone prop.timezone))::int;
+  insert into public.receipt_sequences(property_id, year, last_value) values (p.property_id, yr, 1)
+  on conflict (property_id, year) do update set last_value = public.receipt_sequences.last_value + 1
+  returning last_value into seq;
+  num := prop.receipt_prefix || yr || '-' || lpad(seq::text, 4, '0');
+
+  insert into public.receipts(property_id, payment_id, number, language, snapshot)
+  values (p.property_id, p.id, num, p_lang, jsonb_build_object(
+    'number', num, 'language', p_lang,
+    'issued_on', (now() at time zone prop.timezone)::date,
+    'property', jsonb_build_object('name', prop.name, 'legal_name', prop.legal_name, 'address', prop.address,
+                                   'phone', prop.phone, 'tax_id', prop.tax_id, 'payee', prop.receipt_payee_name,
+                                   'logo_path', prop.logo_path),
+    'guest_name', g,
+    'stay', case when r.id is null then null else jsonb_build_object('check_in', r.check_in_date, 'check_out', r.check_out_date) end,
+    'kind', p.kind, 'method', p.method, 'amount', p.amount, 'currency', prop.currency,
+    'received_on', p.received_on, 'reference', p.reference))
+  returning id into rid;
+  return rid;
+end $$;
+
+-- Locker PIN: write and reveal through functions only; every reveal is audited.
+create or replace function public.set_locker_pin(p_assignment uuid, p_pin text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare a record;
+begin
+  select * into a from public.locker_assignments where id = p_assignment;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(a.property_id, 'locker_pin') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_pin !~ '^[0-9]{3,8}$' then raise exception 'invalid code' using errcode = 'P0001'; end if;
+  update public.locker_assignments set pin_enc = private.enc(p_pin) where id = a.id;
+  perform private.audit(a.property_id, 'set_pin', 'locker_assignments', a.id::text, null, null);
+end $$;
+
+create or replace function public.reveal_locker_pin(p_assignment uuid)
+returns text language plpgsql security definer set search_path = '' as $$
+declare a record;
+begin
+  select * into a from public.locker_assignments where id = p_assignment;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(a.property_id, 'locker_pin') then raise exception 'forbidden' using errcode = '42501'; end if;
+  perform private.audit(a.property_id, 'reveal_pin', 'locker_assignments', a.id::text, null, null);
+  return private.dec(a.pin_enc);
+end $$;
+
+create or replace function public.set_passport(p_guest uuid, p_passport text, p_country char(3), p_visa text,
+  p_entry date, p_point text, p_card text, p_until date)
+returns void language plpgsql security definer set search_path = '' as $$
+declare g record;
+begin
+  select * into g from public.guests where id = p_guest;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(g.property_id, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  insert into public.guest_documents(property_id, guest_id, passport_no_enc, passport_last4, issuing_country,
+                                     visa_type, entry_date, point_of_entry, arrival_card_no, stay_permitted_until, updated_at)
+  values (g.property_id, g.id, private.enc(p_passport), right(p_passport, 4), p_country, p_visa, p_entry, p_point, p_card, p_until, now())
+  on conflict (guest_id, doc_type) do update set
+    passport_no_enc = excluded.passport_no_enc, passport_last4 = excluded.passport_last4,
+    issuing_country = excluded.issuing_country, visa_type = excluded.visa_type, entry_date = excluded.entry_date,
+    point_of_entry = excluded.point_of_entry, arrival_card_no = excluded.arrival_card_no,
+    stay_permitted_until = excluded.stay_permitted_until, updated_at = now();
+  perform private.audit(g.property_id, 'set_passport', 'guest_documents', g.id::text, null, null);
+end $$;
+
+create or replace function public.reveal_passport(p_guest uuid)
+returns text language plpgsql security definer set search_path = '' as $$
+declare d record;
+begin
+  select * into d from public.guest_documents where guest_id = p_guest and doc_type = 'passport';
+  if not found then return null; end if;
+  if not private.can(d.property_id, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  perform private.audit(d.property_id, 'reveal_passport', 'guest_documents', d.guest_id::text, null, null);
+  return private.dec(d.passport_no_enc);
+end $$;
+
+-- Owner confirms a TM.30 report from the official confirmation (never automatic).
+create or replace function public.confirm_tm30(p_reservation uuid, p_guest uuid, p_reference text, p_reported_at timestamptz, p_evidence text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare r record; tid uuid;
+begin
+  select * into r from public.reservations where id = p_reservation;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(r.property_id, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  insert into public.tm30_reports(property_id, reservation_id, guest_id, reported_at, reference_no, evidence_path, confirmed_by, confirmed_at)
+  values (r.property_id, r.id, p_guest, p_reported_at, nullif(trim(p_reference), ''), p_evidence, auth.uid(), now())
+  on conflict (reservation_id, guest_id) do update set reported_at = excluded.reported_at,
+    reference_no = excluded.reference_no, evidence_path = excluded.evidence_path,
+    confirmed_by = excluded.confirmed_by, confirmed_at = excluded.confirmed_at
+  returning id into tid;
+  perform private.audit(r.property_id, 'confirm_tm30', 'tm30_reports', tid::text, null, null);
+  return tid;
+end $$;
+
+-- Housekeeping sees rooms and dates, never names, phones or money.
+create or replace function public.housekeeping_board(p_property uuid, p_from date, p_to date)
+returns table (reservation_room_id uuid, room_code text, check_in_date date, check_out_date date,
+               guests_count int, early_check_in_time time, late_check_out_time time, prepared boolean, status public.booking_status)
+language sql stable security definer set search_path = '' as $$
+  select rr.id, rm.code, rr.check_in_date, rr.check_out_date, rr.guests_count,
+         r.early_check_in_time, r.late_check_out_time,
+         exists (select 1 from public.welcome_preparations w where w.reservation_room_id = rr.id and w.reversed_at is null),
+         r.status
+  from public.reservation_rooms rr
+  join public.reservations r on r.id = rr.reservation_id
+  join public.rooms rm on rm.id = rr.room_id
+  where rr.property_id = p_property and rr.active
+    and private.is_member(p_property)
+    and rr.check_out_date >= p_from and rr.check_in_date <= p_to
+  order by rr.check_in_date
+$$;
+
+-- =====================================================================
+-- Audit triggers on important tables
+-- =====================================================================
+do $$
+declare t text;
+begin
+  foreach t in array array['properties','memberships','rooms','reservations','reservation_rooms','reservation_guests',
+                           'guests','welcome_rules','reservation_extras','inventory_items','purchases','stock_counts',
+                           'locker_assignments','bicycle_loans','payments','transactions','receipts','tm30_reports','message_templates']
+  loop
+    execute format('create trigger %I after insert or update or delete on public.%I for each row execute function private.audit_row()',
+                   t || '_audit', t);
+  end loop;
+end $$;
+
+-- =====================================================================
+-- Row Level Security
+-- =====================================================================
+do $$
+declare t text;
+begin
+  foreach t in array array['organizations','properties','profiles','memberships','audit_logs','rooms','ical_feeds','lockers',
+    'bicycles','guests','guest_documents','reservations','reservation_rooms','reservation_guests','inventory_items',
+    'welcome_rules','reservation_extras','welcome_preparations','purchases','purchase_lines','stock_counts','stock_count_lines',
+    'stock_movements','locker_assignments','bicycle_loans','housekeeping_tasks','payments','transactions','receipt_sequences',
+    'receipts','tm30_reports','message_templates','notifications']
+  loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('alter table public.%I force row level security', t);
+  end loop;
+end $$;
+
+-- organizations / properties / memberships / profiles
+create policy org_read on public.organizations for select to authenticated
+  using (exists (select 1 from public.properties p where p.organization_id = organizations.id and private.is_member(p.id)));
+create policy prop_read on public.properties for select to authenticated using (private.is_member(id));
+create policy prop_update on public.properties for update to authenticated using (private.can(id, 'settings')) with check (private.can(id, 'settings'));
+create policy mem_read on public.memberships for select to authenticated using (user_id = auth.uid() or private.is_owner(property_id));
+create policy mem_write on public.memberships for all to authenticated using (private.is_owner(property_id)) with check (private.is_owner(property_id));
+create policy prof_self on public.profiles for all to authenticated using (id = auth.uid()) with check (id = auth.uid());
+create policy audit_read on public.audit_logs for select to authenticated using (private.is_owner(property_id));
+
+-- reference data every member may read; settings permission to change
+create policy rooms_read on public.rooms for select to authenticated using (private.is_member(property_id));
+create policy rooms_write on public.rooms for all to authenticated using (private.can(property_id,'settings')) with check (private.can(property_id,'settings'));
+create policy lockers_read on public.lockers for select to authenticated using (private.is_member(property_id));
+create policy lockers_write on public.lockers for all to authenticated using (private.can(property_id,'settings')) with check (private.can(property_id,'settings'));
+create policy bikes_read on public.bicycles for select to authenticated using (private.is_member(property_id));
+create policy bikes_write on public.bicycles for all to authenticated using (private.can(property_id,'settings')) with check (private.can(property_id,'settings'));
+create policy ical_all on public.ical_feeds for all to authenticated using (private.can(property_id,'settings')) with check (private.can(property_id,'settings'));
+create policy items_read on public.inventory_items for select to authenticated using (private.is_member(property_id));
+create policy items_write on public.inventory_items for all to authenticated using (private.can(property_id,'inventory_edit')) with check (private.can(property_id,'inventory_edit'));
+create policy rules_read on public.welcome_rules for select to authenticated using (private.is_member(property_id));
+create policy rules_write on public.welcome_rules for all to authenticated using (private.can(property_id,'settings')) with check (private.can(property_id,'settings'));
+create policy tpl_read on public.message_templates for select to authenticated using (private.can(property_id,'bookings'));
+create policy tpl_write on public.message_templates for all to authenticated using (private.can(property_id,'settings')) with check (private.can(property_id,'settings'));
+
+-- bookings & guests: 'bookings' / 'guests' permission (housekeeping uses housekeeping_board instead)
+create policy res_all on public.reservations for all to authenticated using (private.can(property_id,'bookings')) with check (private.can(property_id,'bookings'));
+create policy rr_all on public.reservation_rooms for all to authenticated using (private.can(property_id,'bookings')) with check (private.can(property_id,'bookings'));
+create policy rg_all on public.reservation_guests for all to authenticated using (private.can(property_id,'guests')) with check (private.can(property_id,'guests'));
+create policy guests_all on public.guests for all to authenticated using (private.can(property_id,'guests')) with check (private.can(property_id,'guests'));
+-- passport rows: readable (masked columns only) with tm30 permission; written only through set_passport()
+create policy gdoc_read on public.guest_documents for select to authenticated using (private.can(property_id,'tm30'));
+create policy extras_all on public.reservation_extras for all to authenticated using (private.can(property_id,'bookings')) with check (private.can(property_id,'bookings'));
+create policy lock_read on public.locker_assignments for select to authenticated using (private.can(property_id,'bookings'));
+create policy lock_write on public.locker_assignments for all to authenticated using (private.can(property_id,'locker_pin')) with check (private.can(property_id,'locker_pin'));
+create policy loans_all on public.bicycle_loans for all to authenticated using (private.can(property_id,'bookings')) with check (private.can(property_id,'bookings'));
+create policy tm30_read on public.tm30_reports for select to authenticated using (private.can(property_id,'tm30'));
+
+-- inventory: everyone reads the ledger; changes only through functions
+create policy prep_read on public.welcome_preparations for select to authenticated using (private.is_member(property_id));
+create policy moves_read on public.stock_movements for select to authenticated using (private.is_member(property_id));
+create policy counts_all on public.stock_counts for all to authenticated using (private.can(property_id,'inventory_edit')) with check (private.can(property_id,'inventory_edit') and status = 'draft');
+create policy count_lines_all on public.stock_count_lines for all to authenticated using (private.can(property_id,'inventory_edit')) with check (private.can(property_id,'inventory_edit'));
+create policy purch_read on public.purchases for select to authenticated using (private.can(property_id,'inventory_edit') or private.can(property_id,'finance_view'));
+create policy purch_lines_read on public.purchase_lines for select to authenticated using (private.can(property_id,'inventory_edit') or private.can(property_id,'finance_view'));
+
+-- housekeeping tasks: every member reads and completes
+create policy hk_read on public.housekeeping_tasks for select to authenticated using (private.is_member(property_id));
+create policy hk_update on public.housekeeping_tasks for update to authenticated using (private.is_member(property_id)) with check (private.is_member(property_id));
+create policy hk_insert on public.housekeeping_tasks for insert to authenticated with check (private.can(property_id,'bookings'));
+
+-- money
+create policy pay_read on public.payments for select to authenticated using (private.can(property_id,'finance_view'));
+create policy pay_insert on public.payments for insert to authenticated with check (private.can(property_id,'finance_edit'));
+create policy pay_void on public.payments for update to authenticated using (private.can(property_id,'finance_edit')) with check (private.can(property_id,'finance_edit'));
+create policy txn_read on public.transactions for select to authenticated using (private.can(property_id,'finance_view'));
+create policy txn_insert on public.transactions for insert to authenticated with check (private.can(property_id,'finance_edit'));
+create policy txn_void on public.transactions for update to authenticated using (private.can(property_id,'finance_edit')) with check (private.can(property_id,'finance_edit'));
+create policy rcpt_read on public.receipts for select to authenticated using (private.can(property_id,'finance_view'));
+create policy rcpt_void on public.receipts for update to authenticated using (private.can(property_id,'finance_edit')) with check (private.can(property_id,'finance_edit'));
+create policy notif_own on public.notifications for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Encrypted columns are never selectable or writable by API roles.
+revoke select, insert, update on public.locker_assignments from authenticated, anon;
+grant select (id, property_id, locker_id, reservation_id, valid_from, valid_to, active, code_reset_confirmed_at)
+  on public.locker_assignments to authenticated;
+grant insert (property_id, locker_id, reservation_id, valid_from, valid_to, active)
+  on public.locker_assignments to authenticated;
+grant update (locker_id, valid_from, valid_to, active, code_reset_confirmed_at)
+  on public.locker_assignments to authenticated;
+revoke select, insert, update on public.guest_documents from authenticated, anon;
+grant select (id, property_id, guest_id, doc_type, passport_last4, issuing_country, visa_type, entry_date,
+              point_of_entry, arrival_card_no, stay_permitted_until, updated_at) on public.guest_documents to authenticated;
+revoke select, insert, update on public.ical_feeds from authenticated, anon;
+grant select (id, property_id, room_id, source, last_synced_at, last_status, last_error, last_event_count)
+  on public.ical_feeds to authenticated;
+revoke insert, update, delete on public.stock_movements, public.welcome_preparations,
+  public.purchases, public.purchase_lines, public.receipt_sequences, public.tm30_reports, public.audit_logs
+  from authenticated, anon;
+revoke insert, delete on public.receipts from authenticated, anon;
+revoke all on all tables in schema public from anon;
+revoke execute on all functions in schema private from public, anon;
+grant execute on function private.role_in(uuid), private.is_member(uuid), private.can(uuid, text), private.is_owner(uuid)
+  to authenticated;
+revoke execute on all functions in schema public from anon;
+
+-- iCal feed URL is set through a function (stored encrypted)
+create or replace function public.set_ical_url(p_room uuid, p_url text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare rm record; fid uuid;
+begin
+  select * into rm from public.rooms where id = p_room;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(rm.property_id, 'settings') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_url !~ '^https://' then raise exception 'iCal URL must start with https://' using errcode = 'P0001'; end if;
+  insert into public.ical_feeds(property_id, room_id, source, url_enc) values (rm.property_id, rm.id, 'airbnb', private.enc(p_url))
+  on conflict (room_id, source) do update set url_enc = excluded.url_enc, last_status = 'never', last_error = null
+  returning id into fid;
+  perform private.audit(rm.property_id, 'set_ical_url', 'ical_feeds', fid::text, null, null);
+  return fid;
+end $$;
+revoke execute on function public.set_ical_url(uuid, text) from anon;

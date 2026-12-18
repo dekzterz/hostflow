@@ -1,0 +1,53 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/session";
+import { appEnv } from "@/lib/env";
+import { getT } from "@/lib/i18n";
+
+export default async function AppLayout({ children }: LayoutProps<"/">) {
+  const { properties } = await requireUser();
+  const { t } = await getT();
+  const prop = properties[0];
+  if (!prop || !prop.setup_completed_at) redirect("/setup");
+
+  // Hard separation: the Production app never opens a demo property.
+  if (appEnv === "production" && prop.is_demo) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-10">
+        <p className="err">{t("ที่พักนี้เป็นข้อมูลทดลอง จึงเปิดในระบบจริงไม่ได้", "This is a demo property and cannot be opened in Production.")}</p>
+      </main>
+    );
+  }
+
+  const nav = [
+    { href: "/", th: "หน้าหลัก", en: "Home", icon: "⌂" },
+    { href: "/settings", th: "ตั้งค่า", en: "Settings", icon: "⚙" },
+  ];
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-bg/90 px-4 py-3 backdrop-blur">
+        <div className="grid size-9 place-items-center rounded-xl bg-sage font-bold text-sage-ink">H</div>
+        <div className="min-w-0">
+          <div className="truncate font-semibold">{prop.name}</div>
+          <div className="text-xs text-mute">
+            {prop.role === "owner" ? "Owner" : prop.role === "admin" ? "Admin" : "Housekeeping"}
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-4">{children}</main>
+      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]">
+        <ul className="mx-auto flex max-w-3xl justify-around">
+          {nav.map((n) => (
+            <li key={n.href}>
+              <Link href={n.href} className="flex min-h-14 min-w-20 flex-col items-center justify-center text-xs text-mute">
+                <span aria-hidden className="text-lg leading-none">{n.icon}</span>
+                {t(n.th, n.en)}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  );
+}

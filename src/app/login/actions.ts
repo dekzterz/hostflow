@@ -1,0 +1,40 @@
+"use server";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export type AuthState = { error?: string; info?: string };
+
+function read(formData: FormData) {
+  return {
+    email: String(formData.get("email") ?? "").trim(),
+    password: String(formData.get("password") ?? ""),
+    lang: formData.get("lang") === "en" ? "en" : "th",
+  };
+}
+
+export async function signIn(_: AuthState, formData: FormData): Promise<AuthState> {
+  const { email, password, lang } = read(formData);
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    return { error: lang === "en" ? "Email or password is incorrect." : "อีเมลหรือรหัสผ่านไม่ถูกต้อง" };
+  }
+  redirect("/");
+}
+
+export async function signUp(_: AuthState, formData: FormData): Promise<AuthState> {
+  const { email, password, lang } = read(formData);
+  const en = lang === "en";
+  if (password.length < 10) {
+    return { error: en ? "Use at least 10 characters." : "รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร" };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) {
+    return { error: en ? `Could not create the account: ${error.message}` : `สร้างบัญชีไม่สำเร็จ: ${error.message}` };
+  }
+  if (!data.session) {
+    return { info: en ? "Check your email and tap the confirmation link, then sign in." : "กรุณาเปิดอีเมลแล้วกดลิงก์ยืนยัน จากนั้นกลับมาเข้าสู่ระบบ" };
+  }
+  redirect("/setup");
+}

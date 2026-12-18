@@ -1,26 +1,48 @@
 @import "tailwindcss";
 
+/* HostFlow palette (same as the prototype): Sage Green, Cream, White, Charcoal */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light dark;
+  --bg: light-dark(#f6f1e7, #161816);
+  --panel: light-dark(#ffffff, #212421);
+  --soft: light-dark(#efe8da, #2a2e2a);
+  --ink: light-dark(#2b2d2b, #ece8df);
+  --mute: light-dark(#6b6f69, #a9ada5);
+  --line: light-dark(#e4dccb, #353a35);
+  --sage: light-dark(#5f7d67, #9cbba3);
+  --sage2: light-dark(#dde7dd, #2c3a2f);
+  --sage-ink: light-dark(#ffffff, #122015);
+  --warn: light-dark(#b8661c, #e7a35f);
+  --warn-bg: light-dark(#f8e9d6, #3a2c1c);
+  --bad: light-dark(#b23a2a, #f08b7b);
+  --bad-bg: light-dark(#f7dfda, #3d211d);
 }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-soft: var(--soft);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-sage: var(--sage);
+  --color-sage2: var(--sage2);
+  --color-sage-ink: var(--sage-ink);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --font-sans: var(--font-plex), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+html, body { background: var(--bg); color: var(--ink); }
+body { font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+@utility card { @apply rounded-2xl border border-line bg-panel p-4; }
+@utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-panel px-4 font-medium; }
+@utility btn-primary { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-sage bg-sage px-4 font-semibold text-sage-ink; }
+@utility field { @apply block w-full min-h-11 rounded-xl border border-line bg-panel px-3 text-base text-ink; }
+@utility label { @apply mb-1 block text-sm text-mute; }
+@utility err { @apply rounded-xl bg-bad-bg px-3 py-2 text-sm text-bad; }
