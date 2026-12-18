@@ -12,7 +12,7 @@
 2. New project ชื่อ `hostflow-dev` Region: Southeast Asia (Singapore)
 3. Database Password: กด Generate แล้วเก็บในที่จดรหัสผ่าน (เช่น iCloud Keychain) **ห้ามส่งให้ใครในแชท**
 4. ทำซ้ำอีกโปรเจกต์ชื่อ `hostflow-prod`
-5. ในแต่ละโปรเจกต์: SQL Editor → New query → วางไฟล์ `supabase/migrations/20261218000001_init.sql` → Run แล้วทำต่อกับไฟล์ `…000002_setup.sql`
+5. ในแต่ละโปรเจกต์: SQL Editor → New query → วางไฟล์ `supabase/migrations/20261218000001_init.sql` → Run แล้วทำต่อทีละไฟล์ตามลำดับชื่อ (`…000002_setup.sql`, `…000003_members.sql`)
 6. สร้างกุญแจเข้ารหัส (รหัส Locker และพาสปอร์ต) โดยรันคำสั่งนี้ 1 ครั้งต่อโปรเจกต์ใน SQL Editor:
    ```sql
    select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'hostflow_data_key');

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { appEnv } from "@/lib/env";
+import Link from "next/link";
 import { LangSwitch, ThemeSwitch } from "@/components/LangThemeSwitch";
 
 export default async function Settings() {
@@ -23,6 +24,18 @@ export default async function Settings() {
         <h2 className="font-semibold">{t("การแสดงผล", "Display")}</h2>
         <div className="flex items-center justify-between"><span>{t("ภาษา", "Language")}</span><LangSwitch lang={lang} /></div>
         <div className="flex items-center justify-between gap-3"><span>{t("ธีม", "Theme")}</span><ThemeSwitch lang={lang} current={theme} /></div>
+      </section>
+
+      <section className="card divide-y divide-line p-0">
+        {[
+          ["/settings/welcome", t("กฎ Welcome Set", "Welcome Set rules"), true],
+          ["/settings/receipt", t("หัวใบเสร็จ", "Receipt header"), prop.role !== "housekeeping"],
+          ["/settings/team", t("ทีมและสิทธิ์", "Team and permissions"), prop.role === "owner"],
+        ].filter(([, , show]) => show).map(([href, label]) => (
+          <Link key={String(href)} href={String(href)} className="flex min-h-12 items-center justify-between px-4">
+            <span>{label}</span><span aria-hidden className="text-mute">›</span>
+          </Link>
+        ))}
       </section>
 
       <section className="card space-y-1 text-sm">

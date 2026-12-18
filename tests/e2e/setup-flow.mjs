@@ -71,6 +71,58 @@ await shot("06-home");
 await page.goto(BASE + "/setup");
 ok(page.url() === BASE + "/", "setup page redirects home once the property is live");
 
+// 3b. Settings sub-pages (owner)
+const helper = { email: `helper-${run}@example.com`, password: "test-password-789" };
+{
+  const sbHelper = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+  const { error } = await sbHelper.auth.signUp(helper);
+  ok(!error, "helper test account created", error?.message);
+}
+await page.goto(BASE + "/settings/welcome");
+await page.locator('input[name="qty"]').first().fill("3");
+await page.getByRole("button", { name: "บันทึกกฎ" }).click();
+await page.getByText("บันทึกแล้ว").waitFor();
+ok(await page.locator('input[name="qty"]').first().inputValue() === "3", "owner edits a Welcome Set rule (water 2 -> 3) without code");
+await shot("08-rules");
+await page.goto(BASE + "/settings/receipt");
+await page.fill("#legal_name", "TEST NAME (mock)");
+await page.fill("#receipt_prefix", "bad prefix!");
+await page.getByRole("button", { name: "บันทึก" }).click();
+await page.getByText("ตัวนำหน้าเลขใบเสร็จใช้").waitFor();
+ok(true, "invalid receipt prefix is rejected with a clear message");
+await page.fill("#legal_name", "TEST NAME (mock)");
+await page.fill("#receipt_prefix", "RN");
+await page.getByRole("button", { name: "บันทึก" }).click();
+await page.getByText("บันทึกแล้ว").waitFor();
+ok(await page.inputValue("#legal_name") === "TEST NAME (mock)", "receipt header saves");
+await page.goto(BASE + "/settings/team");
+await page.fill("#email", "nobody-here@example.com");
+await page.getByRole("button", { name: "เพิ่มเข้าทีม" }).click();
+await page.getByText("ยังไม่มีบัญชีที่ใช้อีเมลนี้").waitFor();
+ok(true, "adding an unknown email gives a clear message");
+await page.fill("#email", helper.email);
+await page.locator('form:has(#email) input[value="housekeeping"]').check();
+await page.getByRole("button", { name: "เพิ่มเข้าทีม" }).click();
+await page.getByText("บันทึกแล้ว").waitFor();
+ok(await page.getByText(helper.email).isVisible(), "owner adds the helper as Housekeeping");
+await shot("09-team");
+{
+  const sbHelper = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+  await sbHelper.auth.signInWithPassword(helper);
+  const { data: hp } = await sbHelper.rpc("my_properties");
+  ok(hp?.length === 1 && hp[0].role === "housekeeping", "helper now belongs to the property as Housekeeping");
+  const { data: hm } = await sbHelper.rpc("list_members", { p_property: hp?.[0]?.property_id });
+  ok((hm ?? []).length === 0, "housekeeping cannot list team emails");
+  const { error: up } = await sbHelper.from("welcome_rules").update({ qty: 99 }).eq("property_id", hp?.[0]?.property_id).select();
+  const { data: rq } = await sbHelper.from("welcome_rules").select("qty").eq("property_id", hp?.[0]?.property_id);
+  ok(!(rq ?? []).some((r) => Number(r.qty) === 99), "housekeeping cannot change Welcome Set rules", up?.message);
+  const { error: rp } = await sbHelper.from("properties").update({ legal_name: "hacked" }).eq("id", hp?.[0]?.property_id).select();
+  const { data: pn } = await sbHelper.from("properties").select("legal_name").eq("id", hp?.[0]?.property_id).single();
+  ok(pn?.legal_name === "TEST NAME (mock)", "housekeeping cannot change the receipt header", rp?.message);
+  const { error: selfPromote } = await sbHelper.rpc("update_member", { p_property: hp?.[0]?.property_id, p_user: hp?.[0] && (await sbHelper.auth.getUser()).data.user.id, p_role: "admin", p_permissions: { settings: true } });
+  ok(selfPromote, "housekeeping cannot give itself more rights", selfPromote?.message);
+}
+
 // 4. Settings: English + dark mode, then sign out
 await page.goto(BASE + "/settings");
 await page.locator("button", { hasText: "English" }).click();
