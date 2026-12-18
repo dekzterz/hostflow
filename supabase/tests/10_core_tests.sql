@@ -207,7 +207,7 @@ do $$ begin
     perform public.confirm_tm30('70000000-0000-0000-0000-000000000001','80000000-0000-0000-0000-000000000001','', now(), null);
     perform test.ok(false,'cannot mark reported without a reference number');
   exception when others then perform test.ok(true,'cannot mark reported without a reference number'); end;
-  perform public.confirm_tm30('70000000-0000-0000-0000-000000000001','80000000-0000-0000-0000-000000000001','REF-TEST-1', now(), 'evidence/test.png');
+  perform public.confirm_tm30('70000000-0000-0000-0000-000000000001','80000000-0000-0000-0000-000000000001','REF-TEST-1', now(), '20000000-0000-0000-0000-00000000000a/test.png');
   perform test.ok((select status from public.tm30_status where guest_id='80000000-0000-0000-0000-000000000001') = 'reported', 'confirmed with reference -> reported');
 end $$;
 
@@ -599,6 +599,90 @@ do $$ begin
     perform test.ok(false, 'owner of B cannot see the report of A');
   exception when insufficient_privilege then perform test.ok(true, 'owner of B cannot see the report of A'); end;
   perform test.ok((select count(*) from public.payments where property_id = '20000000-0000-0000-0000-00000000000a') = 0, 'owner of B sees no payments of A');
+end $$;
+
+-- ---------- 1G: TM.30 ----------
+select test.as_user('00000000-0000-0000-0000-0000000000a1');
+do $$ declare bk uuid; g uuid; l record; begin
+  bk := public.save_reservation('20000000-0000-0000-0000-00000000000a', jsonb_build_object('channel','direct',
+          'room_id','30000000-0000-0000-0000-000000000103','check_in_date', (now() at time zone 'Asia/Bangkok')::date - 40,
+          'check_out_date', (now() at time zone 'Asia/Bangkok')::date + 2 - 40, 'adults', 2,
+          'primary_guest', jsonb_build_object('full_name','Test Foreign Guest','nationality','DEU')));
+  g := (select guest_id from public.reservation_guests where reservation_id = bk and is_primary);
+  perform public.add_co_guest(bk, 'Test Thai Guest', 'THA');
+  perform test.ok((select count(*) from public.tm30_list('20000000-0000-0000-0000-00000000000a', '2000-01-01') where reservation_id = bk) = 1,
+    'TM.30 list: foreign guest yes, Thai guest no');
+  perform test.ok((select status from public.tm30_list('20000000-0000-0000-0000-00000000000a', '2000-01-01') where guest_id = g) = 'waiting_info',
+    'no passport yet -> waiting for info');
+  begin
+    perform public.save_tm30_info(bk, g, jsonb_build_object('passport_no','12'));
+    perform test.ok(false, 'too-short passport number is rejected');
+  exception when others then perform test.ok(sqlerrm = 'passport number looks wrong', 'too-short passport number is rejected', sqlerrm); end;
+  begin
+    perform public.save_tm30_info(bk, g, jsonb_build_object('entry_date','2099-01-01'));
+    perform test.ok(false, 'entry date in the future is rejected');
+  exception when others then perform test.ok(true, 'entry date in the future is rejected'); end;
+  perform public.save_tm30_info(bk, g, jsonb_build_object('nationality','DEU','passport_no','c01x 2345 6','issuing_country','DEU',
+     'visa_type','Visa exempt','entry_date', (now() at time zone 'Asia/Bangkok')::date - 41,'point_of_entry','Suvarnabhumi','arrival_card_no','tdac-test-1'));
+  select * into l from public.tm30_list('20000000-0000-0000-0000-00000000000a', '2000-01-01') where guest_id = g;
+  perform test.ok(l.status = 'ready' and l.passport_last4 = '3456' and l.arrival_card_no = 'TDAC-TEST-1', 'complete info -> ready, passport cleaned and masked', l.status || ' ' || l.passport_last4);
+  perform test.ok(public.reveal_passport(g) = 'C01X23456', 'owner can reveal the full passport number (audited)');
+  perform public.save_tm30_info(bk, g, jsonb_build_object('nationality','DEU','visa_type','Visa exempt','issuing_country','DEU',
+     'entry_date', (now() at time zone 'Asia/Bangkok')::date - 41,'point_of_entry','Suvarnabhumi','arrival_card_no','TDAC-TEST-1'));
+  perform test.ok(public.reveal_passport(g) = 'C01X23456', 'saving again without a passport number keeps the stored one');
+  perform test.ok((select count(*) from public.audit_logs where action = 'reveal_passport') >= 2, 'every passport reveal is in the audit log');
+  perform public.set_reservation_status(bk, 'check_in');
+  select * into l from public.tm30_list('20000000-0000-0000-0000-00000000000a', '2000-01-01') where guest_id = g;
+  perform test.ok(abs(extract(epoch from (l.due_at - l.actual_check_in_at)) - 86400) < 1, 'deadline is exactly 24 hours after the actual check-in');
+  begin
+    perform public.confirm_tm30(bk, g, 'REF-1', now() + interval '1 day', null);
+    perform test.ok(false, 'reported time in the future is rejected');
+  exception when others then perform test.ok(sqlerrm = 'reported time cannot be in the future', 'reported time in the future is rejected', sqlerrm); end;
+  begin
+    perform public.confirm_tm30(bk, g, 'REF-1', now(), 'someone-else/evidence.png');
+    perform test.ok(false, 'evidence must be a file of this property');
+  exception when others then perform test.ok(sqlerrm = 'invalid evidence file', 'evidence must be a file of this property', sqlerrm); end;
+  begin
+    perform public.confirm_tm30(bk, '80000000-0000-0000-0000-000000000001', 'REF-1', now(), null);
+    perform test.ok(false, 'cannot confirm TM.30 for a guest of another booking');
+  exception when others then perform test.ok(sqlerrm = 'guest is not in this booking', 'cannot confirm TM.30 for a guest of another booking', sqlerrm); end;
+  perform public.confirm_tm30(bk, g, 'TM30-TEST-0001', now() - interval '1 hour', '20000000-0000-0000-0000-00000000000a/' || bk || '/' || g || '.png');
+  perform test.ok((select status from public.tm30_list('20000000-0000-0000-0000-00000000000a', '2000-01-01') where guest_id = g) = 'reported', 'confirmed with reference -> reported');
+  begin
+    perform public.set_reservation_status(bk, 'undo_check_in');
+    perform test.ok(false, 'check-in cannot be undone after TM.30 is confirmed');
+  exception when others then perform test.ok(true, 'check-in cannot be undone after TM.30 is confirmed'); end;
+  begin
+    perform public.set_tm30_portal('20000000-0000-0000-0000-00000000000a', 'javascript:alert(1)');
+    perform test.ok(false, 'TM.30 website link must be https');
+  exception when others then perform test.ok(true, 'TM.30 website link must be https'); end;
+  perform public.set_tm30_portal('20000000-0000-0000-0000-00000000000a', 'https://example.invalid/tm30');
+end $$;
+select test.as_user('00000000-0000-0000-0000-0000000000a2');
+do $$ begin
+  begin
+    perform public.tm30_list('20000000-0000-0000-0000-00000000000a', '2000-01-01');
+    perform test.ok(false, 'admin without TM.30 permission cannot open the TM.30 list');
+  exception when insufficient_privilege then perform test.ok(true, 'admin without TM.30 permission cannot open the TM.30 list'); end;
+  begin
+    perform public.reveal_passport((select guest_id from public.reservation_guests rg join public.guests g on g.id = rg.guest_id where g.full_name = 'Test Foreign Guest'));
+    perform test.ok(false, 'admin without TM.30 permission cannot reveal passports');
+  exception when insufficient_privilege then perform test.ok(true, 'admin without TM.30 permission cannot reveal passports'); end;
+end $$;
+select test.as_user('00000000-0000-0000-0000-0000000000a3');
+do $$ begin
+  begin
+    perform public.tm30_list('20000000-0000-0000-0000-00000000000a', '2000-01-01');
+    perform test.ok(false, 'housekeeping cannot open the TM.30 list');
+  exception when insufficient_privilege then perform test.ok(true, 'housekeeping cannot open the TM.30 list'); end;
+end $$;
+select test.as_user('00000000-0000-0000-0000-0000000000b1');
+do $$ begin
+  begin
+    perform public.tm30_list('20000000-0000-0000-0000-00000000000a', '2000-01-01');
+    perform test.ok(false, 'owner of B cannot see TM.30 of A');
+  exception when insufficient_privilege then perform test.ok(true, 'owner of B cannot see TM.30 of A'); end;
+  perform test.ok((select count(*) from public.guest_documents) = 0, 'owner of B sees no passport rows of A');
 end $$;
 
 reset role;

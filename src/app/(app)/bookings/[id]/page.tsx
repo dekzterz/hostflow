@@ -23,6 +23,7 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
   const guests = await guestsFor(supabase, [b.id]);
   const primary = guests.find((g) => g.is_primary)?.guests ?? null;
   const canGuests = can(prop, "guests");
+  const canTm30 = can(prop, "tm30");
   const today = todayInBangkok();
   const st = STATUS[b.status];
   const warn = bookingWarnings({ ...b, primary_name: primary?.full_name ?? null }, lang);
@@ -104,7 +105,10 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
           <ul className="divide-y divide-line">
             {guests.map((g) => g.guests && (
               <li key={g.guests.id} className="flex items-center justify-between gap-2 py-2">
-                <span>{g.guests.full_name} <span className="text-mute">{g.guests.nationality ?? ""}{g.is_primary ? t(" · ผู้จองหลัก", " · primary") : ""}</span></span>
+                <span>{g.guests.full_name} <span className="text-mute">{g.guests.nationality ?? ""}{g.is_primary ? t(" · ผู้จองหลัก", " · primary") : ""}</span>
+                  {canTm30 && g.guests.nationality !== "THA" && b.status !== "cancelled" && b.status !== "no_show" && (
+                    <Link href={`/tm30/${b.id}/${g.guests.id}`} className="ml-2 text-xs text-sage underline">{t("ตม.30 ›", "TM.30 ›")}</Link>
+                  )}</span>
                 {!g.is_primary && open && (
                   <form action={removeGuestAction}>
                     <input type="hidden" name="id" value={b.id} /><input type="hidden" name="guest_id" value={g.guests.id} />
@@ -122,7 +126,7 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
                 <input name="nationality" className="field uppercase" maxLength={3} placeholder="THA" aria-label={t("สัญชาติ", "Nationality")} />
               </div>
               <button className="btn w-full">+ {t("เพิ่มผู้เข้าพัก", "Add guest")}</button>
-              <p className="text-xs text-mute">{t("แขกต่างชาติทุกคนต้องแจ้ง ตม.30 แยกรายคน (หน้า ตม.30 มาในงานย่อย 1G)", "Each foreign guest needs their own TM.30 (TM.30 screen arrives in step 1G)")}</p>
+              <p className="text-xs text-mute">{t("แขกต่างชาติทุกคนต้องแจ้ง ตม.30 แยกรายคน ภายใน 24 ชม. หลังเช็กอินจริง", "Each foreign guest needs their own TM.30 within 24 hours of the actual check-in")}</p>
             </form>
           )}
         </section>

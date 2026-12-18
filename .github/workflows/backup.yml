@@ -1,0 +1,54 @@
+# Daily encrypted backup of HostFlow data. Free on GitHub (private repo: ~1–2 of the 2,000 free minutes per day).
+# Needs two repository secrets, added by the owner in GitHub › Settings › Secrets and variables › Actions:
+#   SUPABASE_DB_URL     – Supabase › Connect › "Session pooler" connection string (with the database password)
+#   BACKUP_PASSPHRASE   – a long passphrase you keep in your password manager; needed to open any backup
+name: Backup
+on:
+  schedule:
+    - cron: "0 20 * * *"   # 03:00 Asia/Bangkok
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency: backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check secrets
+        id: check
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASS" ]; then
+            echo "::warning::Backup skipped: add SUPABASE_DB_URL and BACKUP_PASSPHRASE in Settings › Secrets and variables › Actions (see docs/BACKUP.md)"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ok == 'true'
+      - name: Install PostgreSQL 17 client
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+      - name: Dump and encrypt
+        if: steps.check.outputs.ok == 'true'
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          PSQL: /usr/lib/postgresql/17/bin/psql
+          PG_DUMP: /usr/lib/postgresql/17/bin/pg_dump
+          OUT_DIR: backup-out
+        run: bash scripts/backup.sh
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.ok == 'true'
+        with:
+          name: hostflow-backup-${{ github.run_id }}
+          path: backup-out/*.gpg
+          retention-days: 30
+          if-no-files-found: error

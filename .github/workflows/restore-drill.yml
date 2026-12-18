@@ -1,0 +1,47 @@
+# Restore drill: takes the latest successful backup, restores it into a throwaway database
+# inside GitHub (never into Supabase) and checks every row count. Runs monthly and on demand.
+name: Restore drill
+on:
+  schedule:
+    - cron: "0 21 1 * *"   # 04:00 Asia/Bangkok on the 1st of each month
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      pg:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: drill-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+      - name: Download the latest backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN=$(gh run list --workflow backup.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -z "$RUN" ]; then echo "::error::No successful backup yet. Run the Backup workflow first."; exit 1; fi
+          gh run download "$RUN" --dir dl
+          ls -R dl
+      - name: Restore into a throwaway database and compare
+        env:
+          TARGET_URL: postgresql://postgres:drill-only@localhost:5432/postgres
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          PSQL: /usr/lib/postgresql/17/bin/psql
+          PG_RESTORE: /usr/lib/postgresql/17/bin/pg_restore
+        run: |
+          export BACKUP_FILE=$(ls dl/*/*.gpg | tail -1)
+          bash scripts/restore-drill.sh

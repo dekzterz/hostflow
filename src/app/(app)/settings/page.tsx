@@ -31,6 +31,7 @@ export default async function Settings() {
           ["/settings/welcome", t("กฎ Welcome Set", "Welcome Set rules"), true],
           ["/settings/ical", "Airbnb iCal", prop.role === "owner" || (prop.role === "admin" && !!prop.permissions?.settings)],
           ["/settings/receipt", t("หัวใบเสร็จ", "Receipt header"), prop.role !== "housekeeping"],
+          ["/tm30", t("ตม.30 แจ้งที่พักคนต่างชาติ", "TM.30 foreign guest reports"), prop.role === "owner" || (prop.role === "admin" && !!prop.permissions?.tm30)],
           ["/settings/team", t("ทีมและสิทธิ์", "Team and permissions"), prop.role === "owner"],
         ].filter(([, , show]) => show).map(([href, label]) => (
           <Link key={String(href)} href={String(href)} className="flex min-h-12 items-center justify-between px-4">

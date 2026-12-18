@@ -1,0 +1,118 @@
+// End-to-end check of Phase 1G TM.30 on a LOCAL Supabase stack. All values are test data.
+import { chromium } from "playwright-core";
+import { createClient } from "@supabase/supabase-js";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const SB_URL = process.env.SUPABASE_URL, SB_KEY = process.env.SUPABASE_KEY;
+const SHOTS = process.env.SHOTS_DIR ?? "/tmp/hf-shots";
+const run = Date.now();
+const owner = { email: `tm-owner-${run}@example.com`, password: "test-password-123" };
+const helper = { email: `tm-helper-${run}@example.com`, password: "test-password-789" };
+const results = [];
+const ok = (cond, name, detail = "") => results.push({ ok: !!cond, name, detail });
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
+const plus = (n) => new Date(Date.parse(today + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
+const mobile = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const ctx = await browser.newContext(mobile);
+const page = await ctx.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push(m.text()); });
+const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
+const main = async (p = page) => (await p.locator("main").innerText()).replace(/\s+/g, " ");
+
+await page.goto(BASE + "/login");
+await page.getByText("ยังไม่มีบัญชี?").click();
+await page.fill("#email", owner.email); await page.fill("#password", owner.password);
+await page.click("button.btn-primary");
+await page.waitForURL("**/setup", { timeout: 15000 });
+for (const next of ["2. ห้องพัก", "3. Locker และจักรยาน", "4. ของ Welcome Set", "5. ตรวจสอบและเปิดใช้งาน"]) {
+  await page.click("button.btn-primary"); await page.getByText(next).waitFor({ timeout: 15000 });
+}
+await page.click("button.btn-primary");
+await page.waitForURL(BASE + "/", { timeout: 15000 });
+const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+await sb.auth.signInWithPassword(owner);
+const propId = (await sb.rpc("my_properties")).data[0].property_id;
+const room103 = (await sb.from("rooms").select("id").eq("property_id", propId).eq("code", "103").single()).data.id;
+const { data: rid } = await sb.rpc("save_reservation", { p_property: propId, p: {
+  channel: "airbnb", room_id: room103, check_in_date: today, check_out_date: plus(2), adults: 2,
+  primary_guest: { full_name: "Mock Foreign Guest (ทดสอบ)", nationality: "DEU" } } });
+await sb.rpc("add_co_guest", { p_reservation: rid, p_full_name: "Mock Thai Guest (ทดสอบ)", p_nationality: "THA" });
+
+// 1. Home warns, list shows only the foreign guest
+await page.goto(BASE + "/");
+ok((await main()).includes("ตม.30 ต้องแจ้ง 1 คน"), "home shows a TM.30 reminder for today's foreign guest");
+await page.getByText("ตม.30 ต้องแจ้ง 1 คน").click();
+await page.waitForURL("**/tm30");
+let txt = await main();
+ok(txt.includes("Mock Foreign Guest") && !txt.includes("Mock Thai Guest") && txt.includes("รอข้อมูลแขก"), "TM.30 list: foreign guest only, waiting for info");
+ok(txt.includes("เริ่มนับเมื่อแขกเช็กอินจริง"), "deadline starts at the actual check-in");
+
+// 2. Enter passport details
+await page.getByText("Mock Foreign Guest").click();
+await page.waitForURL(/\/tm30\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/);
+const detailUrl = page.url();
+await page.fill("#passport_no", "x1234 567"); await page.fill("#issuing_country", "deu");
+await page.fill("#visa_type", "Visa exempt (test)"); await page.fill("#entry_date", plus(-1));
+await page.fill("#point_of_entry", "Suvarnabhumi"); await page.fill("#arrival_card_no", "tdac-test-01");
+await page.getByRole("button", { name: "บันทึกข้อมูล" }).click();
+await page.waitForURL(/ok=1/);
+txt = await main();
+ok(txt.includes("พร้อมแจ้ง") && txt.includes("•••••4567") && !txt.includes("X1234567"), "details saved; status Ready; passport masked");
+await page.getByRole("button", { name: "แสดง" }).click();
+await page.getByText("X1234567").waitFor();
+ok(true, "Show reveals the full passport number to copy (audited)");
+const { data: audit } = await sb.from("audit_logs").select("action").eq("property_id", propId).eq("action", "reveal_passport");
+ok(audit?.length === 1, "the reveal is written to the audit log");
+
+// 3. Check in → 24h countdown
+await page.goto(BASE + `/bookings/${rid}`);
+await page.getByRole("button", { name: "✓ เช็กอินแล้ว (บันทึกเวลาจริง)" }).click();
+await page.waitForURL(/ok=1/);
+ok(await page.getByRole("link", { name: "ตม.30 ›" }).count() === 1, "booking page links to TM.30 for the foreign guest only");
+await page.goto(detailUrl);
+txt = await main();
+ok(/เหลือ 2[34] ชม\./.test(txt), "after check-in the page counts down 24 hours", txt.match(/⏱[^ ]* [^ ]+ [^ ]+ [^ ]+ [^ ]+/)?.[0]);
+await shot("g1-tm30-detail");
+
+// 4. Record the official result
+await page.fill("#reference", "TM30-TEST-0001");
+await page.setInputFiles("#evidence", { name: "tm30.png", mimeType: "image/png", buffer: PNG });
+await page.getByRole("button", { name: "บันทึกว่าแจ้งแล้ว" }).click();
+await page.waitForURL(/ok=1/, { timeout: 20000 });
+txt = await main();
+ok(txt.includes("แจ้งแล้ว เลขอ้างอิง TM30-TEST-0001") && await page.getByRole("link", { name: "ดูหลักฐาน" }).count() === 1, "reported with reference number and private evidence file");
+await page.goto(BASE + "/");
+ok(!(await main()).includes("ตม.30 ต้องแจ้ง"), "home reminder disappears after reporting");
+await page.goto(BASE + "/tm30");
+ok((await main()).includes("แจ้งแล้ว (14 วันล่าสุด)"), "reported guests move to the done list");
+await shot("g2-tm30-list");
+
+// 5. Housekeeping / other accounts
+const h = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+await h.auth.signUp(helper);
+await sb.rpc("add_member", { p_property: propId, p_email: helper.email, p_role: "housekeeping", p_permissions: {} });
+const hctx = await browser.newContext(mobile);
+const hp = await hctx.newPage();
+await hp.goto(BASE + "/login");
+await hp.fill("#email", helper.email); await hp.fill("#password", helper.password);
+await hp.click("button.btn-primary");
+await hp.waitForURL(BASE + "/", { timeout: 15000 });
+await hp.goto(detailUrl);
+ok((await main(hp)).includes("คุณไม่มีสิทธิ์ดูข้อมูล ตม.30"), "housekeeping cannot open TM.30 or passport data");
+const other = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+await other.auth.signUp({ email: `tm-other-${run}@example.com`, password: "test-password-456" });
+const { data: files } = await other.storage.from("tm30").list(propId);
+const { error: oe } = await other.rpc("tm30_list", { p_property: propId, p_from: plus(-5) });
+ok(!files?.length && oe, "another account sees no TM.30 list or evidence files");
+
+ok(errors.length === 0, "no errors in the browser console", errors.join(" | "));
+await browser.close();
+const failed = results.filter((r) => !r.ok);
+for (const r of results) console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.detail ? "  — " + r.detail : ""}`);
+console.log(`\n${results.length - failed.length}/${results.length} passed`);
+process.exit(failed.length ? 1 : 0);

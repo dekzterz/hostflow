@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
+import { can } from "@/lib/perm";
+import { addDays } from "@/lib/booking";
 
 type BoardRow = { room_code: string; check_in_date: string; check_out_date: string; guests_count: number; prepared: boolean; status: string };
 type Level = { item_id: string; on_hand: number; reserved: number };
@@ -18,6 +20,12 @@ export default async function Home() {
     supabase.from("stock_counts").select("id").eq("property_id", prop.property_id).eq("is_opening", true).eq("status", "confirmed").limit(1),
   ]);
 
+  const { data: tm } = can(prop, "tm30")
+    ? await supabase.rpc("tm30_list", { p_property: prop.property_id, p_from: addDays(today, -1) })
+    : { data: [] };
+  const tmOpen = ((tm ?? []) as { status: string; check_in_date: string; booking_status: string }[])
+    .filter((x) => x.status !== "reported" && (x.booking_status === "checked_in" || x.check_in_date <= addDays(today, 1)));
+  const tmLate = tmOpen.filter((x) => x.status === "overdue").length;
   const rows = (board ?? []) as BoardRow[];
   const arrivals = rows.filter((r) => r.check_in_date === today && r.status !== "cancelled");
   const departures = rows.filter((r) => r.check_out_date === today && r.status !== "cancelled");
@@ -37,6 +45,14 @@ export default async function Home() {
             "ยังไม่ได้ยืนยันยอดสต๊อกตั้งต้น ตัวเลขสต๊อกด้านล่างจะเป็น 0 จนกว่าจะนับของจริงและยืนยัน แตะที่นี่เพื่อนับสต๊อกตั้งต้น ›",
             "Opening stock is not confirmed yet. Stock below stays 0 until a real count is confirmed. Tap here to count it ›",
           )}
+        </Link>
+      )}
+
+      {tmOpen.length > 0 && (
+        <Link href="/tm30" className={`block rounded-2xl p-4 text-sm ${tmLate ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn"}`}>
+          {tmLate
+            ? t(`ตม.30 เลยกำหนด 24 ชม. แล้ว ${tmLate} คน แตะเพื่อดู ›`, `${tmLate} TM.30 report(s) are past 24 hours. Tap to open ›`)
+            : t(`ตม.30 ต้องแจ้ง ${tmOpen.length} คน (วันนี้–พรุ่งนี้) แตะเพื่อดู ›`, `${tmOpen.length} TM.30 report(s) due today–tomorrow. Tap to open ›`)}
         </Link>
       )}
 
@@ -79,8 +95,8 @@ export default async function Home() {
 
       <p className="text-xs text-mute">
         {t(
-          "เวอร์ชันนี้ถึงงานย่อย 1F: การจอง ปฏิทิน งานประจำวัน สต๊อก การเงิน และใบเสร็จ ส่วน ตม.30 และระบบสำรองข้อมูลจะเพิ่มในงานย่อยถัดไป",
-          "This build covers up to step 1F: bookings, calendar, daily work, stock, money and receipts. TM.30 and backups arrive next.",
+          "เวอร์ชัน Phase 1: การจอง ปฏิทิน งานประจำวัน สต๊อก การเงิน ใบเสร็จ และ ตม.30",
+          "Phase 1 build: bookings, calendar, daily work, stock, money, receipts and TM.30.",
         )}
       </p>
     </div>

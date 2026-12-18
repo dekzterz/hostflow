@@ -1,0 +1,27 @@
+export type Tm30Row = {
+  reservation_id: string; guest_id: string; full_name: string; nationality: string | null; is_primary: boolean;
+  rooms: string | null; check_in_date: string; check_out_date: string; booking_status: string;
+  actual_check_in_at: string | null; due_at: string | null; status: "waiting_info" | "ready" | "overdue" | "reported";
+  passport_last4: string | null; issuing_country: string | null; visa_type: string | null; entry_date: string | null;
+  point_of_entry: string | null; arrival_card_no: string | null; stay_permitted_until: string | null;
+  reference_no: string | null; reported_at: string | null; evidence_path: string | null; confirmed_at: string | null;
+};
+
+export const TM30_STATUS: Record<string, [string, string, string]> = {
+  waiting_info: ["รอข้อมูลแขก", "Waiting for guest info", "bg-warn-bg text-warn"],
+  ready: ["พร้อมแจ้ง", "Ready to report", "bg-sage2 text-ink"],
+  overdue: ["เลยกำหนด 24 ชม.", "Over 24 hours", "bg-bad-bg text-bad"],
+  reported: ["แจ้งแล้ว", "Reported", "bg-soft text-mute"],
+};
+
+export const dt = (v: string, lang: "th" | "en") =>
+  new Date(v).toLocaleString(lang === "en" ? "en-GB" : "th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" });
+
+/** "เหลือ 5 ชม. 20 นาที" / "เลยมา 2 ชม." */
+export function dueText(due: string | null, lang: "th" | "en", now = Date.now()) {
+  if (!due) return lang === "en" ? "Starts at actual check-in" : "เริ่มนับเมื่อแขกเช็กอินจริง";
+  const ms = Date.parse(due) - now;
+  const h = Math.floor(Math.abs(ms) / 3600000), m = Math.floor((Math.abs(ms) % 3600000) / 60000);
+  const span = lang === "en" ? `${h} h ${m} min` : `${h} ชม. ${m} นาที`;
+  return ms >= 0 ? (lang === "en" ? `${span} left` : `เหลือ ${span}`) : (lang === "en" ? `${span} late` : `เลยมา ${span}`);
+}

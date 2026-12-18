@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:db": "bash scripts/test-db.sh",
-    "test:e2e": "node tests/e2e/setup-flow.mjs && node tests/e2e/bookings-flow.mjs && node tests/e2e/operations-flow.mjs && node tests/e2e/money-flow.mjs",
+    "test:e2e": "node tests/e2e/setup-flow.mjs && node tests/e2e/bookings-flow.mjs && node tests/e2e/operations-flow.mjs && node tests/e2e/money-flow.mjs && node tests/e2e/tm30-flow.mjs",
     "test:unit": "node --experimental-strip-types --no-warnings --test tests/unit/*.test.ts"
   },
   "dependencies": {

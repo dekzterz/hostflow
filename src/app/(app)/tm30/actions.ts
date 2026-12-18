@@ -1,0 +1,68 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requireUser } from "@/lib/session";
+
+const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif", "application/pdf": "pdf" };
+
+function ids(f: FormData) {
+  const res = s(f, "res"), guest = s(f, "guest");
+  if (!UUID.test(res) || !UUID.test(guest)) redirect("/tm30");
+  return { res, guest, back: `/tm30/${res}/${guest}` };
+}
+function done(back: string, error?: string): never {
+  revalidatePath(back);
+  revalidatePath("/tm30");
+  redirect(`${back}?${error ? `error=${encodeURIComponent(error)}` : "ok=1"}`);
+}
+
+export async function saveInfoAction(f: FormData) {
+  const { res, guest, back } = ids(f);
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("save_tm30_info", {
+    p_reservation: res, p_guest: guest,
+    p: {
+      nationality: s(f, "nationality"), passport_no: s(f, "passport_no"), issuing_country: s(f, "issuing_country"),
+      visa_type: s(f, "visa_type"), entry_date: s(f, "entry_date"), point_of_entry: s(f, "point_of_entry"),
+      arrival_card_no: s(f, "arrival_card_no"), stay_permitted_until: s(f, "stay_permitted_until"),
+    },
+  });
+  done(back, error?.message);
+}
+
+export async function confirmAction(f: FormData) {
+  const { res, guest, back } = ids(f);
+  const { supabase, properties } = await requireUser();
+  const local = s(f, "reported_at"); // yyyy-mm-ddThh:mm in Bangkok time
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) done(back, "invalid date");
+  let path: string | null = null;
+  const file = f.get("evidence");
+  if (file instanceof File && file.size > 0) {
+    const ext = EXT[file.type];
+    if (!ext || file.size > 3.5 * 1024 * 1024) done(back, "evidence_invalid");
+    path = `${properties[0].property_id}/${res}/${guest}-${Date.now()}.${ext}`;
+    const { error: up } = await supabase.storage.from("tm30").upload(path, file, { contentType: file.type, upsert: false });
+    if (up) done(back, "evidence_upload_failed");
+  }
+  const { error } = await supabase.rpc("confirm_tm30", {
+    p_reservation: res, p_guest: guest, p_reference: s(f, "reference"), p_reported_at: `${local}:00+07:00`, p_evidence: path,
+  });
+  done(back, error?.message);
+}
+
+export async function setPortalAction(f: FormData) {
+  const { supabase, properties } = await requireUser();
+  const { error } = await supabase.rpc("set_tm30_portal", { p_property: properties[0].property_id, p_url: s(f, "url") });
+  revalidatePath("/tm30");
+  redirect(`/tm30?${error ? `error=${encodeURIComponent(error.message)}` : "ok=1"}`);
+}
+
+/** Full passport number on screen only, on request. Every reveal is written to the audit log. */
+export async function revealPassportAction(guest: string): Promise<{ value?: string; error?: string }> {
+  if (!UUID.test(guest)) return { error: "not found" };
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("reveal_passport", { p_guest: guest });
+  return error ? { error: error.message } : { value: (data as string | null) ?? "" };
+}
