@@ -151,13 +151,16 @@ export function openIssues(r: ReconRow, today: string) {
 }
 
 export function summary(rows: ReconRow[], today: string) {
-  let ok = 0, confirm = 0, vacant = 0, items = 0;
+  // vacant = a rentable monthly room with no tenant; storage and daily rooms are counted apart, never as vacant
+  let ok = 0, confirm = 0, vacant = 0, storage = 0, other = 0, items = 0;
   for (const r of rows) {
     const open = openIssues(r, today).length;
     items += open;
     if (open) confirm++;
-    else if (!r.lease) vacant++;
+    else if (r.rental_mode === "storage") storage++;
+    else if (!r.lease && (r.rental_mode === "monthly" || r.rental_mode === "flex") && r.room_status === "active") vacant++;
+    else if (!r.lease) other++;
     else ok++;
   }
-  return { rooms: rows.length, ok, confirm, vacant, items };
+  return { rooms: rows.length, ok, confirm, vacant, storage, other, items };
 }

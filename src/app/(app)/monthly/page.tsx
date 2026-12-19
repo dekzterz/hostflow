@@ -8,7 +8,7 @@ import { LEASE_STATUS, pick } from "@/lib/rent";
 
 type Lease = {
   id: string; room_id: string; lease_no: string; status: string; start_date: string; end_date: string | null; move_out_date: string | null;
-  monthly_rent: number; lease_occupants: { is_primary: boolean; guests: { full_name: string } | null }[];
+  monthly_rent: number; pending_fields: string[] | null; lease_occupants: { is_primary: boolean; guests: { full_name: string } | null }[];
 };
 
 export default async function Monthly({ searchParams }: PageProps<"/monthly">) {
@@ -25,7 +25,7 @@ export default async function Monthly({ searchParams }: PageProps<"/monthly">) {
   const [{ data: rooms }, { data: leases }, { data: bal }, { data: slips }, { data: roll }, { data: storage }] = await Promise.all([
     supabase.from("rooms").select("id,code,rental_mode,monthly_rent,status").eq("property_id", prop.property_id)
       .in("rental_mode", ["monthly", "flex"]).order("code"),
-    supabase.from("leases").select("id,room_id,lease_no,status,start_date,end_date,move_out_date,monthly_rent,lease_occupants(is_primary,guests(full_name))")
+    supabase.from("leases").select("id,room_id,lease_no,status,start_date,end_date,move_out_date,monthly_rent,pending_fields,lease_occupants(is_primary,guests(full_name))")
       .eq("property_id", prop.property_id).in("status", ["active", "notice"]),
     money ? supabase.from("invoice_balances").select("lease_id,balance,overdue").eq("property_id", prop.property_id).in("status", ["issued", "partial"]).not("lease_id", "is", null)
       : Promise.resolve({ data: [] as { lease_id: string; balance: number; overdue: boolean }[] }),
@@ -95,7 +95,7 @@ export default async function Monthly({ searchParams }: PageProps<"/monthly">) {
                     <>
                       <span className="block truncate font-medium">{who ?? t("(ไม่มีสิทธิ์ดูชื่อ)", "(name hidden)")}</span>
                       <span className="block text-xs text-mute">
-                        ฿{fmtMoney(l.monthly_rent)}/{t("เดือน", "mo")} · {t("ตั้งแต่", "since")} {fmtDate(l.start_date, lang, { dateStyle: "medium" })}
+                        ฿{fmtMoney(l.monthly_rent)}/{t("เดือน", "mo")} · {t("ตั้งแต่", "since")} {(l.pending_fields ?? []).includes("start_date") ? t("รอยืนยัน", "to confirm") : fmtDate(l.start_date, lang, { dateStyle: "medium" })}
                         {l.status === "notice" && l.move_out_date ? ` · ${t("ย้ายออก", "out")} ${fmtDate(l.move_out_date, lang)}` : ""}
                       </span>
                     </>

@@ -292,7 +292,7 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
       {fin && (
         <section className="card space-y-2 text-sm" id="deposit">
           <div className="flex justify-between"><h2 className="font-semibold">{t("เงินประกัน (ไม่ใช่รายได้)", "Deposit (not income)")}</h2><b>฿{fmtMoney(depTotal)}</b></div>
-          <p className="text-xs text-mute">{t("ตามสัญญา", "Agreed")} ฿{fmtMoney(l.deposit_amount)}{(dep ?? []).map((d) => ` · ${pick(DEPOSIT_KIND, d.kind, lang)} ${t("รับ", "in")} ${fmtMoney(d.received)} ${t("หัก", "ded.")} ${fmtMoney(d.deducted)} ${t("คืน", "ref.")} ${fmtMoney(d.refunded)}`).join("")}</p>
+          <p className="text-xs text-mute">{t("ตามสัญญา", "Agreed")} {pending.has("deposit_amount") ? pend : `฿${fmtMoney(l.deposit_amount)}`}{(dep ?? []).map((d) => ` · ${pick(DEPOSIT_KIND, d.kind, lang)} ${t("รับ", "in")} ${fmtMoney(d.received)} ${t("หัก", "ded.")} ${fmtMoney(d.deducted)} ${t("คืน", "ref.")} ${fmtMoney(d.refunded)}`).join("")}</p>
           {(ledger ?? []).length > 0 && (
             <ul className="divide-y divide-line">
               {(ledger ?? []).map((e) => (
