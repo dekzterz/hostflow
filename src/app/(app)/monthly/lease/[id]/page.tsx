@@ -13,6 +13,7 @@ import {
   billLinkAction, checkinLinkAction, depositAction, depositReverseAction, leasePaymentAction, moveOutAction, noticeAction,
   receiptAction, renewLeaseAction, revokeBillLinkAction, revokeCheckinLinkAction, voidLeasePaymentAction,
 } from "../../actions";
+import { attachContractAction, leaseFactsAction, leaseRulesAction, removeContractAction, tenantAddressAction } from "../../actions2b";
 
 export default async function LeasePage({ params, searchParams }: PageProps<"/monthly/lease/[id]">) {
   const { id } = await params;
@@ -26,7 +27,7 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
   const fin = can(prop, "finance_view"), edit = can(prop, "finance_edit"), ppl = can(prop, "guests"), tm = can(prop, "tm30");
 
   const { data: l } = await supabase.from("leases")
-    .select("id,lease_no,status,start_date,end_date,move_out_date,monthly_rent,deposit_amount,due_day,water_mode,note,moved_in_at,rooms(code),lease_occupants(is_primary,guests(id,full_name,phone,nationality))")
+    .select("id,lease_no,status,start_date,end_date,move_out_date,monthly_rent,deposit_amount,due_day,water_mode,water_flat,water_per_person,electric_unit_price,common_fee,prorate_mode,prorate_daily_rate,occupants,pending_fields,note,moved_in_at,rooms(code),lease_occupants(is_primary,guests(id,full_name,phone,nationality))")
     .eq("id", id).maybeSingle();
   if (!l) notFound();
   const [{ data: bills }, { data: pays }, { data: dep }, { data: ledger }, { data: blinks }, { data: clinks }] = await Promise.all([
@@ -37,6 +38,22 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
     fin ? supabase.from("bill_links").select("id,expires_at,revoked_at,opened_at,created_at").eq("lease_id", id).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
     tm ? supabase.from("checkin_links").select("id,expires_at,revoked_at,submissions,max_submissions,created_at").eq("lease_id", id).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
   ]);
+  const contracts = can(prop, "contracts");
+  const [{ data: rules }, { data: terms }, { data: files }, { data: presets }, { data: propRow }] = await Promise.all([
+    supabase.rpc("lease_rules", { p_lease: id }),
+    supabase.from("lease_terms").select("id,term_no,kind,start_date,end_date,monthly_rent,deposit_amount,note").eq("lease_id", id).order("term_no", { ascending: false }),
+    contracts ? supabase.from("lease_files").select("id,term_id,file_id,file_name,uploaded_at,removed_at,removed_reason").eq("lease_id", id).order("uploaded_at", { ascending: false }) : Promise.resolve({ data: [] }),
+    fin ? supabase.from("deposit_deduction_presets").select("id,name_th,name_en,amount").eq("active", true).order("sort") : Promise.resolve({ data: [] }),
+    supabase.from("properties").select("early_exit_forfeit").eq("id", prop.property_id).single(),
+  ]);
+  const ru = (rules ?? {}) as Record<string, string | number | null>;
+  const pending = new Set((l.pending_fields ?? []) as string[]);
+  const termEnd = (terms ?? [])[0]?.end_date ?? l.end_date;
+  const early = !!propRow?.early_exit_forfeit && !!termEnd && termEnd > today;
+  const SRC: Record<string, [string, string]> = { lease: ["สัญญานี้", "this lease"], room: ["ห้อง", "room"], property: ["อาคาร", "building"] };
+  const WM: Record<string, [string, string]> = { flat: ["เหมาจ่าย", "flat"], per_person: ["ต่อคน", "per person"], metered: ["ตามมิเตอร์", "metered"], none: ["ไม่คิด", "none"] };
+  const PM: Record<string, [string, string]> = { days: ["ตามสัดส่วนวัน", "by days"], daily_rate: ["อัตรารายวัน", "daily rate"], none: ["เต็มเดือน", "full month"] };
+  const pend = <span className="rounded-full bg-warn-bg px-2 py-0.5 text-xs text-warn">{t("รอยืนยัน", "To confirm")}</span>;
   const payIds = (pays ?? []).map((p) => p.id);
   const { data: rcpts } = payIds.length
     ? await supabase.from("receipts").select("id,payment_id,number,language").is("voided_at", null).in("payment_id", payIds)
@@ -72,12 +89,113 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
           </div>
         ))}
         <div className="text-mute">
-          {fmtDate(l.start_date, lang, { dateStyle: "medium" })} → {l.move_out_date ? fmtDate(l.move_out_date, lang, { dateStyle: "medium" }) : l.end_date ? fmtDate(l.end_date, lang, { dateStyle: "medium" }) : t("รายเดือนต่อเนื่อง", "rolling")}
-          {" · "}{t("น้ำ", "water")}: {l.water_mode === "metered" ? t("ตามมิเตอร์", "metered") : l.water_mode === "none" ? t("ไม่คิด", "none") : t("เหมาจ่าย", "flat")}
+          {pending.has("start_date") ? <>{t("วันเริ่ม", "Start")} {pend}</> : fmtDate(l.start_date, lang, { dateStyle: "medium" })} → {l.move_out_date ? fmtDate(l.move_out_date, lang, { dateStyle: "medium" }) : l.end_date ? fmtDate(l.end_date, lang, { dateStyle: "medium" }) : t("รายเดือนต่อเนื่อง", "rolling")}
+          {l.end_date && l.end_date < today && active ? ` · ${t("สัญญาหมดแล้ว อยู่ต่อรายเดือน", "contract ended, rolling")}` : ""}
+        </div>
+        <div className="text-mute">
+          {t("ผู้พัก", "People")}: {l.occupants ?? pend} · {t("เงินประกันตามสัญญา", "Agreed deposit")}: {pending.has("deposit_amount") ? pend : `฿${fmtMoney(l.deposit_amount)}`}
         </div>
         {l.note && <div className="text-mute">{l.note}</div>}
       </section>
 
+
+      <section className="card space-y-2 text-sm" id="rules">
+        <h2 className="font-semibold">{t("กฎคิดเงินของสัญญานี้", "Billing rules for this lease")}</h2>
+        <ul className="space-y-0.5 text-mute">
+          <li>{t("ค่าน้ำ", "Water")}: {pick(WM, String(ru.water_mode ?? "flat"), lang)}
+            {ru.water_mode === "per_person" ? ` ${ru.water_per_person ?? "?"} × ${ru.occupants ?? "?"} ${t("คน", "people")}` : ru.water_mode === "flat" ? ` ฿${ru.water_flat ?? "?"}` : ""} ({pick(SRC, String(ru.water_mode_src), lang)})</li>
+          <li>{t("ค่าไฟ", "Electricity")}: ฿{ru.electric_unit_price ?? "?"}/{t("หน่วย", "unit")} ({pick(SRC, String(ru.electric_src), lang)}) · {t("ส่วนกลาง", "Common")}: ฿{ru.common_fee ?? 0} ({pick(SRC, String(ru.common_src), lang)})</li>
+          <li>{t("เศษเดือน", "Part month")}: {pick(PM, String(ru.prorate_mode ?? "days"), lang)}{ru.prorate_mode === "daily_rate" ? ` ฿${ru.prorate_daily_rate ?? "?"}/${t("วัน", "day")}` : ""} ({pick(SRC, String(ru.prorate_src), lang)}) · {t("ครบกำหนดวันที่", "Due day")} {l.due_day}</li>
+        </ul>
+        {ppl && edit && (
+          <details>
+            <summary className="cursor-pointer text-sage">{t("แก้กฎเฉพาะสัญญานี้ / จำนวนผู้พัก", "Change this lease's rules / people")}</summary>
+            <form action={leaseRulesAction} className="mt-2 grid grid-cols-2 gap-2">
+              <input type="hidden" name="back" value={back} /><input type="hidden" name="lease" value={id} />
+              <div><label className="label" htmlFor="occupants">{t("จำนวนผู้พัก", "People")}</label><input id="occupants" name="occupants" type="number" min={1} max={20} className="field" defaultValue={l.occupants ?? ""} /></div>
+              <div><label className="label" htmlFor="due_day">{t("ครบกำหนดวันที่", "Due day")}</label><input id="due_day" name="due_day" type="number" min={1} max={28} className="field" defaultValue={l.due_day} /></div>
+              <div><label className="label" htmlFor="water_mode">{t("ค่าน้ำ", "Water")}</label>
+                <select id="water_mode" name="water_mode" className="field" defaultValue={l.water_mode ?? ""}>
+                  <option value="">{t("ตามห้อง/อาคาร", "Room / building")}</option>{Object.keys(WM).map((k) => <option key={k} value={k}>{pick(WM, k, lang)}</option>)}</select></div>
+              <div><label className="label" htmlFor="water_per_person">{t("ค่าน้ำต่อคน", "Per person")}</label><input id="water_per_person" name="water_per_person" inputMode="decimal" className="field" defaultValue={l.water_per_person ?? ""} placeholder={t("ว่าง = ตามห้อง/อาคาร", "blank = default")} /></div>
+              <div><label className="label" htmlFor="water_flat">{t("ค่าน้ำเหมาจ่าย", "Water flat")}</label><input id="water_flat" name="water_flat" inputMode="decimal" className="field" defaultValue={l.water_flat ?? ""} placeholder={t("ว่าง = ตามห้อง/อาคาร", "blank = default")} /></div>
+              <div><label className="label" htmlFor="electric_unit_price">{t("ค่าไฟ/หน่วย", "Electricity / unit")}</label><input id="electric_unit_price" name="electric_unit_price" inputMode="decimal" className="field" defaultValue={l.electric_unit_price ?? ""} placeholder={t("ว่าง = ตามห้อง/อาคาร", "blank = default")} /></div>
+              <div><label className="label" htmlFor="common_fee">{t("ส่วนกลาง", "Common fee")}</label><input id="common_fee" name="common_fee" inputMode="decimal" className="field" defaultValue={l.common_fee ?? ""} placeholder={t("ว่าง = ตามห้อง/อาคาร", "blank = default")} /></div>
+              <div><label className="label" htmlFor="prorate_mode">{t("เศษเดือน", "Part month")}</label>
+                <select id="prorate_mode" name="prorate_mode" className="field" defaultValue={l.prorate_mode ?? ""}>
+                  <option value="">{t("ตามห้อง/อาคาร", "Room / building")}</option>{Object.keys(PM).map((k) => <option key={k} value={k}>{pick(PM, k, lang)}</option>)}</select></div>
+              <div className="col-span-2"><label className="label" htmlFor="prorate_daily_rate">{t("อัตรารายวัน (เศษเดือน)", "Daily rate (part month)")}</label><input id="prorate_daily_rate" name="prorate_daily_rate" inputMode="decimal" className="field" defaultValue={l.prorate_daily_rate ?? ""} placeholder={t("ว่าง = ตามห้อง/อาคาร", "blank = default")} /></div>
+              <button className="btn-primary col-span-2">{t("บันทึก (มีผลกับบิลร่างที่คำนวณใหม่และบิลเดือนต่อไป)", "Save (applies to recalculated drafts and next bills)")}</button>
+            </form>
+          </details>
+        )}
+        {prop.role === "owner" && active && (
+          <details>
+            <summary className="cursor-pointer text-sage">{t("แก้ข้อเท็จจริงตามหลักฐาน (วันเริ่ม ค่าเช่า เงินประกัน)", "Correct facts from evidence (start, rent, deposit)")}</summary>
+            <form action={leaseFactsAction} className="mt-2 grid grid-cols-2 gap-2">
+              <input type="hidden" name="back" value={back} /><input type="hidden" name="lease" value={id} />
+              <input type="hidden" name="start_date_was" value={l.start_date} /><input type="hidden" name="end_date_was" value={l.end_date ?? ""} />
+              <input type="hidden" name="monthly_rent_was" value={String(Number(l.monthly_rent))} /><input type="hidden" name="deposit_amount_was" value={String(Number(l.deposit_amount))} />
+              <div><label className="label" htmlFor="f_start">{t("วันเริ่มสัญญา", "Start date")}</label><input id="f_start" name="start_date" type="date" className="field" defaultValue={l.start_date} /></div>
+              <div><label className="label" htmlFor="f_end">{t("วันสิ้นสุด", "End date")}</label><input id="f_end" name="end_date" type="date" className="field" defaultValue={l.end_date ?? ""} /></div>
+              <div><label className="label" htmlFor="f_rent">{t("ค่าเช่า", "Rent")}</label><input id="f_rent" name="monthly_rent" inputMode="decimal" className="field" defaultValue={String(Number(l.monthly_rent))} /></div>
+              <div><label className="label" htmlFor="f_dep">{t("เงินประกันตามสัญญา", "Agreed deposit")}</label><input id="f_dep" name="deposit_amount" inputMode="decimal" className="field" defaultValue={String(Number(l.deposit_amount))} /></div>
+              {pending.has("start_date") && <label className="col-span-2 flex items-center gap-2"><input type="checkbox" name="confirm" value="start_date" className="size-5" />{t("ยืนยันวันเริ่มนี้ตามหลักฐาน", "Confirm this start date")}</label>}
+              {pending.has("deposit_amount") && <label className="col-span-2 flex items-center gap-2"><input type="checkbox" name="confirm" value="deposit_amount" className="size-5" />{t("ยืนยันเงินประกันนี้ตามหลักฐาน", "Confirm this deposit")}</label>}
+              <input name="reason" className="field col-span-2" required placeholder={t("หลักฐาน เช่น สัญญาลงนาม 1 ต.ค. 69", "Evidence, e.g. signed contract")} aria-label={t("หลักฐาน", "Evidence")} />
+              <button className="btn col-span-2">{t("บันทึก (เก็บประวัติเดิมไว้ใน Audit Log)", "Save (old values kept in the audit log)")}</button>
+            </form>
+          </details>
+        )}
+      </section>
+
+      {(ppl || fin) && (
+        <section className="card space-y-2 text-sm" id="contract-docs">
+          <h2 className="font-semibold">{t("สัญญาและเอกสาร", "Contracts and documents")}</h2>
+          <ul className="divide-y divide-line">
+            {(terms ?? []).map((tm2) => (
+              <li key={tm2.id} className="space-y-1 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{tm2.kind === "renewal" ? t("ต่อสัญญา", "Renewal") : t("สัญญาเช่า", "Lease")} #{tm2.term_no} · {pending.has("start_date") && tm2.kind === "original" ? t("วันเริ่มรอยืนยัน", "start to confirm") : fmtDate(tm2.start_date, lang, { dateStyle: "medium" })} – {tm2.end_date ? fmtDate(tm2.end_date, lang, { dateStyle: "medium" }) : t("ต่อเนื่อง", "rolling")} · ฿{fmtMoney(tm2.monthly_rent)}</span>
+                  {ppl && <span className="flex gap-2 text-xs">
+                    <Link className="text-sage underline" href={`/doc/lease/${tm2.id}?lang=th`}>PDF ไทย</Link>
+                    <Link className="text-sage underline" href={`/doc/lease/${tm2.id}?lang=en`}>PDF EN</Link></span>}
+                </div>
+                {(files ?? []).filter((f2) => f2.term_id === tm2.id).map((f2) => (
+                  <div key={f2.id} className={`flex flex-wrap items-center gap-2 text-xs ${f2.removed_at ? "opacity-50" : ""}`}>
+                    📎 {f2.removed_at ? <span className="line-through">{f2.file_name ?? t("ไฟล์สัญญา", "contract file")}</span> : <a className="text-sage underline" href={`/api/file/${f2.file_id}`} target="_blank" rel="noopener">{f2.file_name ?? t("ไฟล์สัญญา", "contract file")}</a>}
+                    <span className="text-mute">{fmtDate(f2.uploaded_at.slice(0, 10), lang)}</span>
+                    {f2.removed_at ? <span className="text-mute">{t("ซ่อนแล้ว", "hidden")}: {f2.removed_reason}</span> : prop.role === "owner" && (
+                      <details><summary className="cursor-pointer text-bad">{t("ซ่อนไฟล์", "Hide")}</summary>
+                        <form action={removeContractAction} className="mt-1 flex gap-1"><input type="hidden" name="back" value={back} /><input type="hidden" name="file" value={f2.id} />
+                          <input name="reason" className="field min-h-8" required placeholder={t("เหตุผล", "Reason")} aria-label={t("เหตุผล", "Reason")} /><button className="btn min-h-8">OK</button></form></details>
+                    )}
+                  </div>
+                ))}
+                {contracts && (
+                  <form action={attachContractAction} className="flex flex-wrap items-center gap-2 text-xs">
+                    <input type="hidden" name="back" value={back} /><input type="hidden" name="lease" value={id} /><input type="hidden" name="term" value={tm2.id} />
+                    <input type="file" name="file" accept="application/pdf,image/jpeg,image/png,image/webp" required className="max-w-56 text-xs" aria-label={t("ไฟล์สัญญาที่ลงนาม", "Signed contract file")} />
+                    <button className="btn min-h-8 px-2">{t("แนบสัญญาที่ลงนามแล้ว", "Attach signed copy")}</button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+          {contracts && <p className="text-xs text-mute">{t("ไฟล์เข้ารหัสเก็บในฐานข้อมูล เปิดได้เฉพาะเจ้าของหรือผู้ที่ได้รับสิทธิ์ สัญญา ทุกการเปิดถูกบันทึก (PDF/รูป ไม่เกิน 10 MB)", "Files are encrypted in the database; only the owner or people with the contracts permission can open them. Every open is logged. PDF/image up to 10 MB.")}</p>}
+          {fin && <div className="flex gap-3 text-xs"><Link className="text-sage underline" href={`/doc/deposit/${id}?lang=th`}>{t("ใบคืนเงินประกัน (ไทย)", "Deposit refund (Thai)")}</Link><Link className="text-sage underline" href={`/doc/deposit/${id}?lang=en`}>{t("ใบคืนเงินประกัน (EN)", "Deposit refund (EN)")}</Link></div>}
+          {ppl && occ.filter((o) => o.is_primary && o.guests).map((o) => (
+            <details key={o.guests!.id}>
+              <summary className="cursor-pointer text-xs text-sage">{t("ที่อยู่ผู้เช่า (พิมพ์ในสัญญา เก็บแบบเข้ารหัส)", "Tenant address (printed on the contract, stored encrypted)")}</summary>
+              <form action={tenantAddressAction} className="mt-1 flex gap-2">
+                <input type="hidden" name="back" value={back} /><input type="hidden" name="guest" value={o.guests!.id} />
+                <input name="address" className="field" maxLength={400} placeholder={t("ที่อยู่ตามบัตร (ว่าง = ลบ)", "Address (blank = remove)")} aria-label={t("ที่อยู่", "Address")} />
+                <button className="btn shrink-0">{t("บันทึก", "Save")}</button>
+              </form>
+            </details>
+          ))}
+        </section>
+      )}
       {fin && (
         <section className="card space-y-2 text-sm" id="bills">
           <div className="flex justify-between"><h2 className="font-semibold">{t("บิล", "Bills")}</h2>{owed > 0 && <b className="text-warn">{t("ค้างรวม", "Owed")} ฿{fmtMoney(owed)}</b>}</div>
@@ -216,7 +334,9 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
                   <option value="">{t("บิล (เมื่อหักชำระ)", "Bill (for deduction)")}</option>
                   {open.map((b) => <option key={b.invoice_id} value={b.invoice_id}>{b.invoice_no} · ฿{fmtMoney(b.balance)}</option>)}
                 </select>
-                <input name="note" className="field col-span-2" placeholder={t("หมายเหตุ / เหตุผล", "Note / reason")} />
+                <input name="note" list="ded-presets" className="field col-span-2" placeholder={t("หมายเหตุ / เหตุผล", "Note / reason")} />
+                <datalist id="ded-presets">{(presets ?? []).map((x) => <option key={x.id} value={`${lang === "en" && x.name_en ? x.name_en : x.name_th} ${x.amount}`} />)}</datalist>
+                {(presets ?? []).length > 0 && <p className="col-span-2 text-xs text-mute">{t("รายการหักที่ใช้บ่อย", "Usual deductions")}: {(presets ?? []).map((x) => `${lang === "en" && x.name_en ? x.name_en : x.name_th} ฿${x.amount}`).join(" · ")} — {t("ระบบไม่หักเอง ต้องบันทึกทีละรายการ", "nothing is deducted by itself")}</p>}
                 <button className="btn-primary col-span-2">{t("บันทึก", "Save")}</button>
               </form>
             </details>
@@ -283,6 +403,7 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
               <div><label className="label" htmlFor="mo_e">{t("มิเตอร์ไฟวันออก", "Electric meter")}</label><input id="mo_e" name="read_electric" inputMode="decimal" className="field" /></div>
               <div><label className="label" htmlFor="mo_w">{t("มิเตอร์น้ำ", "Water meter")}</label><input id="mo_w" name="read_water" inputMode="decimal" className="field" /></div>
               <textarea name="inspection_note" className="field col-span-2 py-2" rows={2} placeholder={t("ผลตรวจห้อง (ความเสียหาย ของหาย)", "Room check (damage, missing items)")} aria-label={t("ผลตรวจห้อง", "Room check")} />
+              {early && <p className="col-span-2 rounded-xl bg-warn-bg p-2 text-xs text-warn">{t("ยังไม่ครบกำหนดสัญญา: ตามสัญญา ผู้เช่าจะไม่ได้รับเงินประกันคืน ระบบไม่ยึดเงินเอง ให้เจ้าของตัดสินใจในหัวข้อเงินประกัน", "Before the term ends: by the contract the deposit is not returned. HostFlow keeps nothing by itself; decide in the Deposit section.")}</p>}
               <button className="btn col-span-2 text-bad">{t("ยืนยันย้ายออก", "Confirm move-out")}</button>
               <p className="col-span-2 text-xs text-mute">{t("หลังย้ายออก: ออกบิลเดือนสุดท้าย (คิดค่าเช่าตามวัน) แล้วหัก/คืนเงินประกันในหัวข้อเงินประกัน", "After move-out: make the last bill (rent by days), then deduct/refund the deposit above.")}</p>
             </form>

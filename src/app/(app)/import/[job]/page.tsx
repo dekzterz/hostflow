@@ -10,6 +10,7 @@ type Summary = {
   rows: number; create: number; update: number; skip_duplicate: number; error: number; file_total: number; create_total: number;
   expected_rows: number | null; expected_total: number | null; rows_match: boolean | null; total_match: boolean | null;
   by_mode?: Record<string, number> | null; deposit_total?: number | null; legacy_status?: Record<string, number> | null;
+  by_month?: Record<string, { rows: number; total: number }> | null; warnings?: number;
 };
 const ACT: Record<string, [string, string, string]> = {
   create: ["เพิ่มใหม่", "Create", "text-sage"], update: ["อัปเดต", "Update", "text-ink"],
@@ -22,7 +23,7 @@ export default async function ImportJob({ params, searchParams }: PageProps<"/im
   const { supabase, properties } = await requireUser();
   const { t, lang } = await getT();
   if (properties[0].role !== "owner") return <p className="card">{t("เฉพาะเจ้าของที่พักนำเข้าข้อมูลได้", "Only the owner can import data")}</p>;
-  const { data: j } = await supabase.from("import_jobs").select("id,source,file_name,status,created_at,committed_at").eq("id", job).maybeSingle();
+  const { data: j } = await supabase.from("import_jobs").select("id,source,file_name,status,created_at,committed_at,expected").eq("id", job).maybeSingle();
   if (!j) notFound();
   const filter = typeof sp.f === "string" && sp.f in ACT ? sp.f : null;
   const [{ data: sum }, { data: rows }] = await Promise.all([
@@ -37,6 +38,7 @@ export default async function ImportJob({ params, searchParams }: PageProps<"/im
       case "rooms": return `${v("code")} · ${v("rental_mode") || "monthly"}${v("monthly_rent") ? ` · ฿${v("monthly_rent")}` : ""}`;
       case "tenants": return `${v("room")} · ${v("full_name")} · ${v("start_date")} · ฿${v("monthly_rent")}`;
       case "bookings": return `${v("room")} · ${v("check_in_date")} → ${v("check_out_date")} · ${v("channel") || "airbnb"}${v("gross_amount") ? ` · ฿${v("gross_amount")}` : ""}`;
+      case "excel_month": return `${v("month").slice(0, 7)} · ${v("room")}${v("tenant_name") ? ` · ${v("tenant_name")}` : ""}${v("rent") ? ` · ${t("ค่าห้อง", "rent")} ${v("rent")}` : ""}${v("e_curr") ? ` · ${t("มิเตอร์", "meter")} ${v("e_prev")}→${v("e_curr")}` : ""}${v("total") ? ` · ${t("รวม", "total")} ฿${v("total")}` : ""}`;
       default: return `${v("room")} · ${v("period_month")} · ฿${v("total")}${v("legacy_status") ? ` · ${v("legacy_status")}` : ""}`;
     }
   };
@@ -60,6 +62,19 @@ export default async function ImportJob({ params, searchParams }: PageProps<"/im
         {s.deposit_total != null && <div className="flex justify-between"><span className="text-mute">{t("เงินประกันรวม (แยกจากรายได้)", "Deposits (kept apart from income)")}</span><span>{money(s.deposit_total)}</span></div>}
         {s.by_mode && <div className="flex justify-between"><span className="text-mute">{t("ตามประเภทห้อง", "By room type")}</span><span>{Object.entries(s.by_mode).map(([k, n]) => `${k} ${n}`).join(" · ")}</span></div>}
         {s.legacy_status && <div className="flex justify-between"><span className="text-mute">{t("สถานะในระบบเดิม", "Status in old system")}</span><span>{Object.entries(s.legacy_status).map(([k, n]) => `${k} ${n}`).join(" · ")}</span></div>}
+        {s.by_month && Object.entries(s.by_month).sort().map(([m, x]) => (
+          <div key={m} className="flex justify-between"><span className="text-mute">{m}</span><span>{x.rows} {t("ห้อง", "rooms")} · {money(x.total)}</span></div>
+        ))}
+        {!!s.warnings && <div className="flex justify-between"><span className="text-mute">{t("แถวที่มีข้อสังเกต", "Rows with a note")}</span><span className="text-warn">{s.warnings}</span></div>}
+        {j.source === "excel_month" && (
+          <div className="space-y-1 rounded-xl bg-warn-bg p-2 text-xs text-warn">
+            <p>{t("ข้อมูลนี้เข้าเป็น ประวัติบิลย้อนหลังที่ยังไม่ยืนยันสถานะ ไม่นับเป็นรายรับหรือลูกหนี้ ไม่สร้างบิล", "This becomes unverified bill history: not income, not receivables, no bills are created.")}</p>
+            {(j.expected as { opening_meters?: boolean; opening_month?: string; billing_from?: string } | null)?.opening_meters
+              ? <p>{t(`เลขมิเตอร์ไฟเดือน ${(j.expected as { opening_month: string }).opening_month.slice(0, 7)} จะเป็นเลขตั้งต้น และ HostFlow จะเริ่มออกบิลตั้งแต่ ${(j.expected as { billing_from: string }).billing_from.slice(0, 7)}`, `Readings for ${(j.expected as { opening_month: string }).opening_month.slice(0, 7)} become opening readings; HostFlow bills from ${(j.expected as { billing_from: string }).billing_from.slice(0, 7)}`)}</p>
+              : <p>{t("ไม่ได้เลือกนำเข้าเลขมิเตอร์ตั้งต้น", "Opening meter readings not selected")}</p>}
+            {((j.expected as { notes?: string[] } | null)?.notes ?? []).map((n, i) => <p key={i}>⚠ {n}</p>)}
+          </div>
+        )}
         {j.source === "bills" && <p className="rounded-xl bg-warn-bg p-2 text-xs text-warn">{t("บิลเก่าจะเข้าเป็น \"บิลร่าง รอตรวจ\" ยังไม่นับเป็นยอดค้างชำระ จนกว่าคุณจะตรวจทีละใบแล้วกดออกบิล หรือยกเลิก", "Old bills come in as drafts to review. They are not counted as owed until you check and issue (or void) each one.")}</p>}
       </section>
 

@@ -1,0 +1,75 @@
+import Link from "next/link";
+import { requireUser } from "@/lib/session";
+import { getT } from "@/lib/i18n";
+import { Notice } from "@/components/Notice";
+import { fmtMoney } from "@/lib/booking";
+import { monthName, pick } from "@/lib/rent";
+import { legacyStatusAction } from "../actions2b";
+
+const ST: Record<string, [string, string, string]> = {
+  unverified: ["ยังไม่ยืนยัน", "Unverified", "bg-soft text-mute"],
+  confirmed_paid: ["ยืนยันว่าชำระแล้ว", "Confirmed paid", "bg-sage2 text-ink"],
+  confirmed_unpaid: ["ยืนยันว่ายังค้าง", "Confirmed unpaid", "bg-warn-bg text-warn"],
+  ignored: ["ไม่ใช้", "Ignored", "bg-soft text-mute"],
+};
+
+/** Old bills from Excel. History only: never income, never receivables. */
+export default async function History({ searchParams }: PageProps<"/monthly/history">) {
+  const sp = await searchParams;
+  const { supabase, properties } = await requireUser();
+  const { t, lang } = await getT();
+  const prop = properties[0];
+  if (prop.role !== "owner") return <p className="card">{t("เฉพาะเจ้าของเท่านั้น", "Owner only")}</p>;
+  const { data: all } = await supabase.from("legacy_bills").select("id,room_code,period_month,rent,water,electric_prev,electric_curr,electric_amount,common_fee,total,occupied,legacy_note,status,status_note,file_name")
+    .eq("property_id", prop.property_id).order("period_month", { ascending: false }).order("room_code").limit(1000);
+  const rows = all ?? [];
+  const months = [...new Set(rows.map((r) => r.period_month.slice(0, 7)))];
+  const month = typeof sp.month === "string" && months.includes(sp.month) ? sp.month : months[0];
+  const list = rows.filter((r) => r.period_month.startsWith(month ?? "-"));
+  const sum = (k: "total" | "rent") => list.reduce((a, r) => a + Number(r[k] ?? 0), 0);
+  const back = `/monthly/history${month ? `?month=${month}` : ""}`;
+
+  return (
+    <div className="space-y-4">
+      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
+      <h1 className="text-2xl font-semibold">{t("ประวัติบิลจาก Excel", "Bill history from Excel")}</h1>
+      <p className="rounded-2xl bg-warn-bg p-3 text-sm text-warn">{t("ข้อมูลอ้างอิงเท่านั้น ไม่นับเป็นรายรับหรือลูกหนี้ ถ้ามีหลักฐานการชำระ (เช่น รายการเดินบัญชี) ยืนยันทีละรายการได้",
+        "Reference only: never counted as income or money owed. Confirm a row only when you have evidence (e.g. a bank statement).")}</p>
+      <Notice sp={sp} lang={lang} />
+      {!months.length ? <p className="card text-sm text-mute">{t("ยังไม่มีประวัติ นำเข้าได้ที่ เมนู → นำเข้าข้อมูล → Excel รายเดือน", "No history yet. Import it in Menu → Import → Monthly Excel.")}</p> : (
+        <>
+          <nav className="flex flex-wrap gap-1.5 text-xs">
+            {months.map((m) => <Link key={m} href={`/monthly/history?month=${m}`} className={`rounded-full px-3 py-1 ${m === month ? "bg-sage text-sage-ink" : "bg-soft"}`}>{monthName(m, lang)}</Link>)}
+          </nav>
+          <div className="card flex justify-between text-sm"><span>{list.length} {t("ห้อง", "rooms")} · {t("ค่าห้องรวม", "rent")} ฿{fmtMoney(sum("rent"))}</span><b>{t("ยอดรวมในไฟล์", "File total")} ฿{fmtMoney(sum("total"))}</b></div>
+          <ul className="space-y-2">
+            {list.map((r) => (
+              <li key={r.id} className="card space-y-1 p-3 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <b>{t("ห้อง", "Room")} {r.room_code}</b>
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${ST[r.status][2]}`}>{pick(ST, r.status, lang)}</span>
+                </div>
+                <div className="text-xs text-mute">
+                  {t("ค่าห้อง", "Rent")} {r.rent ?? "-"} · {t("น้ำ", "Water")} {r.water ?? "-"} · {t("ไฟ", "Elec.")} {r.electric_prev ?? "-"}→{r.electric_curr ?? "-"} = {r.electric_amount ?? "-"} · {t("ส่วนกลาง", "Common")} {r.common_fee ?? "-"}
+                  {" · "}<b className="text-ink">{t("รวม", "Total")} {r.total !== null ? `฿${fmtMoney(r.total)}` : "-"}</b>{!r.occupied ? ` · ${t("ไม่มีผู้เช่า", "no tenant")}` : ""}
+                  {r.legacy_note ? ` · ${r.legacy_note}` : ""}{r.status_note ? ` · ${r.status_note}` : ""}
+                </div>
+                {r.total !== null && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-sage">{t("ยืนยันสถานะ", "Set status")}</summary>
+                    <form action={legacyStatusAction} className="mt-1 grid grid-cols-2 gap-2">
+                      <input type="hidden" name="back" value={back} /><input type="hidden" name="bill" value={r.id} />
+                      <select name="status" className="field min-h-9" defaultValue={r.status} aria-label={t("สถานะ", "Status")}>{Object.keys(ST).map((k) => <option key={k} value={k}>{pick(ST, k, lang)}</option>)}</select>
+                      <input name="note" className="field min-h-9" placeholder={t("หลักฐาน", "Evidence")} aria-label={t("หลักฐาน", "Evidence")} />
+                      <button className="btn col-span-2 min-h-9">{t("บันทึก", "Save")}</button>
+                    </form>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

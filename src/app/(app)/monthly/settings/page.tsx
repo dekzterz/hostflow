@@ -5,6 +5,7 @@ import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { MODE, pick } from "@/lib/rent";
 import { saveBillingSettingsAction, setRoomModeAction } from "../actions";
+import { presetAction, rulesSettingsAction } from "../actions2b";
 
 export default async function BillingSettings({ searchParams }: PageProps<"/monthly/settings">) {
   const sp = await searchParams;
@@ -12,9 +13,10 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
   const { t, lang } = await getT();
   const prop = properties[0];
   if (!can(prop, "settings")) return <p className="card">{t("คุณไม่มีสิทธิ์แก้การตั้งค่า", "You don't have permission to change settings")}</p>;
-  const [{ data: p }, { data: rooms }] = await Promise.all([
-    supabase.from("properties").select("electric_unit_price,water_unit_price,water_flat_fee,common_fee,bill_due_day,bill_note,invoice_prefix,pay_to,house_rules_th,house_rules_en").eq("id", prop.property_id).single(),
-    supabase.from("rooms").select("id,code,rental_mode,monthly_rent").eq("property_id", prop.property_id).order("code"),
+  const [{ data: p }, { data: rooms }, { data: presets }] = await Promise.all([
+    supabase.from("properties").select("electric_unit_price,water_unit_price,water_flat_fee,common_fee,bill_due_day,bill_note,invoice_prefix,pay_to,house_rules_th,house_rules_en,water_mode_default,water_per_person,prorate_mode,prorate_daily_rate,partial_month_fees,monthly_billing_from,late_fee_mode,late_fee_per_day,late_fee_grace_days,late_fee_max,contract_landlord_name,contract_landlord_address,contract_place,contract_term_months,contract_notice_days,utility_notice_day,early_exit_forfeit").eq("id", prop.property_id).single(),
+    supabase.from("rooms").select("id,code,rental_mode,monthly_rent,water_mode,electric_unit_price,common_fee,water_per_person,water_flat,due_day,prorate_mode").eq("property_id", prop.property_id).order("code"),
+    supabase.from("deposit_deduction_presets").select("id,name_th,name_en,amount,active").eq("property_id", prop.property_id).order("sort").order("name_th"),
   ]);
   const pay = (p?.pay_to ?? []) as { bank: string; account_name: string; account_no: string }[];
 
@@ -49,6 +51,68 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
         <button className="btn-primary w-full">{t("บันทึก", "Save")}</button>
       </form>
 
+
+      <form action={rulesSettingsAction} className="card space-y-3 text-sm" id="rules">
+        <h2 className="font-semibold">{t("กฎคิดเงินรายเดือน", "Monthly billing rules")}</h2>
+        <p className="text-xs text-mute">{t("ลำดับการใช้ค่า: สัญญา → ห้อง → อาคาร (ค่าที่เจาะจงกว่าชนะ)", "Which value is used: lease → room → building (the most specific wins)")}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="label" htmlFor="water_mode_default">{t("วิธีคิดค่าน้ำ", "Water charged by")}</label>
+            <select id="water_mode_default" name="water_mode_default" className="field" defaultValue={p?.water_mode_default ?? "flat"}>
+              <option value="flat">{t("เหมาจ่ายต่อห้อง", "Flat per room")}</option><option value="per_person">{t("ต่อคน", "Per person")}</option>
+              <option value="metered">{t("ตามมิเตอร์", "Metered")}</option><option value="none">{t("ไม่คิด", "Not charged")}</option></select></div>
+          <div><label className="label" htmlFor="water_per_person">{t("ค่าน้ำต่อคน/เดือน", "Water per person / month")}</label><input id="water_per_person" name="water_per_person" inputMode="decimal" className="field" defaultValue={p?.water_per_person ?? ""} /></div>
+          <div><label className="label" htmlFor="prorate_mode">{t("ค่าเช่าเศษเดือน (เข้า/ออกกลางเดือน)", "Part-month rent")}</label>
+            <select id="prorate_mode" name="prorate_mode" className="field" defaultValue={p?.prorate_mode ?? "days"}>
+              <option value="days">{t("ตามสัดส่วนวัน", "By days")}</option><option value="daily_rate">{t("วันละ (อัตรารายวัน)", "Daily rate")}</option><option value="none">{t("คิดเต็มเดือน", "Full month")}</option></select></div>
+          <div><label className="label" htmlFor="prorate_daily_rate">{t("อัตรารายวันสำหรับเศษเดือน", "Daily rate for part months")}</label><input id="prorate_daily_rate" name="prorate_daily_rate" inputMode="decimal" className="field" defaultValue={p?.prorate_daily_rate ?? ""} /></div>
+          <div className="col-span-2"><label className="label" htmlFor="partial_month_fees">{t("ค่าน้ำ/ส่วนกลาง ในเดือนที่อยู่ไม่เต็มเดือน", "Water / common fee in a part month")}</label>
+            <select id="partial_month_fees" name="partial_month_fees" className="field" defaultValue={p?.partial_month_fees ?? "full"}>
+              <option value="full">{t("คิดเต็ม", "Full")}</option><option value="half">{t("คิดครึ่งหนึ่ง", "Half")}</option><option value="days">{t("ตามสัดส่วนวัน", "By days")}</option><option value="none">{t("ไม่คิด", "Not charged")}</option></select></div>
+          <div className="col-span-2"><label className="label" htmlFor="monthly_billing_from">{t("เริ่มออกบิลรายเดือนใน HostFlow ตั้งแต่เดือน (เดือนก่อนหน้าออกบิลในระบบเดิมแล้ว)", "HostFlow bills monthly tenants from (earlier months were billed in the old system)")}</label>
+            <input id="monthly_billing_from" name="monthly_billing_from" type="month" className="field" defaultValue={p?.monthly_billing_from?.slice(0, 7) ?? ""} /></div>
+        </div>
+        <h3 className="pt-2 font-semibold">{t("ค่าปรับชำระช้า", "Late fee")}</h3>
+        <p className="text-xs text-mute">{t("ระบบไม่คิดค่าปรับเอง โหมด แนะนำ จะแสดงยอดที่ควรปรับในหน้าออกบิล ให้คุณเลือกเพิ่มเองทีละบิล", "HostFlow never charges a late fee by itself. Suggest shows an amount on the Bills page; you add it yourself.")}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="label" htmlFor="late_fee_mode">{t("โหมด", "Mode")}</label>
+            <select id="late_fee_mode" name="late_fee_mode" className="field" defaultValue={p?.late_fee_mode ?? "off"}><option value="off">{t("ปิด", "Off")}</option><option value="suggest">{t("แนะนำ (ไม่คิดเอง)", "Suggest only")}</option></select></div>
+          <div><label className="label" htmlFor="late_fee_per_day">{t("บาท/วัน", "Baht per day")}</label><input id="late_fee_per_day" name="late_fee_per_day" inputMode="decimal" className="field" defaultValue={p?.late_fee_per_day ?? ""} /></div>
+          <div><label className="label" htmlFor="late_fee_grace_days">{t("ผ่อนผัน (วัน)", "Grace days")}</label><input id="late_fee_grace_days" name="late_fee_grace_days" type="number" min={0} max={60} className="field" defaultValue={p?.late_fee_grace_days ?? 0} /></div>
+          <div><label className="label" htmlFor="late_fee_max">{t("สูงสุดต่อบิล", "Max per bill")}</label><input id="late_fee_max" name="late_fee_max" inputMode="decimal" className="field" defaultValue={p?.late_fee_max ?? ""} /></div>
+        </div>
+        <h3 className="pt-2 font-semibold">{t("ข้อมูลในสัญญาเช่าและบิล", "Contract and bill details")}</h3>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2"><label className="label" htmlFor="contract_landlord_name">{t("ชื่อผู้ให้เช่า (พิมพ์ในสัญญา)", "Landlord name (on the contract)")}</label><input id="contract_landlord_name" name="contract_landlord_name" className="field" defaultValue={p?.contract_landlord_name ?? ""} /></div>
+          <div className="col-span-2"><label className="label" htmlFor="contract_landlord_address">{t("ที่อยู่ผู้ให้เช่า", "Landlord address")}</label><input id="contract_landlord_address" name="contract_landlord_address" className="field" defaultValue={p?.contract_landlord_address ?? ""} /></div>
+          <div className="col-span-2"><label className="label" htmlFor="contract_place">{t("สถานที่ทำสัญญา / ชำระเงิน", "Where the contract is made / paid")}</label><input id="contract_place" name="contract_place" className="field" defaultValue={p?.contract_place ?? ""} /></div>
+          <div><label className="label" htmlFor="contract_term_months">{t("ระยะสัญญา (เดือน)", "Term (months)")}</label><input id="contract_term_months" name="contract_term_months" type="number" min={1} max={60} className="field" defaultValue={p?.contract_term_months ?? 3} /></div>
+          <div><label className="label" htmlFor="contract_notice_days">{t("แจ้งย้ายออกล่วงหน้า (วัน)", "Notice (days)")}</label><input id="contract_notice_days" name="contract_notice_days" type="number" min={0} max={365} className="field" defaultValue={p?.contract_notice_days ?? 30} /></div>
+          <div><label className="label" htmlFor="utility_notice_day">{t("แจ้งค่าน้ำไฟภายในวันที่", "Utilities notified by day")}</label><input id="utility_notice_day" name="utility_notice_day" type="number" min={1} max={31} className="field" defaultValue={p?.utility_notice_day ?? ""} /></div>
+          <label className="col-span-2 flex items-center gap-2"><input type="checkbox" name="early_exit_forfeit" defaultChecked={p?.early_exit_forfeit ?? true} className="size-5" />
+            {t("สัญญาระบุ: ย้ายออกก่อนครบสัญญาไม่ได้เงินประกันคืน (ระบบแค่เตือน ไม่ยึดเงินเอง)", "Contract says: leaving before the term ends forfeits the deposit (warning only)")}</label>
+        </div>
+        <button className="btn-primary w-full">{t("บันทึกกฎคิดเงิน", "Save rules")}</button>
+      </form>
+
+      <section className="card space-y-2 text-sm" id="presets">
+        <h2 className="font-semibold">{t("รายการหักเงินประกันที่ใช้บ่อย", "Usual deposit deductions")}</h2>
+        <p className="text-xs text-mute">{t("ใช้เป็นตัวช่วยกรอกตอนคืนเงินประกัน ไม่หักเงินเอง", "Helps fill the refund form; nothing is deducted by itself")}</p>
+        <ul className="divide-y divide-line">
+          {(presets ?? []).map((x) => (
+            <li key={x.id} className={`flex items-center justify-between gap-2 py-1.5 ${x.active ? "" : "opacity-50"}`}>
+              <span>{x.name_th}{x.name_en ? ` · ${x.name_en}` : ""} · ฿{x.amount}</span>
+              <form action={presetAction}><input type="hidden" name="preset" value={x.id} /><input type="hidden" name="op" value={x.active ? "off" : "on"} />
+                <button className="btn min-h-8 px-2 text-xs">{x.active ? t("ปิด", "Hide") : t("เปิด", "Show")}</button></form>
+            </li>
+          ))}
+        </ul>
+        <form action={presetAction} className="grid grid-cols-3 gap-2">
+          <input name="name_th" className="field" placeholder={t("ชื่อ (ไทย)", "Name (Thai)")} required aria-label={t("ชื่อ (ไทย)", "Name (Thai)")} />
+          <input name="name_en" className="field" placeholder="English" aria-label="English" />
+          <input name="amount" inputMode="decimal" className="field" placeholder={t("บาท", "Baht")} required aria-label={t("บาท", "Baht")} />
+          <button className="btn col-span-3">{t("เพิ่มรายการ", "Add")}</button>
+        </form>
+      </section>
       <section className="card space-y-2 text-sm">
         <h2 className="font-semibold">{t("ประเภทห้อง", "Room types")}</h2>
         <p className="text-xs text-mute">{t("รายวัน = Airbnb/จองตรง · รายเดือน = ผู้เช่า · ได้ทั้งสองแบบ = ใช้ได้ทั้งคู่ (ระบบกันห้องซ้อนให้) · ห้องเก็บของ = ไม่ให้เช่า", "Daily = Airbnb/direct · Monthly = tenants · Both = either (never double-booked) · Storage = not rented")}</p>
@@ -63,6 +127,8 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
                 </select>
                 <input name="monthly_rent" inputMode="decimal" defaultValue={r.monthly_rent ?? ""} placeholder={t("ค่าเช่า", "Rent")} className="field min-h-9 w-24" aria-label={`${r.code} ${t("ค่าเช่า", "rent")}`} />
                 <button className="btn min-h-9 px-3">{t("บันทึก", "Save")}</button>
+                <Link href={`/monthly/room/${r.id}`} className="text-xs text-sage underline" aria-label={`${r.code} ${t("กฎเฉพาะห้อง", "room rules")}`}>
+                  {r.water_mode || r.electric_unit_price || r.common_fee || r.water_per_person || r.water_flat || r.due_day || r.prorate_mode ? t("กฎเฉพาะห้อง ✓", "Room rules ✓") : t("กฎเฉพาะห้อง", "Room rules")}</Link>
               </form>
             </li>
           ))}
