@@ -63,6 +63,12 @@ export default async function Monthly({ searchParams }: PageProps<"/monthly">) {
           </Link>
         </nav>
       )}
+      {prop.role === "owner" && (
+        <nav className="grid grid-cols-2 gap-2 text-sm">
+          <Link href="/monthly/reconcile" className="btn">🔎 {t("ตรวจทานข้อมูลรายห้อง", "Check data by room")}</Link>
+          <Link href="/monthly/history" className="btn">🗂 {t("ประวัติบิลจาก Excel", "Excel bill history")}</Link>
+        </nav>
+      )}
 
       <ul className="space-y-2">
         {(rooms ?? []).map((r) => {

@@ -2,6 +2,23 @@
 type Pair = [string, string];
 
 const EXACT: Record<string, Pair> = {
+  // Phase 2B
+  "please say what the evidence is": ["กรุณาระบุหลักฐาน เช่น รายการเดินบัญชี", "Please say what the evidence is (e.g. bank statement)"],
+  "already applied": ["รายการนี้แก้ข้อมูลไปแล้ว", "This decision was already applied"],
+  "nothing to apply": ["เลือก ไว้ทีหลัง จึงไม่มีอะไรต้องแก้", "\"Later\" has nothing to apply"],
+  "this item is changed on its own screen": ["รายการนี้ต้องทำที่หน้าของมันเอง (ย้ายออก/ผู้เช่าใหม่/เงินประกัน/นำเข้ามิเตอร์)", "Do this on its own screen (move-out / new lease / deposit / meter import)"],
+  "no active lease in this room": ["ห้องนี้ไม่มีสัญญาที่ยังเช่าอยู่", "No active lease in this room"],
+  "no value to apply": ["กรุณาใส่ค่าที่ถูกต้อง", "Please enter the right value"],
+  "invalid choice": ["ตัวเลือกไม่ถูกต้อง", "Invalid choice"],
+  "invalid number": ["ตัวเลขไม่ถูกต้อง", "Invalid number"],
+  "nothing changed": ["ไม่มีอะไรเปลี่ยน", "Nothing changed"],
+  "please name the contract file": ["กรุณาใส่ชื่อไฟล์สัญญา", "Please name the contract file"],
+  "choose a file": ["กรุณาเลือกไฟล์", "Please choose a file"],
+  contract_file_invalid: ["ไฟล์สัญญาต้องเป็น PDF หรือรูป ขนาดไม่เกิน 10 MB", "The contract must be a PDF or image up to 10 MB"],
+  excel_file_invalid: ["ไฟล์ต้องเป็น Excel (.xlsx) ขนาดไม่เกิน 3 MB ต่อไฟล์", "Files must be Excel (.xlsx), up to 3 MB each"],
+  "too many files": ["เลือกได้ไม่เกิน 24 ไฟล์ต่อครั้ง", "Up to 24 files at a time"],
+  "there are issued bills before the new start date; void them first": ["มีบิลที่ออกแล้วก่อนวันเริ่มใหม่ ต้องยกเลิกบิลก่อน", "There are issued bills before the new start date; void them first"],
+  "address is too long": ["ที่อยู่ยาวเกินไป", "The address is too long"],
   // Phase 2A
   "rent is required": ["กรุณาใส่ค่าเช่า", "Please enter the rent"],
   "end date must be after start date": ["วันสิ้นสุดต้องอยู่หลังวันเริ่ม", "End date must be after the start date"],
@@ -48,7 +65,7 @@ const EXACT: Record<string, Pair> = {
   "please attach the slip": ["กรุณาแนบรูปสลิป", "Please attach the slip"],
   "this slip was already sent": ["สลิปนี้ส่งไปแล้ว", "This slip was already sent"],
   "invalid file": ["ไฟล์ไม่ถูกต้อง (รูปภาพหรือ PDF)", "Invalid file (image or PDF)"],
-  "file is too large": ["ไฟล์ใหญ่เกิน 3 MB", "File is larger than 3 MB"],
+  "file is too large": ["ไฟล์ใหญ่เกินไป (รูป/สลิปไม่เกิน 3 MB, สัญญาไม่เกิน 10 MB)", "File too large (photos/slips 3 MB, contracts 10 MB)"],
   "file has no rows": ["ไฟล์ไม่มีข้อมูล หรือมากกว่า 2,000 แถว", "The file has no rows (or more than 2,000)"],
   "file too large": ["ไฟล์ใหญ่เกิน 2 MB", "File is larger than 2 MB"],
   "tick the confirmation box first": ["กรุณาติ๊กยืนยันก่อนนำเข้า", "Tick the confirmation box first"],
@@ -79,7 +96,7 @@ const EXACT: Record<string, Pair> = {
   "only a checked-in booking can be checked out": ["เช็กเอาต์ได้เฉพาะการจองที่เช็กอินแล้ว", "Only a checked-in booking can be checked out"],
   "only a confirmed booking can be a no-show": ["ตั้งเป็น No-show ได้เฉพาะการจองที่ยังไม่เช็กอิน", "Only a confirmed booking can be a no-show"],
   "only a confirmed booking can be cancelled": ["ยกเลิกได้เฉพาะการจองที่ยังไม่เช็กอิน", "Only a confirmed booking can be cancelled"],
-  "please give a reason": ["กรุณาระบุเหตุผลการยกเลิก", "Please give a reason"],
+  "please give a reason": ["กรุณาระบุเหตุผล / หลักฐาน", "Please give a reason"],
   "iCal URL must start with https://": ["ลิงก์ iCal ต้องขึ้นต้นด้วย https://", "The iCal link must start with https://"],
   ical_not_airbnb: ["ลิงก์นี้ไม่ใช่ลิงก์ปฏิทินของ Airbnb (ต้องเป็นโดเมน airbnb)", "This is not an Airbnb calendar link"],
   qty_invalid: ["จำนวนไม่ถูกต้อง (ตัวเลข ทศนิยมได้ไม่เกิน 2 ตำแหน่ง)", "Invalid quantity"],
@@ -139,6 +156,7 @@ export function errorText(e: string, lang: "th" | "en"): string {
     return pick(["ห้องนี้มีผู้เช่ารายเดือนหรือการจองรายวันในช่วงนั้นแล้ว (กันห้องซ้อน)", "This room already has a monthly tenant or a daily booking on those dates"]);
   if (e.includes("one_live_bill_per")) return pick(["มีบิลของเดือนนี้แล้ว (กันออกบิลซ้ำ)", "A bill for this period already exists"]);
   if (e.includes("one_live_slip_file")) return pick(EXACT["this slip was already sent"]);
+  if (e.startsWith("months before ")) return pick([`เดือนก่อน ${e.slice(14, 21)} ออกบิลในระบบเดิมแล้ว HostFlow จะไม่ออกซ้ำ`, `Months before ${e.slice(14, 21)} were billed in the old system; HostFlow won't bill them again`]);
   if (e.startsWith("data changed since preview")) return pick(["ข้อมูลเปลี่ยนไปหลังดูตัวอย่าง กรุณาอัปโหลดไฟล์ใหม่เพื่อดูตัวอย่างอีกครั้ง", "Data changed since the preview; upload the file again"]);
   if (e.startsWith("missing column: ")) return pick([`ไฟล์ไม่มีคอลัมน์ ${e.slice(16)} (ดูหัวคอลัมน์จากไฟล์ตัวอย่าง)`, `The file has no "${e.slice(16)}" column (see the sample file)`]);
   if (e.includes("no_double_booking"))

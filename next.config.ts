@@ -12,8 +12,8 @@ const nextConfig: NextConfig = {
     },
   },
   poweredByHeader: false,
-  // Receipt photos are shrunk on the phone first (about 0.5 MB); this is a safety ceiling.
-  experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  // Receipt photos are shrunk on the phone first (about 0.5 MB). Signed contracts can be up to 10 MB.
+  experimental: { serverActions: { bodySizeLimit: "12mb" } },
 };
 
 export default nextConfig;

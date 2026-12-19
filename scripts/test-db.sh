@@ -21,4 +21,8 @@ echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
 OUT=$($P -f supabase/tests/30_phase2a_tests.sql)
 echo "$OUT"
 echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
+# Phase 2B tests reuse the fixtures above
+OUT=$($P -f supabase/tests/40_phase2b_tests.sql)
+echo "$OUT"
+echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
 echo "ALL DATABASE TESTS PASSED"

@@ -27,6 +27,12 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
   const imported = live.filter((b) => b.source === "import" && b.status === "draft");
   const sum = (xs: typeof list, f: (b: (typeof list)[number]) => number) => xs.reduce((a, b) => a + f(b), 0);
   const issued = live.filter((b) => b.status !== "draft");
+  const [{ data: lf }, { data: pr }] = await Promise.all([
+    supabase.rpc("late_fee_suggestions", { p_property: prop.property_id }),
+    supabase.from("properties").select("monthly_billing_from").eq("id", prop.property_id).single(),
+  ]);
+  const late = (lf ?? { mode: "off", rows: [] }) as { mode: string; rows: { invoice_id: string; invoice_no: string; room: string; due_date: string; days_late: number; balance: number; suggested: number }[] };
+  const before = pr?.monthly_billing_from && `${month}-01` < pr.monthly_billing_from;
 
   return (
     <div className="space-y-4">
@@ -48,7 +54,25 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
         <div className="card p-2 text-warn"><div className="text-xs text-mute">{t("ค้าง", "Owed")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.total) - Number(b.paid)))}</b></div>
       </div>
 
-      {edit && (
+      {before && (
+        <p className="rounded-xl bg-soft p-3 text-sm">{t(`เดือนนี้ออกบิลในระบบเดิมแล้ว HostFlow เริ่มออกบิลตั้งแต่ ${monthName(pr!.monthly_billing_from!.slice(0, 7), lang)} (ดูประวัติได้ที่ ประวัติบิลจาก Excel)`,
+          `This month was billed in the old system. HostFlow bills from ${monthName(pr!.monthly_billing_from!.slice(0, 7), lang)} (see Bill history from Excel).`)}</p>
+      )}
+      {late.mode === "suggest" && late.rows.length > 0 && (
+        <section className="card space-y-1 text-sm">
+          <h2 className="font-semibold">{t("ค่าปรับที่แนะนำ (ระบบไม่คิดเอง)", "Suggested late fees (not charged)")}</h2>
+          <ul className="divide-y divide-line">
+            {late.rows.map((r) => (
+              <li key={r.invoice_id} className="flex justify-between gap-2 py-1">
+                <Link className="underline" href={`/monthly/bill/${r.invoice_id}`}>{r.room} · {r.invoice_no}</Link>
+                <span>{t("เลย", "late")} {r.days_late} {t("วัน", "days")} · ฿{fmtMoney(r.suggested)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-mute">{t("ถ้าจะเก็บ ให้เพิ่มรายการ ค่าปรับ เองในบิลร่างเดือนถัดไปของห้องนั้น", "To charge it, add a late-fee line yourself on that room's next draft bill.")}</p>
+        </section>
+      )}
+      {edit && !before && (
         <div className="card space-y-2 text-sm">
           <p>{t("ขั้นตอน: 1) จดมิเตอร์ 2) สร้างบิลร่าง 3) ตรวจ 4) ออกบิล (ได้เลขที่) 5) ส่งลิงก์ให้ผู้เช่า", "Steps: 1) meters 2) make drafts 3) check 4) issue (gets a number) 5) send the tenant link")}</p>
           <div className="grid grid-cols-2 gap-2">
