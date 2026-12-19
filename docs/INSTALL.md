@@ -16,6 +16,7 @@
    - ถ้าสำเร็จจะเห็นข้อความ `HostFlow installed OK`
    - ไฟล์นี้สร้างกุญแจเข้ารหัส (สำหรับรหัส Locker และพาสปอร์ต) ให้อัตโนมัติใน Vault ไม่มีใครเห็นค่า **ห้ามลบกุญแจ `hostflow_data_key` หลังมีข้อมูลแล้ว** เพราะข้อมูลที่เข้ารหัสไว้จะอ่านไม่ได้
 6. (ไม่ต้องทำแยก กุญแจสร้างในข้อ 5 แล้ว)
+   - **อัปเกรดเป็น Phase 2A (ฐานข้อมูลที่ติดตั้ง Phase 1 ไว้แล้ว เช่น hostflow-dev):** SQL Editor → New query → วางไฟล์ `supabase/install/upgrade-phase2a.sql` ทั้งไฟล์ → Run ถ้าสำเร็จจะเห็น `HostFlow Phase 2A upgrade OK` ข้อมูลเดิมไม่หาย (เพิ่มตารางและฟังก์ชันใหม่เท่านั้น) **ห้ามรันกับ Production จนกว่าจะผ่านการทดสอบและเจ้าของอนุมัติ**
 7. Authentication → Sign In / Providers → Email: เปิด Confirm email
 8. หลังสร้างบัญชีเจ้าของที่พักใน Production แล้ว ให้ปิด "Allow new users to sign up" เพื่อไม่ให้คนอื่นสมัครเองได้
 9. Project Settings → API: คัดลอก Project URL และ Publishable key (ส่งให้ Claude ได้ เพราะเป็นค่าที่เปิดเผยได้) **ห้ามส่ง secret / service_role key**

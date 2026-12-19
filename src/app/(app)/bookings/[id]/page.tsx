@@ -9,6 +9,10 @@ import { BOOKING_COLS, guestsFor, type BookingRow } from "../data";
 import { addGuestAction, removeGuestAction, statusAction } from "../actions";
 import { Operations } from "./Operations";
 import { Payments } from "./Payments";
+import { NewLink } from "@/components/NewLink";
+import { LinkList, type LinkRow } from "@/components/LinkList";
+import { bookingInvoiceAction, checkinLinkAction, revokeCheckinLinkAction } from "../../monthly/actions";
+import { nowMs } from "@/lib/rent";
 
 export default async function BookingDetail({ params, searchParams }: PageProps<"/bookings/[id]">) {
   const { id } = await params;
@@ -30,6 +34,13 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
   const open = b.status === "confirmed" || b.status === "checked_in";
   const dt = (v: string) => new Date(v).toLocaleString(lang === "en" ? "en-GB" : "th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" });
   const hm = (v: string | null) => (v ? v.slice(0, 5) : "-");
+  const canEdit = can(prop, "finance_edit");
+  const back = `/bookings/${b.id}`;
+  const now = nowMs();
+  const [{ data: clinks }, { data: inv }] = await Promise.all([
+    canTm30 ? supabase.from("checkin_links").select("id,expires_at,revoked_at,submissions,max_submissions,created_at").eq("reservation_id", b.id).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
+    can(prop, "finance_view") ? supabase.from("invoices").select("id,invoice_no,status").eq("reservation_id", b.id).neq("status", "void").maybeSingle() : Promise.resolve({ data: null }),
+  ]);
 
   return (
     <div className="space-y-4">
@@ -42,6 +53,7 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
         <span className={`rounded-full px-3 py-1 text-sm ${st[2]}`}>{lang === "en" ? st[1] : st[0]}</span>
       </div>
       <Notice sp={sp} lang={lang} />
+      <NewLink lang={lang} />
       {warn.length > 0 && (
         <div className="rounded-2xl bg-warn-bg p-3 text-sm text-warn">
           ⚠ {warn.join(" · ")}
@@ -94,6 +106,32 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
           {b.cancel_reason && <Row k={t("เหตุผลยกเลิก", "Cancel reason")} v={b.cancel_reason} />}
         </dl>
       </section>
+
+      {canTm30 && open && (
+        <section className="card space-y-2 text-sm">
+          <h2 className="font-semibold">{t("เช็กอินออนไลน์", "Online check-in")}</h2>
+          <p className="text-xs text-mute">{t("ส่งลิงก์ให้แขกกรอกชื่อและข้อมูลบัตร/พาสปอร์ตเอง (ไทย/อังกฤษ) ข้อมูลจะมารอตรวจที่หน้า ตม.30 ลิงก์ไม่แสดงข้อมูลของการจองอื่น", "Send a link so guests type their own name and ID/passport details (TH/EN). It arrives on the TM.30 page for review. The link shows no other booking.")}</p>
+          <form action={checkinLinkAction} className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="back" value={back} /><input type="hidden" name="stay" value={b.id} /><input type="hidden" name="kind" value="daily" />
+            <div><label className="label" htmlFor="ci_guests">{t("จำนวนคน", "People")}</label><input id="ci_guests" name="guests" type="number" min={1} max={10} defaultValue={Math.max(1, b.adults + b.children)} className="field w-20" /></div>
+            <div><label className="label" htmlFor="ci_days">{t("ใช้ได้กี่วัน", "Valid days")}</label><input id="ci_days" name="days" type="number" min={1} max={60} defaultValue={7} className="field w-20" /></div>
+            <button className="btn">{t("สร้างลิงก์เช็กอิน", "Create check-in link")}</button>
+          </form>
+          <LinkList now={now} rows={(clinks ?? []) as LinkRow[]} back={back} action={revokeCheckinLinkAction} t={t} lang={lang} extra={(r) => `${r.submissions}/${r.max_submissions} ${t("ครั้ง", "sent")}`} />
+        </section>
+      )}
+
+      {(inv || (canEdit && b.status !== "cancelled" && b.status !== "no_show")) && (
+        <section className="card flex items-center justify-between gap-2 text-sm">
+          <div>
+            <h2 className="font-semibold">{t("ใบแจ้งหนี้", "Invoice")}</h2>
+            <p className="text-xs text-mute">{inv ? (inv.invoice_no ?? t("ฉบับร่าง", "Draft")) : t("ยังไม่มี สร้างจากราคาการจองนี้", "None yet. Made from this booking's price.")}</p>
+          </div>
+          {inv
+            ? <Link href={`/monthly/bill/${inv.id}`} className="btn">{t("เปิด", "Open")}</Link>
+            : <form action={bookingInvoiceAction}><input type="hidden" name="res" value={b.id} /><button className="btn">{t("สร้างใบแจ้งหนี้", "Make invoice")}</button></form>}
+        </section>
+      )}
 
       <Payments supabase={supabase} prop={prop} b={b} lang={lang} dupError={sp.error === "possible duplicate payment"} />
 

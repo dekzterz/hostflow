@@ -22,11 +22,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   const nav = [
     { href: "/", th: "หน้าหลัก", en: "Home", icon: "⌂", show: true },
-    { href: "/bookings", th: "การจอง", en: "Bookings", icon: "☰", show: can(prop, "bookings") },
+    { href: "/bookings", th: "รายวัน", en: "Daily", icon: "☰", show: can(prop, "bookings") },
+    { href: "/monthly", th: "รายเดือน", en: "Monthly", icon: "🏠", show: can(prop, "guests") || can(prop, "finance_view") },
+    { href: "/work", th: "งาน", en: "Work", icon: "✓", show: !can(prop, "bookings") },
     { href: "/calendar", th: "ปฏิทิน", en: "Calendar", icon: "▦", show: true },
-    { href: "/work", th: "งาน", en: "Work", icon: "✓", show: true },
-    { href: "/stock", th: "สต๊อก", en: "Stock", icon: "▤", show: true },
-    { href: "/money", th: "การเงิน", en: "Money", icon: "฿", show: can(prop, "finance_view") },
+    { href: "/more", th: "เมนู", en: "Menu", icon: "☷", show: true },
   ].filter((n) => n.show);
 
   return (

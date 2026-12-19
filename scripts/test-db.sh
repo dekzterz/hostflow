@@ -17,4 +17,8 @@ for f in supabase/migrations/*.sql; do $P -f "$f"; done
 OUT=$($P -f supabase/tests/10_core_tests.sql)
 echo "$OUT"
 echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
+# Phase 2A tests reuse the fixtures above
+OUT=$($P -f supabase/tests/30_phase2a_tests.sql)
+echo "$OUT"
+echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
 echo "ALL DATABASE TESTS PASSED"

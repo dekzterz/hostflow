@@ -21,10 +21,19 @@ export default async function Calendar({ searchParams }: PageProps<"/calendar">)
   const days: string[] = [];
   for (let d = first; d <= last; d = addDays(d, 1)) days.push(d);
 
-  const [{ data: rooms }, { data: board }] = await Promise.all([
+  const [{ data: rooms }, { data: board }, { data: occ }] = await Promise.all([
     supabase.from("rooms").select("id,code").eq("property_id", prop.property_id).order("sort_order"),
     supabase.rpc("housekeeping_board", { p_property: prop.property_id, p_from: first, p_to: last }),
+    supabase.from("room_occupancies").select("room_id,lease_id,period").eq("property_id", prop.property_id)
+      .not("lease_id", "is", null).overlaps("period", `[${first},${next})`),
   ]);
+  // monthly tenants: period "[start,end)" where an empty end means open-ended
+  const leases = (occ ?? []).map((o) => {
+    const [a, b] = String(o.period).replace(/[[\]()]/g, "").split(",");
+    return { room_id: o.room_id as string, lease_id: o.lease_id as string, start: a, end: b || "9999-12-31" };
+  });
+  const leaseAt = (room: string, d: string) => leases.find((x) => x.room_id === room && x.start <= d && d < x.end);
+  const canLease = can(prop, "guests") || can(prop, "finance_view");
   const stays = (board ?? []) as Board[];
   const canBook = can(prop, "bookings");
   let link = new Map<string, string>();
@@ -60,6 +69,12 @@ export default async function Calendar({ searchParams }: PageProps<"/calendar">)
               <tr key={r.id}>
                 <th className="sticky left-0 z-[1] border-t border-line bg-panel px-2 py-2 text-left">{r.code}</th>
                 {days.map((d) => {
+                  const ls = leaseAt(r.id, d);
+                  if (ls) {
+                    const title = `${r.code} ${t("รายเดือน", "Monthly")} ${ls.start} → ${ls.end === "9999-12-31" ? "…" : ls.end}`;
+                    const inner = <span className={`flex h-9 items-center justify-center bg-soft text-mute ${ls.start === d ? "rounded-l-lg" : ""}`}>{ls.start === d || d === first ? "🏠" : ""}</span>;
+                    return <td key={d} className="border-t border-line p-0" title={title}>{canLease ? <Link href={`/monthly/lease/${ls.lease_id}`} aria-label={title}>{inner}</Link> : inner}</td>;
+                  }
                   const s = at(r.code, d);
                   const start = s && s.check_in_date === d;
                   const turnover = start && outOn(r.code, d);
@@ -84,6 +99,7 @@ export default async function Calendar({ searchParams }: PageProps<"/calendar">)
       <ul className="flex flex-wrap gap-3 text-xs text-mute">
         <li><span className="mr-1 inline-block size-3 rounded bg-sage2 align-middle" />{t("จองแล้ว", "Booked")}</li>
         <li><span className="mr-1 inline-block size-3 rounded bg-sage align-middle" />{t("เข้าพักอยู่", "In-house")}</li>
+        <li><span className="mr-1 inline-block size-3 rounded bg-soft align-middle" />🏠 {t("ผู้เช่ารายเดือน", "Monthly tenant")}</li>
         <li><span className="mr-1 inline-block h-3 border-l-2 border-warn align-middle" />{t("วันเปลี่ยนแขก (เช็กเอาต์-เช็กอินวันเดียวกัน)", "Same-day turnover")}</li>
         {canBook && <li>{t("แตะช่องว่างเพื่อเพิ่มการจอง", "Tap an empty day to add a booking")}</li>}
       </ul>

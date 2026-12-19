@@ -1,0 +1,286 @@
+// End-to-end check of Phase 2A (import preview, monthly tenants, meters, bills, partial payment,
+// tenant bill link + slip, deposits, online check-in -> TM.30, daily invoice, permissions)
+// on a LOCAL Supabase stack. All values are mock data. Usage: same env as setup-flow.mjs
+import { chromium } from "playwright-core";
+import { createClient } from "@supabase/supabase-js";
+import { writeFileSync } from "node:fs";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const SB_URL = process.env.SUPABASE_URL, SB_KEY = process.env.SUPABASE_KEY;
+const SHOTS = process.env.SHOTS_DIR ?? "/tmp/hf-shots";
+const run = Date.now();
+const owner = { email: `mf-owner-${run}@example.com`, password: "test-password-123" };
+const helper = { email: `mf-helper-${run}@example.com`, password: "test-password-789" };
+const results = [];
+const ok = (cond, name, detail = "") => results.push({ ok: !!cond, name, detail });
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
+const plus = (n) => new Date(Date.parse(today + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const month1 = today.slice(0, 7) + "-01";
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
+const mobile = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const ctx = await browser.newContext(mobile);
+const page = await ctx.newPage();
+const errors = [];
+const watch = (p) => {
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error" && !/404|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+};
+watch(page);
+const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
+const okUrl = (p = page) => p.waitForURL(/[?&]ok=1/, { timeout: 15000 });
+const text = async (p = page) => (await p.locator("main").innerText()).replace(/\s+/g, " ");
+
+try {
+  // ---------- owner + wizard ----------
+  await page.goto(BASE + "/login");
+  await page.getByText("ยังไม่มีบัญชี?").click();
+  await page.fill("#email", owner.email); await page.fill("#password", owner.password);
+  await page.click("button.btn-primary");
+  await page.waitForURL("**/setup", { timeout: 15000 });
+  for (const next of ["2. ห้องพัก", "3. Locker และจักรยาน", "4. ของ Welcome Set", "5. ตรวจสอบและเปิดใช้งาน"]) {
+    await page.click("button.btn-primary"); await page.getByText(next).waitFor({ timeout: 15000 });
+  }
+  await page.click("button.btn-primary");
+  await page.waitForURL(BASE + "/", { timeout: 15000 });
+  const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+  await sb.auth.signInWithPassword(owner);
+  const propId = (await sb.rpc("my_properties")).data[0].property_id;
+  ok(await page.getByRole("link", { name: "รายเดือน" }).isVisible(), "bottom menu has Daily / Monthly / Calendar / Menu");
+
+  // ---------- 1. import rooms: preview, reconcile, commit ----------
+  const csv = "code,rental_mode,monthly_rent,floor\nT01,monthly,3000,1\nT02,monthly,3500,1\nT03,daily,,2\nT01,monthly,3000,1\n";
+  writeFileSync("/tmp/mf-rooms.csv", csv);
+  await page.goto(BASE + "/import");
+  const roomsForm = page.locator("form").filter({ has: page.locator('input[name="source"][value="rooms"]') });
+  await roomsForm.locator('input[type="file"]').setInputFiles("/tmp/mf-rooms.csv");
+  await roomsForm.locator('input[name="expected_rows"]').fill("3");
+  await roomsForm.getByRole("button", { name: "ดูตัวอย่างก่อนนำเข้า" }).click();
+  await page.waitForURL(/\/import\/[0-9a-f-]{36}$/, { timeout: 15000 });
+  let tx = await text();
+  ok(tx.includes("ไม่ตรง") && tx.includes("เลขห้องซ้ำในไฟล์"), "preview flags the duplicate row and the row-count mismatch", tx.slice(0, 300));
+  const roomsBefore = (await sb.from("rooms").select("id").eq("property_id", propId)).data.length;
+  ok(roomsBefore === 2, "nothing is written before confirming", String(roomsBefore));
+  await shot("p2a-01-import-preview");
+  await page.getByRole("button", { name: "ยืนยันนำเข้า" }).click();
+  await page.waitForURL(/error=/, { timeout: 15000 });
+  ok(true, "import refuses without the confirmation tick");
+  await page.locator('input[name="confirm"]').check();
+  await page.getByRole("button", { name: "ยืนยันนำเข้า" }).click();
+  await okUrl();
+  const rooms = (await sb.from("rooms").select("id,code,rental_mode").eq("property_id", propId)).data;
+  ok(rooms.length === 5 && rooms.find((r) => r.code === "T03")?.rental_mode === "daily", "3 rooms imported after confirming (duplicate skipped)", JSON.stringify(rooms.map((r) => r.code)));
+  const R = Object.fromEntries(rooms.map((r) => [r.code, r.id]));
+
+  // ---------- 2. billing settings ----------
+  await page.goto(BASE + "/monthly/settings");
+  await page.fill("#electric_unit_price", "8"); await page.fill("#water_flat_fee", "100");
+  await page.locator("form").filter({ has: page.locator("#electric_unit_price") }).getByRole("button", { name: "บันทึก" }).click();
+  await okUrl();
+  const p = (await sb.from("properties").select("electric_unit_price,water_flat_fee").eq("id", propId).single()).data;
+  ok(Number(p.electric_unit_price) === 8 && Number(p.water_flat_fee) === 100, "electric 8/unit and water 100/month saved", JSON.stringify(p));
+
+  // ---------- 3. new tenant (move-in) ----------
+  await page.goto(BASE + `/monthly/new?room=${R.T01}`);
+  await page.fill("#start_date", month1);
+  await page.fill("#monthly_rent", "3000");
+  await page.fill("#deposit_amount", "3000");
+  await page.fill("#full_name", "ผู้เช่าทดสอบ (จำลอง)");
+  await page.fill("#nationality", "MMR");
+  await page.fill("#read_electric", "100");
+  if (await page.locator("#deposit_paid").count()) await page.fill("#deposit_paid", "3000");
+  await shot("p2a-02-new-lease");
+  await page.getByRole("button", { name: "บันทึกผู้เช่าและย้ายเข้า" }).click();
+  await page.waitForURL(/\/monthly\/lease\/[0-9a-f-]{36}/, { timeout: 15000 });
+  const leaseId = /lease\/([0-9a-f-]{36})/.exec(page.url())[1];
+  ok(true, "lease created from the form");
+
+  // double booking: daily booking on the monthly room is refused
+  const { error: dbl } = await sb.rpc("save_reservation", { p_property: propId, p: {
+    channel: "direct", room_id: R.T01, check_in_date: plus(2), check_out_date: plus(4), adults: 1, gross_amount: "1000" } });
+  ok(dbl && /overlap|no_overlap|booked/i.test(dbl.message), "daily booking on a rented room is refused", dbl?.message);
+
+  // ---------- 4. meter reading ----------
+  await page.goto(BASE + `/monthly/meters`);
+  const meter = page.locator(`input[name="r_electric_${R.T01}"]`);
+  ok(await meter.count() === 1, "meter page has a box for room T01");
+  await meter.fill("150");
+  await page.getByRole("button", { name: "บันทึกเลขมิเตอร์" }).click();
+  await okUrl();
+  await shot("p2a-03-meters");
+
+  // ---------- 5. bills: make drafts, issue, no duplicates ----------
+  await page.goto(BASE + "/monthly/bills");
+  await page.getByRole("button", { name: "สร้างบิลร่างทั้งหมด" }).click();
+  await okUrl();
+  await page.getByRole("button", { name: "สร้างบิลร่างทั้งหมด" }).click();
+  await okUrl();
+  let bills = (await sb.from("invoices").select("id,status,total").eq("lease_id", leaseId).neq("status", "void")).data;
+  ok(bills.length === 1, "pressing 'make drafts' twice still gives one bill for the month", JSON.stringify(bills));
+  const billId = bills[0].id;
+  await page.goto(BASE + `/monthly/bill/${billId}`);
+  tx = await text();
+  ok(Number(bills[0].total) === 3500, "bill = rent 3,000 + electric 50 units × 8 + water 100 = 3,500", `${bills[0].total} | ${tx.slice(0, 300)}`);
+  await page.getByRole("button", { name: "ออกบิล (ได้เลขที่ แก้ไม่ได้อีก)" }).click();
+  await okUrl();
+  const issued = (await sb.from("invoices").select("invoice_no,status").eq("id", billId).single()).data;
+  ok(issued.status === "issued" && /^INV\d{4}-\d{4}$/.test(issued.invoice_no), "issued bill gets a number", JSON.stringify(issued));
+  await shot("p2a-04-bill");
+  await page.goto(BASE + `/doc/invoice/${billId}`);
+  tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+  ok(tx.includes(issued.invoice_no) && tx.includes("3,500.00"), "printable invoice shows number and total", tx.slice(0, 200));
+  await shot("p2a-05-invoice-doc");
+
+  // ---------- 6. partial payment ----------
+  await page.goto(BASE + `/monthly/lease/${leaseId}`);
+  await page.fill("#amount", "1000");
+  await page.getByRole("button", { name: "บันทึกการรับเงิน" }).click();
+  await okUrl();
+  let inv = (await sb.from("invoices").select("status,paid").eq("id", billId).single()).data;
+  ok(inv.status === "partial" && Number(inv.paid) === 1000, "partial payment: bill is part-paid, 2,500 still owed", JSON.stringify(inv));
+  await page.fill("#amount", "9999");
+  await page.getByRole("button", { name: "บันทึกการรับเงิน" }).click();
+  await page.waitForURL(/error=/, { timeout: 15000 });
+  ok(true, "paying more than owed is refused");
+
+  // ---------- 7. tenant bill link + slip ----------
+  await page.goto(BASE + `/monthly/lease/${leaseId}`);
+  await page.getByRole("button", { name: "สร้างลิงก์ดูบิล + แนบสลิป" }).click();
+  await page.getByTestId("new-link").waitFor({ timeout: 15000 });
+  const billUrl = (await page.getByTestId("new-link").innerText()).trim();
+  ok(/\/bill\/[A-Za-z0-9_-]{30,}$/.test(billUrl) && !page.url().includes("newlink"), "bill link shown once and removed from the address bar", billUrl);
+  await shot("p2a-06-bill-link");
+  const tctx = await browser.newContext(mobile);
+  const tp = await tctx.newPage(); watch(tp);
+  await tp.goto(billUrl);
+  tx = (await tp.locator("body").innerText()).replace(/\s+/g, " ");
+  ok(tx.includes("3,500") && !tx.includes("ผู้เช่าทดสอบ"), "tenant sees the bill without staff-only data", tx.slice(0, 200));
+  await page.screenshot({ path: "/tmp/mf-slip.png" });
+  await tp.fill("#amt", "2500");
+  await tp.locator("#slip").setInputFiles("/tmp/mf-slip.png");
+  await tp.waitForTimeout(1500);
+  await tp.getByRole("button", { name: "ส่งสลิป" }).click();
+  await tp.getByRole("status").filter({ hasText: /ส่ง|ได้รับ/ }).first().waitFor({ timeout: 15000 });
+  await shot("p2a-07-tenant-bill", tp);
+  const slips = (await sb.from("payment_slips").select("id,status").eq("lease_id", leaseId)).data;
+  ok(slips?.length === 1 && slips[0].status === "pending", "slip arrives for review", JSON.stringify(slips));
+  await page.goto(BASE + "/monthly/slips");
+  await shot("p2a-08-slips");
+  await page.getByRole("button", { name: "ยืนยันรับเงิน" }).first().click();
+  await okUrl();
+  inv = (await sb.from("invoices").select("status,paid").eq("id", billId).single()).data;
+  ok(inv.status === "paid", "approving the slip pays the bill", JSON.stringify(inv));
+  await tp.reload();
+  ok((await tp.locator("body").innerText()).includes("ชำระแล้ว"), "tenant sees the bill as paid");
+  const anon = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+  const { data: junk } = await anon.rpc("bill_open", { p_token: "x".repeat(43) });
+  ok(!junk || junk.ok === false, "a made-up bill link opens nothing", JSON.stringify(junk));
+
+  // ---------- 8. deposit separate from income ----------
+  const { data: dep } = await sb.from("deposit_balances").select("balance").eq("lease_id", leaseId);
+  const held = (dep ?? []).reduce((s, d) => s + Number(d.balance), 0);
+  const { data: ov } = await sb.rpc("building_overview", { p_property: propId, p_month: today });
+  ok(held === 3000 && Number(ov.deposits_held) === 3000, "deposit 3,000 is held as a liability", JSON.stringify({ held, dh: ov.deposits_held }));
+  ok(Number(ov.income.monthly ?? ov.income.total ?? 0) <= 3500, "deposit is not counted as income", JSON.stringify(ov.income));
+  await page.goto(BASE + "/");
+  await shot("p2a-09-dashboard");
+  await page.goto(BASE + "/deposits");
+  ok((await text()).includes("3,000"), "deposits page lists the held deposit");
+
+  // ---------- 9. online check-in (monthly) -> TM.30 ----------
+  await page.goto(BASE + `/monthly/lease/${leaseId}`);
+  await page.getByRole("button", { name: "สร้างลิงก์เช็กอิน (กรอกข้อมูลบัตร/พาสปอร์ต)" }).click();
+  await page.getByTestId("new-link").waitFor({ timeout: 15000 });
+  const ciUrl = (await page.getByTestId("new-link").innerText()).trim();
+  const gp = await tctx.newPage(); watch(gp);
+  await gp.goto(ciUrl);
+  await gp.getByRole("button", { name: "English" }).click();
+  await gp.selectOption("#g0_nat", "MMR");
+  await gp.fill("#g0_fn", "Mock"); await gp.fill("#g0_ln", "Tenant");
+  await gp.selectOption("#g0_gender", "M");
+  await gp.fill("#g0_bd", "1990-01-01");
+  await gp.fill("#g0_id", "MA1234567");
+  await gp.fill("#g0_entry", plus(-10));
+  await gp.locator('input[type="checkbox"]').nth(0).check();
+  await gp.locator('input[type="checkbox"]').nth(1).check();
+  await shot("p2a-10-checkin-form", gp);
+  await gp.getByRole("button", { name: "Send" }).click();
+  await gp.getByText(/Thank you|ขอบคุณ/).first().waitFor({ timeout: 15000 });
+  await shot("p2a-11-checkin-done", gp);
+  await page.goto(BASE + "/tm30");
+  tx = await text();
+  ok(tx.includes("Mock") && tx.includes("•••4567") && !tx.includes("MA1234567"), "owner sees the check-in with only the last 4 of the passport", tx.slice(0, 300));
+  await shot("p2a-12-tm30-inbox");
+  await page.getByRole("button", { name: "ข้อมูลถูกต้อง ยืนยัน" }).click();
+  await okUrl();
+  const { data: ppl } = await sb.rpc("tm30_people", { p_property: propId, p_from: plus(-30) });
+  const me = ppl.find((x) => x.stay_id === leaseId && x.first_name === "Mock");
+  ok(me && me.kind === "monthly" && me.passport_last4 === "4567", "approved tenant is on the TM.30 list without re-typing", JSON.stringify(me));
+  await page.goto(BASE + `/tm30/export?g=${me?.guest_id}`);
+  ok((await text()).includes("MA1234567"), "TM.30 copy page shows the full passport to the owner (logged)");
+  const { data: logs } = await sb.from("audit_logs").select("action").eq("property_id", propId).eq("action", "tm30_export");
+  ok((logs ?? []).length >= 1, "opening the TM.30 copy page is written to the audit log");
+  await page.goto(BASE + `/tm30/${leaseId}/${me?.guest_id}`);
+  await page.fill("#reference", "TEST-TM30-001");
+  await page.getByRole("button", { name: "บันทึกว่าแจ้งแล้ว" }).click();
+  await okUrl();
+  const { data: ppl2 } = await sb.rpc("tm30_people", { p_property: propId, p_from: plus(-30) });
+  ok(ppl2.find((x) => x.guest_id === me?.guest_id)?.status === "reported", "monthly tenant TM.30 marked reported with reference");
+  const { data: reuse } = await anon.rpc("checkin_open", { p_token: /checkin\/(.+)$/.exec(ciUrl)[1] });
+  ok(reuse?.ok === true && !JSON.stringify(reuse).includes("Mock"), "check-in link shows no names", JSON.stringify(reuse).slice(0, 200));
+
+  // ---------- 10. daily booking: check-in link + invoice ----------
+  const { data: rid, error: re } = await sb.rpc("save_reservation", { p_property: propId, p: {
+    channel: "direct", room_id: R.T03, check_in_date: plus(1), check_out_date: plus(3), adults: 2, gross_amount: "1800",
+    primary_guest: { full_name: "Mock Daily Guest", nationality: "THA" } } });
+  ok(!re, "daily booking on a daily room works", re?.message);
+  await page.goto(BASE + `/bookings/${rid}`);
+  await page.getByRole("button", { name: "สร้างลิงก์เช็กอิน" }).click();
+  await page.getByTestId("new-link").waitFor({ timeout: 15000 });
+  ok((await page.getByTestId("new-link").innerText()).includes("/checkin/"), "booking page makes a check-in link");
+  await page.getByRole("button", { name: "สร้างใบแจ้งหนี้" }).click();
+  await page.waitForURL(/\/monthly\/bill\//, { timeout: 15000 });
+  await page.getByRole("button", { name: "ออกบิล (ได้เลขที่ แก้ไม่ได้อีก)" }).click();
+  await okUrl();
+  const dinv = (await sb.from("invoices").select("invoice_no,total,kind").eq("reservation_id", rid).single()).data;
+  ok(dinv.kind === "daily" && Number(dinv.total) === 1800 && dinv.invoice_no, "daily invoice issued from the booking", JSON.stringify(dinv));
+  await page.goto(BASE + "/calendar");
+  ok(await page.locator(`a[href="/monthly/lease/${leaseId}"]`).count() > 0, "calendar shows the monthly tenant");
+  await shot("p2a-13-calendar");
+
+  // ---------- 11. exports (no personal data) ----------
+  const cookies = (await ctx.cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+  const ex = await fetch(BASE + "/export/csv?kind=invoices", { headers: { cookie: cookies } });
+  const exText = await ex.text();
+  ok(ex.status === 200 && exText.includes(issued.invoice_no) && !exText.includes("ผู้เช่าทดสอบ") && !exText.includes("Mock"), "invoice CSV export has numbers and no names", exText.slice(0, 200));
+
+  // ---------- 12. housekeeping cannot see money, import or tenants ----------
+  const h = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+  await h.auth.signUp(helper);
+  await sb.rpc("add_member", { p_property: propId, p_email: helper.email, p_role: "housekeeping", p_permissions: {} });
+  await h.auth.signInWithPassword(helper);
+  const hl = await h.from("leases").select("id").eq("property_id", propId);
+  const hi = await h.from("invoices").select("id").eq("property_id", propId);
+  ok((hl.data ?? []).length === 0 && (hi.data ?? []).length === 0, "housekeeping cannot read leases or bills");
+  const hs = await h.rpc("import_stage", { p_property: propId, p_source: "rooms", p_file: "x.csv", p_rows: [{ code: "Z1", monthly_rent: "1" }], p_expected: {} });
+  ok(!!hs.error, "housekeeping cannot import data", hs.error?.message);
+  const hctx = await browser.newContext(mobile);
+  const hp = await hctx.newPage();
+  await hp.goto(BASE + "/login");
+  await hp.fill("#email", helper.email); await hp.fill("#password", helper.password);
+  await hp.click("button.btn-primary");
+  await hp.waitForURL(BASE + "/", { timeout: 15000 });
+  ok(await hp.getByRole("link", { name: "งาน" }).isVisible() && await hp.getByRole("link", { name: "รายเดือน" }).count() === 0, "housekeeping menu shows Work, not Monthly");
+  await hp.goto(BASE + "/import");
+  ok((await hp.locator("main").innerText()).includes("เฉพาะเจ้าของ"), "housekeeping is blocked from the import page");
+} catch (e) {
+  ok(false, "test crashed", e.message.split("\n")[0]);
+  await shot("p2a-crash").catch(() => {});
+}
+
+ok(errors.length === 0, "no browser errors", errors.slice(0, 3).join(" | "));
+await browser.close();
+for (const r of results) console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.detail && !r.ok ? `  -- ${r.detail}` : ""}`);
+const passed = results.filter((r) => r.ok).length;
+console.log(`${passed}/${results.length} passed`);
+process.exit(passed === results.length ? 0 : 1);

@@ -13,3 +13,13 @@ cd "$(dirname "$0")/.."
   echo "commit;"
   echo "select 'HostFlow installed OK' as result;"
 } > supabase/install/install-all.sql
+
+# Upgrade for a database that already has Phase 1 (migrations 0001-0008): Phase 2A only.
+{
+  echo "-- HostFlow Phase 2A: อัปเกรดฐานข้อมูลที่ติดตั้ง Phase 1 แล้ว (วางใน Supabase SQL Editor แล้วกด Run ครั้งเดียว)"
+  echo "-- สร้างจาก supabase/migrations/*0009* ถึง *0011* ด้วย scripts/build-install-sql.sh ห้ามแก้ไฟล์นี้ด้วยมือ"
+  echo "begin;"
+  for f in supabase/migrations/20261221000009_*.sql supabase/migrations/20261221000010_*.sql supabase/migrations/20261221000011_*.sql; do echo; echo "-- ===== $(basename "$f") ====="; cat "$f"; done
+  echo "commit;"
+  echo "select 'HostFlow Phase 2A upgrade OK' as result;"
+} > supabase/install/upgrade-phase2a.sql

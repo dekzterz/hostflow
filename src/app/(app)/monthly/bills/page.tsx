@@ -1,0 +1,93 @@
+import Link from "next/link";
+import { requireUser, todayInBangkok } from "@/lib/session";
+import { getT } from "@/lib/i18n";
+import { can } from "@/lib/perm";
+import { Notice } from "@/components/Notice";
+import { fmtMoney } from "@/lib/booking";
+import { BILL_STATUS, monthName, pick, shiftMonth } from "@/lib/rent";
+import { generateBillsAction, issueAllAction } from "../actions";
+
+export default async function Bills({ searchParams }: PageProps<"/monthly/bills">) {
+  const sp = await searchParams;
+  const { supabase, properties } = await requireUser();
+  const { t, lang } = await getT();
+  const prop = properties[0];
+  if (!can(prop, "finance_view")) return <p className="card">{t("คุณไม่มีสิทธิ์ดูบิล", "You don't have permission to see bills")}</p>;
+  const edit = can(prop, "finance_edit");
+  const today = todayInBangkok();
+  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : today.slice(0, 7);
+  const { data: rows } = await supabase.from("invoices")
+    .select("id,invoice_no,status,total,paid,needs_review,source,due_date,lease_id,leases(rooms(code))")
+    .eq("property_id", prop.property_id).eq("kind", "monthly").eq("period_month", `${month}-01`).order("created_at");
+  const list = (rows ?? []).map((r) => ({ ...r, room: (r.leases as unknown as { rooms: { code: string } | null } | null)?.rooms?.code ?? "?" }))
+    .sort((a, b) => a.room.localeCompare(b.room));
+  const live = list.filter((b) => b.status !== "void");
+  const drafts = live.filter((b) => b.status === "draft" && b.source === "hostflow");
+  const ready = drafts.filter((b) => !b.needs_review);
+  const imported = live.filter((b) => b.source === "import" && b.status === "draft");
+  const sum = (xs: typeof list, f: (b: (typeof list)[number]) => number) => xs.reduce((a, b) => a + f(b), 0);
+  const issued = live.filter((b) => b.status !== "draft");
+
+  return (
+    <div className="space-y-4">
+      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
+      <h1 className="text-2xl font-semibold">{t("ออกบิลรายเดือน", "Monthly bills")}</h1>
+      <Notice sp={sp} lang={lang} />
+      {sp.made !== undefined && (
+        <p className="rounded-xl bg-sage2 px-3 py-2 text-sm">{t(`สร้างบิลร่าง ${sp.made} ใบ · มีอยู่แล้ว ${sp.skip} ใบ (ไม่สร้างซ้ำ) · ต้องตรวจ ${sp.review} ใบ`, `Created ${sp.made} draft(s) · ${sp.skip} already existed (not duplicated) · ${sp.review} need review`)}</p>
+      )}
+      <nav className="flex items-center justify-between rounded-2xl bg-soft p-1">
+        <Link href={`/monthly/bills?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
+        <span className="font-semibold">{t("บิลเดือน", "Bills for")} {monthName(month, lang)}</span>
+        <Link href={`/monthly/bills?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link>
+      </nav>
+
+      <div className="grid grid-cols-3 gap-2 text-center text-sm">
+        <div className="card p-2"><div className="text-xs text-mute">{t("ออกแล้ว", "Issued")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.total)))}</b></div>
+        <div className="card p-2"><div className="text-xs text-mute">{t("รับแล้ว", "Paid")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.paid)))}</b></div>
+        <div className="card p-2 text-warn"><div className="text-xs text-mute">{t("ค้าง", "Owed")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.total) - Number(b.paid)))}</b></div>
+      </div>
+
+      {edit && (
+        <div className="card space-y-2 text-sm">
+          <p>{t("ขั้นตอน: 1) จดมิเตอร์ 2) สร้างบิลร่าง 3) ตรวจ 4) ออกบิล (ได้เลขที่) 5) ส่งลิงก์ให้ผู้เช่า", "Steps: 1) meters 2) make drafts 3) check 4) issue (gets a number) 5) send the tenant link")}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Link href={`/monthly/meters?month=${month}`} className="btn">⚡ {t("จดมิเตอร์", "Meters")}</Link>
+            <form action={generateBillsAction}><input type="hidden" name="month" value={month} /><button className="btn-primary w-full">{t("สร้างบิลร่างทั้งหมด", "Make all drafts")}</button></form>
+          </div>
+          {ready.length > 0 && (
+            <form action={issueAllAction}><input type="hidden" name="month" value={month} />
+              <button className="btn w-full">{t(`ออกบิลที่พร้อม ${ready.length} ใบ (ไม่มีคำเตือน)`, `Issue ${ready.length} ready bill(s)`)}</button></form>
+          )}
+          <p className="text-xs text-mute">{t("กดสร้างซ้ำได้ ระบบไม่ออกบิลห้องเดียวกันเดือนเดียวกันซ้ำ", "Safe to press again: one bill per room per month.")}</p>
+        </div>
+      )}
+
+      {imported.length > 0 && (
+        <p className="rounded-xl bg-warn-bg p-3 text-sm text-warn">
+          {t(`มีบิลนำเข้าจากระบบเดิม ${imported.length} ใบ รวม ฿${fmtMoney(sum(imported, (b) => Number(b.total)))} ยังไม่ยืนยัน จึงยังไม่นับเป็นยอดค้างชำระ ตรวจทีละใบแล้วกด ออกบิล หรือ ยกเลิก`,
+             `${imported.length} imported bill(s), ฿${fmtMoney(sum(imported, (b) => Number(b.total)))}, are unconfirmed and not counted as owed. Check each, then issue or void.`)}
+        </p>
+      )}
+
+      <ul className="space-y-2">
+        {list.map((b) => (
+          <li key={b.id}>
+            <Link href={`/monthly/bill/${b.id}`} className={`card flex items-center gap-3 p-3 ${b.status === "void" ? "opacity-60" : ""}`}>
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-soft font-semibold">{b.room}</span>
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="block">{b.invoice_no ?? t("ยังไม่มีเลขที่", "No number yet")}{b.source === "import" ? ` · ${t("นำเข้า", "imported")}` : ""}</span>
+                {b.needs_review && <span className="block text-xs text-bad">⚠ {b.needs_review}</span>}
+              </span>
+              <span className="text-right text-sm">
+                <span className={`block rounded-full px-2 py-0.5 text-xs ${BILL_STATUS[b.status][2]}`}>{pick(BILL_STATUS, b.status, lang)}</span>
+                <b>฿{fmtMoney(b.total)}</b>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {list.length === 0 && <p className="card text-sm text-mute">{t("ยังไม่มีบิลเดือนนี้", "No bills for this month yet")}</p>}
+    </div>
+  );
+}

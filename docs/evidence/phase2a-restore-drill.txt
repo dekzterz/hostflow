@@ -1,0 +1,35 @@
+# Restore drill 2026-12-19 (local test DB, mock data)
+gpg: AES256.CFB encrypted data
+gpg: encrypted with 1 passphrase
+Backup manifest:
+created_utc=20261219T065255Z
+app_commit=73a93e7083b04c19466561227e29d9db2aace8a5
+RESTORE DRILL PASSED: every table has the same number of rows as the backup
+audit_logs=634
+checkin_submissions=3
+deposit_ledger=3
+guest_documents=3
+guests=16
+invoice_lines=10
+invoices=4
+lease_occupants=3
+leases=3
+memberships=24
+meter_readings=6
+payment_allocations=6
+payment_slips=3
+payments=13
+properties=15
+purchases=2
+receipts=2
+reservation_rooms=13
+reservations=13
+room_occupancies=14
+rooms=39
+secure_files=3
+stock_movements=34
+tm30_reports=3
+transactions=4
+
+money totals source vs restored: identical (invoices 12300.00, deposits 9000.00, payments 21500.00)
+encrypted passport numbers decrypt identically after restoring with the same Vault key: yes
