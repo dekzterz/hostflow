@@ -62,5 +62,14 @@ test("decided fields are closed; summary counts rooms", () => {
   assert.ok(!openIssues(r, "2026-12-19").some((x) => x.field === "occupants"));
   const ok = base({ lease: { ...base().lease!, occupants: 1, pending: [], deposit_received: 3500 } });
   const s = summary([r, ok, base({ lease: null })], "2026-12-19");
-  assert.deepEqual(s, { rooms: 3, ok: 1, confirm: 1, vacant: 1, items: 3 });
+  assert.deepEqual(s, { rooms: 3, ok: 1, confirm: 1, vacant: 1, storage: 0, other: 0, items: 3 });
+});
+
+test("storage and daily rooms are never counted as vacant", () => {
+  const store = base({ lease: null, rental_mode: "storage", room_status: "inactive" });
+  const daily = base({ lease: null, rental_mode: "daily", room_status: "active" });
+  const s = summary([store, daily], "2026-12-19");
+  assert.equal(s.vacant, 0);
+  assert.equal(s.storage, 1);
+  assert.equal(s.other, 1);
 });

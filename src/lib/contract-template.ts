@@ -1,6 +1,6 @@
 // Lease contract template, following the 15-clause contract Ban Rim Nam uses (Thai), with an English version
 // in the same order. Values in {…} come from HostFlow; nothing is invented: a missing value prints a blank line.
-import { bahtText } from "./money";
+import { bahtText } from "./money.ts";
 
 export type ContractData = {
   lang: "th" | "en";
@@ -8,9 +8,9 @@ export type ContractData = {
   room: string; floor: number | null;
   tenant: string; tenantAddress: string | null; coTenants: string[];
   landlord: string | null; landlordAddress: string | null; buildingName: string; buildingAddress: string | null; place: string | null;
-  termMonths: number | null; start: string; end: string | null; rent: number; deposit: number; dueDay: number;
+  termMonths: number | null; start: string | null; end: string | null; rent: number; deposit: number | null; dueDay: number;
   waterMode: string; waterFlat: number | null; waterPerPerson: number | null; electric: number | null; common: number | null;
-  utilityNoticeDay: number | null; noticeDays: number; earlyExitForfeit: boolean; signedOn: string;
+  utilityNoticeDay: number | null; noticeDays: number; earlyExitForfeit: boolean; signedOn: string | null;
 };
 
 const BLANK = "……………………";
@@ -19,8 +19,8 @@ export const thaiDate = (d: string) => new Intl.DateTimeFormat("th-TH", { day: "
 export const enDate = (d: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
 
 /** whole months between two dates (inclusive end), e.g. 1 Oct – 31 Dec = 3 */
-export function monthsBetween(start: string, end: string | null) {
-  if (!end) return null;
+export function monthsBetween(start: string | null, end: string | null) {
+  if (!start || !end) return null;
   const a = new Date(`${start}T00:00:00Z`), b = new Date(`${end}T00:00:00Z`);
   b.setUTCDate(b.getUTCDate() + 1);
   const m = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
@@ -30,6 +30,9 @@ export function monthsBetween(start: string, end: string | null) {
 export function contractClauses(d: ContractData): { title: string; body: string[] }[] {
   const months = d.termMonths ?? monthsBetween(d.start, d.end);
   const noticeMonths = d.noticeDays % 30 === 0 ? d.noticeDays / 30 : null;
+  // an unconfirmed deposit prints as a blank, never as 0
+  const dep = d.deposit === null ? `${BLANK} บาท` : `${money(d.deposit)} บาท (${bahtText(d.deposit)})`;
+  const depEn = d.deposit === null ? `${BLANK} baht` : `${money(d.deposit)} baht`;
   if (d.lang === "th") {
     const water = d.waterMode === "per_person" ? `ค่าน้ำประปา คนละ ${d.waterPerPerson !== null ? `${money(d.waterPerPerson)} บาท (${bahtText(d.waterPerPerson)})` : BLANK} ต่อเดือน`
       : d.waterMode === "flat" ? `ค่าน้ำประปา เหมาจ่ายห้องละ ${d.waterFlat !== null ? `${money(d.waterFlat)} บาท (${bahtText(d.waterFlat)})` : BLANK} ต่อเดือน`
@@ -38,13 +41,13 @@ export function contractClauses(d: ContractData): { title: string; body: string[
       { title: "ทรัพย์ที่เช่า", body: [`ผู้ให้เช่าตกลงให้เช่า และผู้เช่าตกลงเช่าห้องพักเลขที่ ${d.room} ชั้นที่ ${d.floor ?? BLANK} ชื่อ${d.buildingName} ตั้งอยู่ ณ ${d.buildingAddress ?? BLANK}`] },
       { title: "วัตถุประสงค์ของการเช่า", body: ["ผู้เช่าตกลงเช่าทรัพย์ตามข้อ 1. เพื่อวัตถุประสงค์ในการพักอาศัยเท่านั้น"] },
       { title: "อัตราค่าเช่าและระยะเวลาการเช่า", body: [
-        `คู่สัญญาตกลงเช่าทรัพย์ตามข้อ 1. มีกำหนดเวลา ${months ?? BLANK} เดือน นับตั้งแต่วันที่ ${thaiDate(d.start)} ถึงวันที่ ${d.end ? thaiDate(d.end) : BLANK}`,
+        `คู่สัญญาตกลงเช่าทรัพย์ตามข้อ 1. มีกำหนดเวลา ${months ?? BLANK} เดือน นับตั้งแต่วันที่ ${d.start ? thaiDate(d.start) : BLANK} ถึงวันที่ ${d.end ? thaiDate(d.end) : BLANK}`,
         `โดยจะชำระค่าเช่าล่วงหน้าเป็นรายเดือน เดือนละ ${money(d.rent)} บาท (${bahtText(d.rent)}) โดยค่าเช่าเดือนแรก ผู้เช่าได้ชำระให้แก่ผู้ให้เช่าในวันทำสัญญานี้ สำหรับค่าเช่าในเดือนต่อ ๆ ไป ผู้เช่าตกลงชำระให้แก่ผู้ให้เช่าภายในทุกวันที่ ${d.dueDay} ของทุกเดือน ณ ${d.place ?? d.buildingName}`,
         ...(d.common ? [`ค่าส่วนกลาง เดือนละ ${money(d.common)} บาท (${bahtText(d.common)})`] : []),
       ] },
       { title: "เงินประกันการเช่า", body: [d.renewal
-        ? `เงินประกันการเช่าจำนวน ${money(d.deposit)} บาท (${bahtText(d.deposit)}) ที่ผู้เช่าได้วางไว้ตามสัญญาเดิม ให้ถือเป็นเงินประกันตามสัญญาฉบับนี้ต่อไป โดยมีเงื่อนไขการคืนและการหักเช่นเดิม`
-        : `ในวันทำสัญญานี้ ผู้เช่าได้วางเงินประกันจำนวน ${money(d.deposit)} บาท (${bahtText(d.deposit)}) ให้แก่ผู้ให้เช่า เงินประกันดังกล่าว เมื่อสัญญาสิ้นสุดลงไม่ว่ากรณีใด ๆ หากผู้เช่าไม่ได้ติดค้างชำระค่าเช่า หรือก่อความเสียหายใด ๆ แก่ผู้ให้เช่า ผู้ให้เช่าคืนเงินจำนวนดังกล่าวให้แก่ผู้เช่า แต่หากผู้เช่ายังค้างชำระค่าเช่าหรือก่อความเสียหายใด ๆ ให้แก่ผู้ให้เช่า ผู้เช่ายินยอมให้ผู้ให้เช่านำค่าเช่าที่ค้างชำระหรือค่าเสียหายมาหักจากเงินประกันดังกล่าวได้ และหากเงินดังกล่าวไม่พอ ผู้เช่ายังจะต้องรับผิดชดใช้แก่ผู้ให้เช่าจนครบ`] },
+        ? `เงินประกันการเช่าจำนวน ${dep} ที่ผู้เช่าได้วางไว้ตามสัญญาเดิม ให้ถือเป็นเงินประกันตามสัญญาฉบับนี้ต่อไป โดยมีเงื่อนไขการคืนและการหักเช่นเดิม`
+        : `ในวันทำสัญญานี้ ผู้เช่าได้วางเงินประกันจำนวน ${dep} ให้แก่ผู้ให้เช่า เงินประกันดังกล่าว เมื่อสัญญาสิ้นสุดลงไม่ว่ากรณีใด ๆ หากผู้เช่าไม่ได้ติดค้างชำระค่าเช่า หรือก่อความเสียหายใด ๆ แก่ผู้ให้เช่า ผู้ให้เช่าคืนเงินจำนวนดังกล่าวให้แก่ผู้เช่า แต่หากผู้เช่ายังค้างชำระค่าเช่าหรือก่อความเสียหายใด ๆ ให้แก่ผู้ให้เช่า ผู้เช่ายินยอมให้ผู้ให้เช่านำค่าเช่าที่ค้างชำระหรือค่าเสียหายมาหักจากเงินประกันดังกล่าวได้ และหากเงินดังกล่าวไม่พอ ผู้เช่ายังจะต้องรับผิดชดใช้แก่ผู้ให้เช่าจนครบ`] },
       { title: "ระเบียบอพาร์ทเมนท์", body: ["ผู้เช่าจะต้องปฏิบัติตามระเบียบหอพักที่ผู้ให้เช่าได้กำหนดไว้ หรือจะได้กำหนดไว้เป็นคราว ๆ เพื่อความเรียบร้อย และปลอดภัยของผู้เช่าทุกคน และให้ถือว่าระเบียบดังกล่าวเป็นส่วนหนึ่งของสัญญาเช่านี้ด้วย"] },
       { title: "ค่าน้ำประปา ค่ากระแสไฟฟ้า", body: [
         "ผู้เช่าจะต้องชำระค่าน้ำประปาและค่ากระแสไฟฟ้าให้แก่ผู้ให้เช่าตามจำนวนที่ใช้ในแต่ละเดือนตามมาตรวัดที่ได้ติดตั้งไว้ โดยมีอัตราดังนี้",
@@ -71,13 +74,13 @@ export function contractClauses(d: ContractData): { title: string; body: string[
     { title: "Premises", body: [`The Landlord agrees to let and the Tenant agrees to rent Room No. ${d.room}, floor ${d.floor ?? BLANK}, ${d.buildingName}, located at ${d.buildingAddress ?? BLANK}.`] },
     { title: "Use", body: ["The room shall be used as a residence only."] },
     { title: "Term and rent", body: [
-      `This agreement runs for ${months ?? BLANK} months, from ${enDate(d.start)} to ${d.end ? enDate(d.end) : BLANK}.`,
+      `This agreement runs for ${months ?? BLANK} months, from ${d.start ? enDate(d.start) : BLANK} to ${d.end ? enDate(d.end) : BLANK}.`,
       `The Tenant agrees to pay rent of ${money(d.rent)} baht per month in advance. The first month's rent is paid on signing; later months are due by day ${d.dueDay} of each month at ${d.place ?? d.buildingName}.`,
       ...(d.common ? [`Common fee: ${money(d.common)} baht per month.`] : []),
     ] },
     { title: "Security deposit", body: [d.renewal
-      ? `The security deposit of ${money(d.deposit)} baht paid under the previous agreement continues to apply to this agreement on the same terms.`
-      : `On signing, the Tenant pays a security deposit of ${money(d.deposit)} baht. It is returned when the agreement ends if no rent is owed and no damage was caused; otherwise the Landlord may deduct unpaid rent or damage from it, and the Tenant remains liable for any shortfall.`] },
+      ? `The security deposit of ${depEn} paid under the previous agreement continues to apply to this agreement on the same terms.`
+      : `On signing, the Tenant pays a security deposit of ${depEn}. It is returned when the agreement ends if no rent is owed and no damage was caused; otherwise the Landlord may deduct unpaid rent or damage from it, and the Tenant remains liable for any shortfall.`] },
     { title: "House rules", body: ["The Tenant shall follow the house rules set by the Landlord from time to time; they form part of this agreement."] },
     { title: "Water and electricity", body: [
       "The Tenant pays for water and electricity used each month as follows:",

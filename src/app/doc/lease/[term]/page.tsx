@@ -26,12 +26,17 @@ export default async function LeaseDoc({ params, searchParams }: PageProps<"/doc
   if (error || !data) notFound();
   const d = data as Doc;
   const renewal = d.term.kind === "renewal";
-  const signedOn = d.term.signed_on ?? d.term.start_date;
+  // facts imported without proof stay blank on the first contract until the owner confirms them
+  const { data: lp } = await supabase.from("leases").select("pending_fields").eq("id", d.term.lease_id).maybeSingle();
+  const pend = new Set<string>(!renewal && d.term.term_no === 1 ? (lp?.pending_fields ?? []) : []);
+  const start = pend.has("start_date") ? null : d.term.start_date;
+  const deposit = pend.has("deposit_amount") ? null : Number(d.term.deposit_amount);
+  const signedOn = d.term.signed_on ?? start;
   const clauses = contractClauses({
     lang, renewal, room: d.room, floor: d.floor, tenant: d.tenant.full_name ?? "", tenantAddress: d.tenant.address, coTenants: d.co_tenants ?? [],
     landlord: d.property.landlord_name, landlordAddress: d.property.landlord_address, buildingName: d.property.legal_name ?? d.property.name,
-    buildingAddress: d.property.address, place: d.property.place, termMonths: null, start: d.term.start_date, end: d.term.end_date,
-    rent: Number(d.term.monthly_rent), deposit: Number(d.term.deposit_amount), dueDay: Number(d.rules.due_day ?? 5),
+    buildingAddress: d.property.address, place: d.property.place, termMonths: null, start, end: d.term.end_date,
+    rent: Number(d.term.monthly_rent), deposit, dueDay: Number(d.rules.due_day ?? 5),
     waterMode: String(d.rules.water_mode ?? "flat"), waterFlat: num(d.rules.water_flat), waterPerPerson: num(d.rules.water_per_person),
     electric: num(d.rules.electric_unit_price), common: num(d.rules.common_fee), utilityNoticeDay: d.property.utility_notice_day,
     noticeDays: d.property.notice_days, earlyExitForfeit: d.property.early_exit_forfeit, signedOn,
@@ -39,7 +44,8 @@ export default async function LeaseDoc({ params, searchParams }: PageProps<"/doc
   const date = lang === "en" ? enDate : thaiDate;
   const blank = "………………………………………";
   const missing = [!d.property.landlord_name && t("ชื่อผู้ให้เช่า", "landlord name"), !d.tenant.address && t("ที่อยู่ผู้เช่า", "tenant address"),
-    !d.rules.electric_unit_price && t("ค่าไฟ/หน่วย", "electricity rate"), !d.property.utility_notice_day && t("วันแจ้งค่าน้ำไฟ", "utility notice day")].filter(Boolean);
+    !d.rules.electric_unit_price && t("ค่าไฟ/หน่วย", "electricity rate"), !d.property.utility_notice_day && t("วันแจ้งค่าน้ำไฟ", "utility notice day"),
+    !start && t("วันเริ่มสัญญา (รอยืนยัน)", "start date (to confirm)"), deposit === null && t("เงินประกัน (รอยืนยัน)", "deposit (to confirm)")].filter(Boolean);
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 p-4 print:max-w-none print:p-0">
@@ -54,7 +60,7 @@ export default async function LeaseDoc({ params, searchParams }: PageProps<"/doc
       <article className="relative overflow-hidden rounded-2xl bg-white p-8 text-[15px] leading-7 text-[#222] shadow-sm print:rounded-none print:p-10 print:shadow-none">
         {appEnv === "demo" && <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="-rotate-12 text-5xl font-bold text-red-600/20">{t("ตัวอย่าง (ทดลอง)", "SAMPLE (DEMO)")}</span></div>}
         <h1 className="text-center text-xl font-semibold">{renewal ? t("สัญญาเช่าห้องพัก (ต่อสัญญา)", "Room Rental Agreement (Renewal)") : t("สัญญาเช่าห้องพัก", "Room Rental Agreement")}</h1>
-        <p className="text-right">{t("ทำที่", "Made at")} {d.property.place ?? d.property.legal_name ?? d.property.name}<br />{t("วันที่", "Date")} {date(signedOn)}</p>
+        <p className="text-right">{t("ทำที่", "Made at")} {d.property.place ?? d.property.legal_name ?? d.property.name}<br />{t("วันที่", "Date")} {signedOn ? date(signedOn) : blank}</p>
         <p className="mt-3 indent-8">
           {lang === "th"
             ? <>สัญญานี้ทำขึ้นระหว่าง {d.property.landlord_name ?? blank} อยู่บ้านเลขที่ {d.property.landlord_address ?? blank} ซึ่งต่อไปในสัญญานี้จะเรียกว่า “ผู้ให้เช่า” ฝ่ายหนึ่ง กับ {d.tenant.full_name ?? blank} อยู่บ้านเลขที่ {d.tenant.address ?? blank} ซึ่งต่อไปในสัญญานี้จะเรียกว่า “ผู้เช่า” อีกฝ่ายหนึ่ง คู่สัญญาทั้งสองฝ่ายตกลงทำสัญญาเช่ากัน มีข้อความดังจะกล่าวต่อไปนี้</>

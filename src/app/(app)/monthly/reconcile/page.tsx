@@ -52,6 +52,8 @@ export default async function Reconcile({ searchParams }: PageProps<"/monthly/re
       <p className="text-xs text-mute">
         {t("รายการที่ต้องยืนยันทั้งหมด", "Items to confirm")}: <b>{sum.items}</b> · Excel: {excelRef ? `${excelRef.ref}` : t("ยังไม่ได้นำเข้า (นำเข้าได้ที่ นำเข้าข้อมูล → Excel รายเดือน)", "not imported yet (Import → Monthly Excel)")}
         {" · "}{t("สัญญา", "Contracts")}: {rows.reduce((a, r) => a + r.contracts.length, 0)} {t("ฉบับ", "files")}
+        {sum.storage > 0 && <>{" · "}{t("ห้องเก็บของ", "Storage")}: {sum.storage}</>}
+        {sum.other > 0 && <>{" · "}{t("ห้องรายวัน/ปิดใช้งาน", "Daily / inactive rooms")}: {sum.other}</>}
       </p>
       <nav className="flex gap-2 text-sm">
         <Link href="/monthly/reconcile" className={`btn min-h-9 ${show === "confirm" ? "btn-primary" : ""}`}>{t("เฉพาะที่ต้องยืนยัน", "To confirm")}</Link>
