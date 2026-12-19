@@ -27,9 +27,9 @@ cd "$(dirname "$0")/.."
 # Upgrade for a database that already has Phase 2A (migrations up to 0011): Phase 2B only.
 {
   echo "-- HostFlow Phase 2B: อัปเกรดฐานข้อมูลที่ติดตั้ง Phase 2A แล้ว (วางใน Supabase SQL Editor แล้วกด Run ครั้งเดียว)"
-  echo "-- สร้างจาก supabase/migrations/*0012* ด้วย scripts/build-install-sql.sh ห้ามแก้ไฟล์นี้ด้วยมือ"
+  echo "-- สร้างจาก supabase/migrations/*0012* และ *0013* ด้วย scripts/build-install-sql.sh ห้ามแก้ไฟล์นี้ด้วยมือ"
   echo "begin;"
-  for f in supabase/migrations/20261222000012_*.sql; do echo; echo "-- ===== $(basename "$f") ====="; cat "$f"; done
+  for f in supabase/migrations/20261222000012_*.sql supabase/migrations/20261223000013_*.sql; do echo; echo "-- ===== $(basename "$f") ====="; cat "$f"; done
   echo "commit;"
   echo "select 'HostFlow Phase 2B upgrade OK' as result;"
 } > supabase/install/upgrade-phase2b.sql

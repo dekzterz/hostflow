@@ -35,7 +35,7 @@ export async function createLeaseAction(f: FormData) {
     p: {
       room_id: s(f, "room_id"), start_date: s(f, "start_date"), end_date: s(f, "end_date"),
       monthly_rent: m.monthly_rent, deposit_amount: m.deposit_amount || "0", due_day: s(f, "due_day"),
-      water_mode: s(f, "water_mode") || "flat", water_flat: m.water_flat, common_fee: m.common_fee,
+      water_mode: s(f, "water_mode"), water_flat: m.water_flat, common_fee: m.common_fee,
       electric_unit_price: m.electric_unit_price, note: s(f, "note"),
       tenant: { full_name: s(f, "full_name"), phone: s(f, "phone"), nationality: s(f, "nationality") },
       co_tenants: co,
@@ -44,8 +44,15 @@ export async function createLeaseAction(f: FormData) {
     },
   });
   if (error) redirect(`/monthly/new?room=${s(f, "room_id")}&error=${encodeURIComponent(error.message)}`);
+  // head count drives per-person water; the lease is saved even if this step fails, so report it on the lease page
+  const occ = Number(s(f, "occupants"));
+  let extra = "ok=1";
+  if (Number.isInteger(occ) && occ >= 1 && occ <= 20) {
+    const { error: e2 } = await supabase.rpc("update_lease_rules", { p_lease: data, p: { occupants: String(occ) } });
+    if (e2) extra = `error=${encodeURIComponent(e2.message)}`;
+  }
   revalidatePath("/monthly");
-  redirect(`/monthly/lease/${data}?ok=1`);
+  redirect(`/monthly/lease/${data}?${extra}`);
 }
 
 export async function renewLeaseAction(f: FormData) {

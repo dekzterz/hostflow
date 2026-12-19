@@ -22,7 +22,7 @@ export default async function Monthly({ searchParams }: PageProps<"/monthly">) {
   const today = todayInBangkok();
   const month = today.slice(0, 7);
 
-  const [{ data: rooms }, { data: leases }, { data: bal }, { data: slips }] = await Promise.all([
+  const [{ data: rooms }, { data: leases }, { data: bal }, { data: slips }, { data: roll }, { data: storage }] = await Promise.all([
     supabase.from("rooms").select("id,code,rental_mode,monthly_rent,status").eq("property_id", prop.property_id)
       .in("rental_mode", ["monthly", "flex"]).order("code"),
     supabase.from("leases").select("id,room_id,lease_no,status,start_date,end_date,move_out_date,monthly_rent,lease_occupants(is_primary,guests(full_name))")
@@ -30,7 +30,10 @@ export default async function Monthly({ searchParams }: PageProps<"/monthly">) {
     money ? supabase.from("invoice_balances").select("lease_id,balance,overdue").eq("property_id", prop.property_id).in("status", ["issued", "partial"]).not("lease_id", "is", null)
       : Promise.resolve({ data: [] as { lease_id: string; balance: number; overdue: boolean }[] }),
     money ? supabase.from("payment_slips").select("id").eq("property_id", prop.property_id).eq("status", "pending") : Promise.resolve({ data: [] }),
+    money ? supabase.rpc("rent_roll", { p_property: prop.property_id }) : Promise.resolve({ data: null }),
+    supabase.from("rooms").select("code").eq("property_id", prop.property_id).eq("rental_mode", "storage").order("code"),
   ]);
+  const rr = roll as { monthly_rent_total: number; rentable: number } | null;
   const byRoom = new Map(((leases ?? []) as unknown as Lease[]).map((l) => [l.room_id, l]));
   const owed = new Map<string, { sum: number; late: boolean }>();
   for (const b of bal ?? []) {
@@ -53,6 +56,14 @@ export default async function Monthly({ searchParams }: PageProps<"/monthly">) {
         <div className="card p-3"><div className="text-xs text-mute">{t("ห้องว่าง", "Vacant")}</div><div className="text-2xl font-semibold">{vacant}</div></div>
         {money && <div className={`card p-3 ${totalOwed > 0 ? "text-warn" : ""}`}><div className="text-xs text-mute">{t("ค้างชำระ", "Owed")}</div><div className="text-lg font-semibold">฿{fmtMoney(totalOwed)}</div></div>}
       </div>
+
+      {(rr || (storage ?? []).length > 0) && (
+        <p className="text-xs text-mute">
+          {rr && t(`ค่าเช่าต่อเดือนปัจจุบัน ฿${fmtMoney(rr.monthly_rent_total)} จากห้องให้เช่า ${rr.rentable} ห้อง`, `Current rent ฿${fmtMoney(rr.monthly_rent_total)}/month from ${rr.rentable} rentable rooms`)}
+          {rr && (storage ?? []).length > 0 && " · "}
+          {(storage ?? []).length > 0 && t(`ห้องเก็บของ ${(storage ?? []).map((r) => r.code).join(", ")} (ไม่ออกบิล ไม่นับเป็นห้องว่างหรือรายได้)`, `Storage ${(storage ?? []).map((r) => r.code).join(", ")} (not billed, not counted as vacant or income)`)}
+        </p>
+      )}
 
       {money && (
         <nav className="grid grid-cols-3 gap-2 text-sm">

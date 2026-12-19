@@ -38,6 +38,13 @@ Every new table has RLS enabled and forced. Writes go only through security-defi
 - `import_commit` handles Excel rows. It writes legacy_bills and recon_evidence and adds an opening reading only if that month has none yet. `monthly_billing_from` only ever moves forward.
 - `import_forget_names(job)` removes tenant names from import_rows once the import is committed.
 
+## Phase 2B.1 (migration 0013: rules confirmed by the owner)
+- Trigger `room_mode_guard` on rooms: a room cannot become storage while it has a tenant or an upcoming stay. Storage rooms are set to inactive automatically.
+- `generate_bills` skips leases in storage rooms.
+- Trigger `invoice_issue_guard` on invoices: a monthly bill with per-person water cannot be issued until the number of occupants is known.
+- `rent_roll(property)` returns rentable, occupied, vacant, current rent per month and the list of storage rooms. Needs finance_view.
+
 ## Tests
 - `supabase/tests/40_phase2b_tests.sql`: 70 checks run against mock data (rooms 401–404). Run them with `scripts/test-db.sh`.
+- `supabase/tests/41_confirmed_rules_tests.sql`: 25 checks for the storage room, due day 5 and water per person.
 - `tests/unit/excel.test.ts` and `tests/unit/recon.test.ts` check the Excel reader and the reconciliation logic. Run them with `npm run test:unit`.

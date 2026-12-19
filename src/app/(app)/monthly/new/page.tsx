@@ -42,10 +42,13 @@ export default async function NewLease({ searchParams }: PageProps<"/monthly/new
           <div><label className="label" htmlFor="deposit_amount">{t("เงินประกันตามสัญญา", "Agreed deposit")}</label><input id="deposit_amount" name="deposit_amount" inputMode="decimal" className="field" /></div>
           <div>
             <label className="label" htmlFor="water_mode">{t("ค่าน้ำ", "Water")}</label>
-            <select id="water_mode" name="water_mode" className="field" defaultValue="flat">
-              <option value="flat">{t("เหมาจ่าย", "Flat fee")}</option><option value="metered">{t("ตามมิเตอร์", "Metered")}</option><option value="none">{t("ไม่คิด", "None")}</option>
+            <select id="water_mode" name="water_mode" className="field" defaultValue="">
+              <option value="">{t("ตามค่าตั้งต้นของอาคาร", "Building default")}</option>
+              <option value="per_person">{t("ต่อคน", "Per person")}</option><option value="flat">{t("เหมาจ่าย", "Flat fee")}</option>
+              <option value="metered">{t("ตามมิเตอร์", "Metered")}</option><option value="none">{t("ไม่คิด", "None")}</option>
             </select>
           </div>
+          <div><label className="label" htmlFor="occupants">{t("จำนวนผู้พักจริง (คน)", "People staying")}</label><input id="occupants" name="occupants" type="number" min={1} max={20} className="field" required /></div>
         </div>
         <details className="text-sm">
           <summary className="cursor-pointer text-sage">{t("ราคาพิเศษสำหรับห้องนี้ (ไม่ใส่ = ใช้ค่าตั้งต้นของอาคาร)", "Special rates for this room (blank = building default)")}</summary>
