@@ -488,6 +488,66 @@ begin
   return tid;
 end $$;
 
+-- Edit passport details for a daily guest or a monthly tenant.
+create or replace function public.save_tm30_info(p_reservation uuid, p_guest uuid, p jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare r record; g record; d record; nat text; pass text; country text; entry date; until date; prop uuid;
+begin
+  -- p_reservation may be a booking id or (Phase 2A) a monthly lease id
+  select property_id into prop from public.reservations where id = p_reservation;
+  if prop is null then select property_id into prop from public.leases where id = p_reservation; end if;
+  if prop is null then raise exception 'booking not found' using errcode = 'P0002'; end if;
+  if not private.can(prop, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  select gu.* into g from public.guests gu
+   where gu.id = p_guest and gu.property_id = prop
+     and (exists (select 1 from public.reservation_guests rg where rg.reservation_id = p_reservation and rg.guest_id = gu.id)
+       or exists (select 1 from public.lease_occupants lo where lo.lease_id = p_reservation and lo.guest_id = gu.id));
+  if not found then raise exception 'guest is not in this booking' using errcode = 'P0001'; end if;
+  select prop as property_id into r;
+
+  nat := upper(nullif(trim(p->>'nationality'), ''));
+  country := upper(nullif(trim(p->>'issuing_country'), ''));
+  pass := upper(regexp_replace(coalesce(p->>'passport_no', ''), '\s', '', 'g'));
+  if nat is not null and nat !~ '^[A-Z]{3}$' then raise exception 'nationality_invalid' using errcode = 'P0001'; end if;
+  if country is not null and country !~ '^[A-Z]{3}$' then raise exception 'nationality_invalid' using errcode = 'P0001'; end if;
+  if pass <> '' and pass !~ '^[A-Z0-9]{5,20}$' then raise exception 'passport number looks wrong' using errcode = 'P0001'; end if;
+  begin
+    entry := nullif(p->>'entry_date', '')::date;
+    until := nullif(p->>'stay_permitted_until', '')::date;
+  exception when others then raise exception 'invalid date' using errcode = 'P0001'; end;
+  if entry is not null and entry > private.today_at(r.property_id) then raise exception 'entry date cannot be in the future' using errcode = 'P0001'; end if;
+  if entry is not null and until is not null and until < entry then raise exception 'permitted stay ends before entry' using errcode = 'P0001'; end if;
+
+  if nat is distinct from g.nationality and nat is not null then
+    update public.guests set nationality = nat where id = g.id;
+  end if;
+
+  select * into d from public.guest_documents where guest_id = g.id and doc_type = 'passport';
+  if pass = '' and d.passport_no_enc is null then
+    -- no passport yet: store the other details, passport can follow later
+    insert into public.guest_documents(property_id, guest_id, issuing_country, visa_type, entry_date, point_of_entry, arrival_card_no, stay_permitted_until, updated_at)
+    values (g.property_id, g.id, country, nullif(trim(p->>'visa_type'), ''), entry, nullif(trim(p->>'point_of_entry'), ''),
+            nullif(upper(trim(p->>'arrival_card_no')), ''), until, now())
+    on conflict (guest_id, doc_type) do update set issuing_country = excluded.issuing_country, visa_type = excluded.visa_type,
+      entry_date = excluded.entry_date, point_of_entry = excluded.point_of_entry, arrival_card_no = excluded.arrival_card_no,
+      stay_permitted_until = excluded.stay_permitted_until, updated_at = now();
+  else
+    insert into public.guest_documents(property_id, guest_id, passport_no_enc, passport_last4, issuing_country, visa_type,
+                                       entry_date, point_of_entry, arrival_card_no, stay_permitted_until, updated_at)
+    values (g.property_id, g.id, case when pass <> '' then private.enc(pass) end, case when pass <> '' then right(pass, 4) end,
+            country, nullif(trim(p->>'visa_type'), ''), entry, nullif(trim(p->>'point_of_entry'), ''),
+            nullif(upper(trim(p->>'arrival_card_no')), ''), until, now())
+    on conflict (guest_id, doc_type) do update set
+      passport_no_enc = coalesce(excluded.passport_no_enc, public.guest_documents.passport_no_enc),
+      passport_last4 = coalesce(excluded.passport_last4, public.guest_documents.passport_last4),
+      issuing_country = excluded.issuing_country, visa_type = excluded.visa_type, entry_date = excluded.entry_date,
+      point_of_entry = excluded.point_of_entry, arrival_card_no = excluded.arrival_card_no,
+      stay_permitted_until = excluded.stay_permitted_until, updated_at = now();
+  end if;
+  perform private.audit(g.property_id, 'save_tm30_info', 'guest_documents', g.id::text, null,
+    jsonb_build_object('passport_changed', pass <> '', 'nationality', nat));
+end $$;
+
 -- Rows for the owner to copy into the official TM.30 form (passport number decrypted; logged).
 create or replace function public.tm30_export_rows(p_property uuid, p_guests uuid[])
 returns jsonb language plpgsql security definer set search_path = '' as $$

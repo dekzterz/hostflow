@@ -2,6 +2,61 @@
 type Pair = [string, string];
 
 const EXACT: Record<string, Pair> = {
+  // Phase 2A
+  "rent is required": ["กรุณาใส่ค่าเช่า", "Please enter the rent"],
+  "end date must be after start date": ["วันสิ้นสุดต้องอยู่หลังวันเริ่ม", "End date must be after the start date"],
+  "this room is not rentable": ["ห้องนี้เป็นห้องเก็บของ ให้เช่าไม่ได้", "This room is storage and can't be rented"],
+  "only an active lease can be renewed": ["ต่อสัญญาได้เฉพาะสัญญาที่ยังเช่าอยู่", "Only an active lease can be renewed"],
+  "new end date must be after the current one": ["วันสิ้นสุดใหม่ต้องอยู่หลังวันเดิม", "The new end date must be after the current one"],
+  "only an active lease can be given notice": ["แจ้งย้ายออกได้เฉพาะสัญญาที่ยังเช่าอยู่", "Only an active lease can be given notice"],
+  "this lease is not active": ["สัญญานี้ไม่ได้อยู่ในสถานะเช่าอยู่", "This lease is not active"],
+  "move-out date cannot be in the future": ["วันย้ายออกต้องไม่เกินพรุ่งนี้ (บันทึกเมื่อย้ายออกจริง)", "Move-out date can't be in the future"],
+  "month cannot be in the future": ["เดือนต้องไม่เกินเดือนปัจจุบัน", "The month can't be in the future"],
+  "invalid meter": ["ประเภทมิเตอร์ไม่ถูกต้อง", "Invalid meter"],
+  "reading is lower than last month": ["เลขมิเตอร์น้อยกว่าเดือนก่อน ถ้าเปลี่ยนมิเตอร์ใหม่ให้ใส่เหตุผล", "Reading is lower than last month. If the meter was replaced, give a reason"],
+  "this reading is on an issued bill; void the bill first": ["เลขนี้อยู่ในบิลที่ออกแล้ว ต้องยกเลิกบิลก่อนจึงแก้ได้", "This reading is on an issued bill; void the bill first"],
+  "only a draft monthly bill can be refreshed": ["คำนวณใหม่ได้เฉพาะบิลร่าง", "Only a draft bill can be recalculated"],
+  "invalid line": ["ประเภทรายการไม่ถูกต้อง", "Invalid line"],
+  "please describe the line": ["กรุณาใส่รายละเอียดรายการ", "Please describe the line"],
+  "booking is cancelled": ["การจองนี้ถูกยกเลิก", "This booking is cancelled"],
+  "booking has no price yet": ["การจองนี้ยังไม่มีราคา ใส่ราคาก่อนออกใบแจ้งหนี้", "This booking has no price yet"],
+  "invoice already issued": ["บิลนี้ออกไปแล้ว", "This bill is already issued"],
+  "invoice already issued; void it and issue a new one": ["บิลออกแล้วแก้ไม่ได้ ให้ยกเลิกแล้วออกใหม่", "The bill is issued; void it and issue a new one"],
+  "bill has no amount": ["บิลยังไม่มียอดเงิน", "The bill has no amount"],
+  "issue date cannot be in the future": ["วันที่เอกสารต้องไม่เกินวันนี้", "Document date can't be in the future"],
+  "backdated document needs a reason": ["เอกสารย้อนหลังต้องใส่เหตุผล", "A backdated document needs a reason"],
+  "issue date is too far back": ["ย้อนหลังได้ไม่เกิน 400 วัน", "Can't go back more than 400 days"],
+  "void the payments on this bill first": ["บิลนี้มีการรับเงินแล้ว ต้องยกเลิกการรับเงินก่อน", "This bill has payments; void them first"],
+  "only a voided bill can be re-issued": ["ออกใหม่ได้เฉพาะบิลที่ยกเลิกแล้ว", "Only a voided bill can be re-issued"],
+  "a voided invoice cannot be brought back": ["บิลที่ยกเลิกแล้วนำกลับมาไม่ได้", "A voided bill can't be brought back"],
+  "invoice not payable": ["บิลนี้ยังไม่ได้ออกหรือถูกยกเลิก จึงรับเงินไม่ได้", "This bill is not open for payment"],
+  "payment exceeds balance": ["ยอดเงินมากกว่ายอดค้างชำระ", "The amount is more than what is owed"],
+  "allocations exceed payment amount": ["ยอดที่ตัดบิลมากกว่าเงินที่รับ", "Allocations exceed the payment"],
+  "this payment belongs to a deposit entry; reverse the deposit entry instead": ["รายการนี้มาจากเงินประกัน ให้ยกเลิกที่หน้าเงินประกัน", "This comes from a deposit entry; reverse it there"],
+  "deposit balance cannot go below zero": ["ยอดเงินประกันไม่พอ", "Not enough deposit left"],
+  "choose the bill to pay": ["กรุณาเลือกบิลที่จะหักชำระ", "Choose the bill to pay"],
+  "a forfeited deposit cannot be reversed here": ["รายการยึดเงินประกันยกเลิกจากหน้านี้ไม่ได้", "A forfeit can't be reversed here"],
+  "receipt date cannot be before the money was received": ["วันที่ใบเสร็จต้องไม่ก่อนวันที่ได้รับเงิน", "Receipt date can't be before the money arrived"],
+  "this stay has already ended": ["การเข้าพักนี้สิ้นสุดแล้ว", "This stay has already ended"],
+  "guests required": ["กรุณากรอกข้อมูลผู้เข้าพักอย่างน้อย 1 คน", "Please add at least one guest"],
+  "please accept the house rules and privacy notice": ["กรุณายอมรับกฎที่พักและการใช้ข้อมูลส่วนบุคคล", "Please accept the house rules and privacy notice"],
+  "gender is required": ["กรุณาเลือกเพศ", "Please choose gender"],
+  "Thai ID number is not valid": ["เลขบัตรประชาชนไม่ถูกต้อง", "Thai ID number is not valid"],
+  "entry date is required": ["กรุณาใส่วันที่เดินทางเข้าประเทศไทย", "Please enter the date you entered Thailand"],
+  "already reviewed": ["รายการนี้ตรวจไปแล้ว", "Already reviewed"],
+  "too many slips waiting for review": ["มีสลิปรอตรวจหลายรายการแล้ว กรุณารอเจ้าของตรวจ", "Several slips are waiting for review already"],
+  "please attach the slip": ["กรุณาแนบรูปสลิป", "Please attach the slip"],
+  "this slip was already sent": ["สลิปนี้ส่งไปแล้ว", "This slip was already sent"],
+  "invalid file": ["ไฟล์ไม่ถูกต้อง (รูปภาพหรือ PDF)", "Invalid file (image or PDF)"],
+  "file is too large": ["ไฟล์ใหญ่เกิน 3 MB", "File is larger than 3 MB"],
+  "file has no rows": ["ไฟล์ไม่มีข้อมูล หรือมากกว่า 2,000 แถว", "The file has no rows (or more than 2,000)"],
+  "file too large": ["ไฟล์ใหญ่เกิน 2 MB", "File is larger than 2 MB"],
+  "tick the confirmation box first": ["กรุณาติ๊กยืนยันก่อนนำเข้า", "Tick the confirmation box first"],
+  "unknown source": ["ไม่รู้จักประเภทข้อมูล", "Unknown data type"],
+  "this import is already finished": ["การนำเข้านี้เสร็จหรือยกเลิกไปแล้ว", "This import is already finished"],
+  "not found": ["ไม่พบรายการ", "Not found"],
+  link_invalid: ["ลิงก์หมดอายุ ถูกยกเลิก หรือไม่ถูกต้อง", "This link has expired, was revoked or is not valid"],
+  csv_invalid: ["อ่านไฟล์ CSV ไม่ได้ ตรวจหัวคอลัมน์ให้ตรงตัวอย่าง", "Could not read the CSV; check the column headers"],
   forbidden: ["คุณไม่มีสิทธิ์ทำรายการนี้", "You don't have permission for this"],
   "forbidden: guest details": ["คุณไม่มีสิทธิ์แก้ข้อมูลแขก", "You don't have permission to edit guest details"],
   rule_invalid: ["จำนวนหรือหลักการคำนวณไม่ถูกต้อง", "Invalid quantity or rule"],
@@ -80,6 +135,12 @@ export function errorText(e: string, lang: "th" | "en"): string {
     return pick([`ของในสต๊อกไม่พอ: ${e.split(": ")[1] ?? ""} (รับของเข้าหรือนับสต๊อกก่อน)`, `Not enough stock: ${e.split(": ")[1] ?? ""}`]);
   if (e.startsWith("lines (")) return pick(["ยอดรวมของแต่ละบรรทัดไม่เท่ากับยอดรวมใบเสร็จ", "Line totals don't add up to the receipt total"]);
   if (e.includes("one_booking_per_locker")) return pick(EXACT.one_booking_per_locker);
+  if (e.includes("no_overlap_daily_monthly"))
+    return pick(["ห้องนี้มีผู้เช่ารายเดือนหรือการจองรายวันในช่วงนั้นแล้ว (กันห้องซ้อน)", "This room already has a monthly tenant or a daily booking on those dates"]);
+  if (e.includes("one_live_bill_per")) return pick(["มีบิลของเดือนนี้แล้ว (กันออกบิลซ้ำ)", "A bill for this period already exists"]);
+  if (e.includes("one_live_slip_file")) return pick(EXACT["this slip was already sent"]);
+  if (e.startsWith("data changed since preview")) return pick(["ข้อมูลเปลี่ยนไปหลังดูตัวอย่าง กรุณาอัปโหลดไฟล์ใหม่เพื่อดูตัวอย่างอีกครั้ง", "Data changed since the preview; upload the file again"]);
+  if (e.startsWith("missing column: ")) return pick([`ไฟล์ไม่มีคอลัมน์ ${e.slice(16)} (ดูหัวคอลัมน์จากไฟล์ตัวอย่าง)`, `The file has no "${e.slice(16)}" column (see the sample file)`]);
   if (e.includes("no_double_booking"))
     return pick(["ห้องนี้มีการจองในช่วงวันนั้นแล้ว (กันจองซ้ำ)", "This room is already booked on those dates"]);
   return e;

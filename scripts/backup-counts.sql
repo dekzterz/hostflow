@@ -13,5 +13,16 @@ select t || '=' || n from (
   select 'stock_movements', count(*) from public.stock_movements union all
   select 'purchases', count(*) from public.purchases union all
   select 'tm30_reports', count(*) from public.tm30_reports union all
-  select 'audit_logs', count(*) from public.audit_logs
+  select 'audit_logs', count(*) from public.audit_logs union all
+  select 'leases', count(*) from public.leases union all
+  select 'lease_occupants', count(*) from public.lease_occupants union all
+  select 'meter_readings', count(*) from public.meter_readings union all
+  select 'invoices', count(*) from public.invoices union all
+  select 'invoice_lines', count(*) from public.invoice_lines union all
+  select 'payment_allocations', count(*) from public.payment_allocations union all
+  select 'deposit_ledger', count(*) from public.deposit_ledger union all
+  select 'secure_files', count(*) from public.secure_files union all
+  select 'checkin_submissions', count(*) from public.checkin_submissions union all
+  select 'payment_slips', count(*) from public.payment_slips union all
+  select 'room_occupancies', count(*) from public.room_occupancies
 ) x order by t;

@@ -293,6 +293,13 @@ do $$ declare lid uuid; r jsonb; begin
                    where x->>'stay_id' = lid::text and x->>'kind' = 'monthly') = 1, 'foreign monthly tenant appears on the TM.30 list');
   perform test.ok(test.err(format('select public.confirm_tm30_lease(%L, (select guest_id from public.lease_occupants where lease_id = %L), %L, now(), null)', lid, lid, ''))
     like '%reference%', 'TM.30 cannot be marked done without the official reference number');
+  perform public.save_tm30_info(lid, (select guest_id from public.lease_occupants where lease_id = lid),
+    '{"nationality":"MMR","passport_no":"MB998877","entry_date":"2026-11-20","visa_type":"Non-LA"}');
+  perform test.ok((select passport_last4 from public.guest_documents d join public.lease_occupants o on o.guest_id = d.guest_id where o.lease_id = lid) = '8877',
+    'owner can add passport details for a monthly tenant (stored encrypted, last 4 shown)');
+  perform test.ok(test.err(format('select public.save_tm30_info(%L, %L, %L)', lid,
+    (select guest_id from public.reservation_guests where reservation_id = test.get('res1')::uuid and is_primary), '{}')) like '%not in this booking%',
+    'cannot edit a person who is not on this lease');
   perform public.generate_bills('20000000-0000-0000-0000-00000000000a', '2026-12-01');
   perform public.issue_invoice((select id from public.invoices where lease_id = lid and period_month = '2026-12-01'));
   r := public.create_bill_link(lid, 60);

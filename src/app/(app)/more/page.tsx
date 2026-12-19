@@ -1,0 +1,55 @@
+import Link from "next/link";
+import { requireUser } from "@/lib/session";
+import { getT } from "@/lib/i18n";
+import { can } from "@/lib/perm";
+
+/** Everything that is not on the bottom bar, in one simple list. */
+export default async function More() {
+  const { properties } = await requireUser();
+  const { t } = await getT();
+  const prop = properties[0];
+  const groups: { title: string; items: { href: string; icon: string; th: string; en: string; hint: [string, string]; show: boolean }[] }[] = [
+    { title: t("เงิน", "Money"), items: [
+      { href: "/money", icon: "฿", th: "การเงิน", en: "Money", hint: ["รับเงิน ค่าใช้จ่าย รายเดือน", "Payments, expenses by month"], show: can(prop, "finance_view") },
+      { href: "/report", icon: "📊", th: "รายงานการเงิน", en: "Financial report", hint: ["ทั้งปี แยกรายวัน/รายเดือน", "Whole year, daily vs monthly"], show: can(prop, "finance_view") },
+      { href: "/deposits", icon: "🔒", th: "เงินประกัน", en: "Deposits", hint: ["ยอดที่ถือไว้ของผู้เช่าทุกห้อง", "Held for each tenant"], show: can(prop, "finance_view") },
+    ] },
+    { title: t("แขกและผู้เช่า", "Guests and tenants"), items: [
+      { href: "/tm30", icon: "🪪", th: "ตม.30 และเช็กอินออนไลน์", en: "TM.30 and online check-in", hint: ["ตรวจข้อมูลที่แขกกรอก สถานะรายคน", "Review guest data, status per person"], show: can(prop, "tm30") },
+    ] },
+    { title: t("งานประจำวัน", "Daily work"), items: [
+      { href: "/work", icon: "✓", th: "งาน", en: "Work", hint: ["ทำความสะอาด เตรียม Welcome Set", "Cleaning, Welcome Set"], show: true },
+      { href: "/stock", icon: "▤", th: "สต๊อก", en: "Stock", hint: ["ของใช้ รับเข้า นับสต๊อก", "Supplies, purchases, counts"], show: true },
+    ] },
+    { title: t("ข้อมูล", "Data"), items: [
+      { href: "/import", icon: "⇪", th: "นำเข้าข้อมูล", en: "Import data", hint: ["จากระบบเดิม ดูตัวอย่างก่อนบันทึก", "From the old system, preview first"], show: prop.role === "owner" },
+      { href: "/export", icon: "⇩", th: "ส่งออก / สำรองข้อมูล", en: "Export / backup", hint: ["ไฟล์ CSV เปิดใน Excel", "CSV files for Excel"], show: can(prop, "finance_view") },
+      { href: "/settings", icon: "⚙", th: "ตั้งค่า", en: "Settings", hint: ["ที่พัก ทีม ภาษา", "Property, team, language"], show: true },
+    ] },
+  ];
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold">{t("เมนู", "Menu")}</h1>
+      {groups.map((g) => {
+        const items = g.items.filter((i) => i.show);
+        if (!items.length) return null;
+        return (
+          <section key={g.title}>
+            <h2 className="mb-1 text-sm text-mute">{g.title}</h2>
+            <ul className="card divide-y divide-line p-0">
+              {items.map((i) => (
+                <li key={i.href}>
+                  <Link href={i.href} className="flex items-center gap-3 px-4 py-3">
+                    <span aria-hidden className="grid size-10 place-items-center rounded-xl bg-soft text-lg">{i.icon}</span>
+                    <span className="flex-1"><span className="block font-medium">{t(i.th, i.en)}</span><span className="block text-xs text-mute">{t(i.hint[0], i.hint[1])}</span></span>
+                    <span className="text-mute">›</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

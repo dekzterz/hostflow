@@ -46,9 +46,10 @@ export async function confirmAction(f: FormData) {
     const { error: up } = await supabase.storage.from("tm30").upload(path, file, { contentType: file.type, upsert: false });
     if (up) done(back, "evidence_upload_failed");
   }
-  const { error } = await supabase.rpc("confirm_tm30", {
-    p_reservation: res, p_guest: guest, p_reference: s(f, "reference"), p_reported_at: `${local}:00+07:00`, p_evidence: path,
-  });
+  const args = { p_guest: guest, p_reference: s(f, "reference"), p_reported_at: `${local}:00+07:00`, p_evidence: path };
+  const { error } = s(f, "kind") === "monthly"
+    ? await supabase.rpc("confirm_tm30_lease", { p_lease: res, ...args })
+    : await supabase.rpc("confirm_tm30", { p_reservation: res, ...args });
   done(back, error?.message);
 }
 
@@ -65,4 +66,25 @@ export async function revealPassportAction(guest: string): Promise<{ value?: str
   const { supabase } = await requireUser();
   const { data, error } = await supabase.rpc("reveal_passport", { p_guest: guest });
   return error ? { error: error.message } : { value: (data as string | null) ?? "" };
+}
+
+/** Approve or reject what a guest typed on the online check-in page. */
+export async function reviewCheckinAction(f: FormData) {
+  const id = s(f, "submission");
+  if (!UUID.test(id)) redirect("/tm30");
+  const approve = s(f, "approve") === "1";
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("checkin_review", { p_submission: id, p_approve: approve, p_reason: s(f, "reason") || null });
+  revalidatePath("/tm30");
+  redirect(`/tm30?${error ? `error=${encodeURIComponent(error.message)}` : "ok=1"}#inbox`);
+}
+
+/** A check-in photo (passport / ID) as a data URL, on request only. Each view is logged. */
+export async function viewPhotoAction(file: string): Promise<{ url?: string; error?: string }> {
+  if (!UUID.test(file)) return { error: "not found" };
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("file_get", { p_file: file });
+  if (error) return { error: error.message };
+  const d = data as { mime: string; data: string };
+  return { url: `data:${d.mime};base64,${d.data}` };
 }

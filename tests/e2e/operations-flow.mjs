@@ -44,7 +44,9 @@ await page.waitForURL(BASE + "/", { timeout: 15000 });
 const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 await sb.auth.signInWithPassword(owner);
 const propId = (await sb.rpc("my_properties")).data[0].property_id;
-ok(await page.getByRole("link", { name: "งาน", exact: true }).isVisible() && await page.getByRole("link", { name: "สต๊อก", exact: true }).isVisible(), "menu shows Work and Stock");
+await page.goto(BASE + "/more");
+ok(await page.getByRole("link", { name: /^งาน/ }).isVisible() && await page.getByRole("link", { name: /^สต๊อก/ }).isVisible(), "menu shows Work and Stock");
+await page.goto(BASE + "/");
 
 // 1. Opening stock
 await page.getByText("แตะที่นี่เพื่อนับสต๊อกตั้งต้น").click();

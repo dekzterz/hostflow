@@ -11,6 +11,8 @@ type Snap = {
   currency: string; received_on: string; reference: string | null;
   property: { name: string; legal_name: string | null; address: string | null; phone: string | null; tax_id: string | null; payee: string | null };
   stay: { rooms: string | null; check_in: string; check_out: string; nights: number } | null;
+  lease?: { room: string | null; bills: { number: string; period_month: string | null; amount: number }[] } | null;
+  backdated?: boolean;
 };
 
 const d = (v: string, lang: "th" | "en") =>
@@ -23,20 +25,28 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   const lang = sp.lang === "en" ? "en" : "th";
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const { supabase } = await requireUser();
-  const { data: rc } = await supabase.from("receipts").select("id,number,snapshot,voided_at,void_reason,payment_id,payments(reservation_id)").eq("id", id).maybeSingle();
+  const { data: rc } = await supabase.from("receipts").select("id,number,snapshot,voided_at,void_reason,payment_id,backdate_reason,payments(reservation_id,lease_id)").eq("id", id).maybeSingle();
   if (!rc) notFound();
   const s = rc.snapshot as Snap;
-  const resId = (rc.payments as unknown as { reservation_id: string | null } | null)?.reservation_id;
+  const pay = rc.payments as unknown as { reservation_id: string | null; lease_id: string | null } | null;
+  const resId = pay?.reservation_id;
+  const leaseId = pay?.lease_id;
+  const mname = (m: string) => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${m}T00:00:00Z`));
   const deposit = s.kind === "deposit";
   const what = s.stay
     ? t(`${deposit ? "มัดจำค่า" : "ค่า"}ที่พัก ห้อง ${s.stay.rooms ?? "-"} วันที่ ${d(s.stay.check_in, "th")} ถึง ${d(s.stay.check_out, "th")} (${s.stay.nights} คืน)`,
         `${deposit ? "Deposit for " : ""}Accommodation, room ${s.stay.rooms ?? "-"}, ${d(s.stay.check_in, "en")} – ${d(s.stay.check_out, "en")} (${s.stay.nights} night${s.stay.nights === 1 ? "" : "s"})`)
-    : label(PAY_KIND, s.kind, lang);
+    : s.lease
+      ? (deposit ? t(`เงินประกันการเช่า ห้อง ${s.lease.room ?? "-"}`, `Security deposit, room ${s.lease.room ?? "-"}`)
+        : t(`ค่าเช่าและค่าบริการ ห้อง ${s.lease.room ?? "-"}`, `Rent and charges, room ${s.lease.room ?? "-"}`) +
+          (s.lease.bills.length ? ` (${s.lease.bills.map((b) => `${b.number}${b.period_month ? ` ${mname(b.period_month)}` : ""}`).join(", ")})` : ""))
+      : label(PAY_KIND, s.kind, lang);
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 p-4 print:max-w-none print:p-0">
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
         {resId && <Link href={`/bookings/${resId}`} className="text-sm text-sage">← {t("กลับไปที่การจอง", "Back to booking")}</Link>}
+        {leaseId && <Link href={`/monthly/lease/${leaseId}`} className="text-sm text-sage">← {t("กลับไปที่ผู้เช่า", "Back to tenant")}</Link>}
         <div className="ml-auto flex gap-2">
           <Link href={`/receipt/${rc.id}?lang=${lang === "en" ? "th" : "en"}`} className="btn">{lang === "en" ? "ภาษาไทย" : "English"}</Link>
           <PrintButton label={t("พิมพ์ / บันทึกเป็น PDF", "Print / Save as PDF")} />

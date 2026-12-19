@@ -2,7 +2,18 @@ import Link from "next/link";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
-import { addDays } from "@/lib/booking";
+import { addDays, fmtMoney } from "@/lib/booking";
+
+type Overview = {
+  rooms: { total: number; daily: number; monthly: number; occupied_today: number; monthly_occupied: number; daily_occupied: number };
+  income: { monthly: number; daily: number; daily_channel_fee: number; other: number };
+  expenses: number;
+  cash_in: { monthly: number; daily: number; deposits_received: number; refunds: number };
+  receivable: { monthly: number; monthly_overdue: number; overdue_bills: number; daily: number };
+  unconfirmed_import: { bills: number; total: number };
+  deposits_held: number; drafts: number;
+  todo: { slips: number; checkins: number; tm30_overdue: number; leases_ending: number };
+};
 
 type BoardRow = { room_code: string; check_in_date: string; check_out_date: string; guests_count: number; prepared: boolean; status: string };
 type Level = { item_id: string; on_hand: number; reserved: number };
@@ -20,11 +31,15 @@ export default async function Home() {
     supabase.from("stock_counts").select("id").eq("property_id", prop.property_id).eq("is_opening", true).eq("status", "confirmed").limit(1),
   ]);
 
+  const { data: ov } = can(prop, "finance_view")
+    ? await supabase.rpc("building_overview", { p_property: prop.property_id, p_month: today })
+    : { data: null };
+  const o = ov as Overview | null;
   const { data: tm } = can(prop, "tm30")
-    ? await supabase.rpc("tm30_list", { p_property: prop.property_id, p_from: addDays(today, -1) })
+    ? await supabase.rpc("tm30_people", { p_property: prop.property_id, p_from: addDays(today, -1) })
     : { data: [] };
-  const tmOpen = ((tm ?? []) as { status: string; check_in_date: string; booking_status: string }[])
-    .filter((x) => x.status !== "reported" && (x.booking_status === "checked_in" || x.check_in_date <= addDays(today, 1)));
+  const tmOpen = ((tm ?? []) as { status: string; check_in: string; arrived_at: string | null }[])
+    .filter((x) => x.status !== "reported" && (x.arrived_at !== null || x.check_in <= addDays(today, 1)));
   const tmLate = tmOpen.filter((x) => x.status === "overdue").length;
   const rows = (board ?? []) as BoardRow[];
   const arrivals = rows.filter((r) => r.check_in_date === today && r.status !== "cancelled");
@@ -38,6 +53,41 @@ export default async function Home() {
         <p className="text-sm text-mute">{dateLabel}</p>
         <h1 className="text-2xl font-semibold">{t("วันนี้", "Today")}</h1>
       </div>
+
+      {o && (
+        <section className="space-y-3" aria-label={t("ภาพรวมอาคาร", "Building overview")}>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="card p-3"><div className="text-xs text-mute">{t("มีคนพักวันนี้", "Occupied today")}</div><div className="text-2xl font-semibold">{o.rooms.occupied_today}/{o.rooms.total}</div></div>
+            <div className="card p-3"><div className="text-xs text-mute">{t("รายเดือน", "Monthly")}</div><div className="text-2xl font-semibold">{o.rooms.monthly_occupied}/{o.rooms.monthly}</div></div>
+            <div className="card p-3"><div className="text-xs text-mute">{t("รายวัน", "Daily")}</div><div className="text-2xl font-semibold">{o.rooms.daily_occupied}/{o.rooms.daily}</div></div>
+          </div>
+          <div className="card space-y-2 text-sm">
+            <h2 className="font-semibold">{t("เดือนนี้ทั้งอาคาร", "This month, whole building")}</h2>
+            <dl className="grid grid-cols-2 gap-2">
+              <div className="rounded-xl bg-sage2 p-3"><dt className="text-xs">{t("รายได้ (ค่าเช่า+ห้องรายวัน)", "Income (rent + daily)")}</dt><dd className="text-lg font-semibold">฿{fmtMoney(Number(o.income.monthly) + Number(o.income.daily) + Number(o.income.other))}</dd>
+                <dd className="text-xs text-mute">{t("รายเดือน", "monthly")} {fmtMoney(o.income.monthly)} · {t("รายวัน", "daily")} {fmtMoney(o.income.daily)}</dd></div>
+              <div className="rounded-xl bg-soft p-3"><dt className="text-xs">{t("ค่าใช้จ่าย", "Expenses")}</dt><dd className="text-lg font-semibold">฿{fmtMoney(o.expenses)}</dd></div>
+              <div className="rounded-xl bg-soft p-3"><dt className="text-xs">{t("เงินที่รับจริง", "Cash received")}</dt><dd className="text-lg font-semibold">฿{fmtMoney(Number(o.cash_in.monthly) + Number(o.cash_in.daily))}</dd>
+                <dd className="text-xs text-mute">{t("ไม่รวมเงินประกัน", "excl. deposits")}</dd></div>
+              <Link href="/monthly" className={`rounded-xl p-3 ${Number(o.receivable.monthly_overdue) > 0 ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn"}`}><dt className="text-xs">{t("ค้างรับ", "Still to collect")}</dt><dd className="text-lg font-semibold">฿{fmtMoney(Number(o.receivable.monthly) + Number(o.receivable.daily))}</dd>
+                <dd className="text-xs">{t("เลยกำหนด", "overdue")} {fmtMoney(o.receivable.monthly_overdue)} ({o.receivable.overdue_bills})</dd></Link>
+            </dl>
+            <Link href="/deposits" className="flex justify-between rounded-xl border border-line p-3"><span>{t("เงินประกันที่ถืออยู่ (ไม่ใช่รายได้)", "Deposits held (not income)")}</span><b>฿{fmtMoney(o.deposits_held)}</b></Link>
+            {o.unconfirmed_import.bills > 0 && (
+              <p className="rounded-xl bg-warn-bg p-2 text-warn">{t(`บิลนำเข้าจากระบบเดิมที่ยังไม่ยืนยัน ${o.unconfirmed_import.bills} ใบ ฿${fmtMoney(o.unconfirmed_import.total)} (ยังไม่นับเป็นยอดค้างรับ)`, `${o.unconfirmed_import.bills} unconfirmed imported bill(s), ฿${fmtMoney(o.unconfirmed_import.total)} (not counted as owed)`)}</p>
+            )}
+            <Link href="/report" className="block text-right text-sage">{t("รายงานการเงินทั้งปี ›", "Yearly report ›")}</Link>
+          </div>
+          {(o.todo.slips + o.todo.checkins + o.todo.leases_ending + o.drafts) > 0 && (
+            <ul className="card space-y-1 text-sm">
+              {o.todo.slips > 0 && <li><Link href="/monthly/slips" className="text-warn">💳 {t(`สลิปรอตรวจ ${o.todo.slips} รายการ ›`, `${o.todo.slips} slip(s) to check ›`)}</Link></li>}
+              {o.todo.checkins > 0 && <li><Link href="/tm30" className="text-warn">🪪 {t(`ข้อมูลเช็กอินออนไลน์รอตรวจ ${o.todo.checkins} รายการ ›`, `${o.todo.checkins} online check-in(s) to review ›`)}</Link></li>}
+              {o.drafts > 0 && <li><Link href={`/monthly/bills?month=${today.slice(0, 7)}`}>🧾 {t(`บิลร่างยังไม่ออก ${o.drafts} ใบ ›`, `${o.drafts} draft bill(s) not issued ›`)}</Link></li>}
+              {o.todo.leases_ending > 0 && <li><Link href="/monthly">📅 {t(`สัญญาจะหมด/ย้ายออกใน 30 วัน ${o.todo.leases_ending} ห้อง ›`, `${o.todo.leases_ending} lease(s) ending within 30 days ›`)}</Link></li>}
+            </ul>
+          )}
+        </section>
+      )}
 
       {!opening?.length && (
         <Link href="/stock/count" className="block rounded-2xl bg-warn-bg p-4 text-sm text-warn">
@@ -95,8 +145,8 @@ export default async function Home() {
 
       <p className="text-xs text-mute">
         {t(
-          "เวอร์ชัน Phase 1: การจอง ปฏิทิน งานประจำวัน สต๊อก การเงิน ใบเสร็จ และ ตม.30",
-          "Phase 1 build: bookings, calendar, daily work, stock, money, receipts and TM.30.",
+          "เวอร์ชัน Phase 2A (ทดลอง): ห้องรายวัน + รายเดือน บิล เงินประกัน เช็กอินออนไลน์ ตม.30 และนำเข้าข้อมูล",
+          "Phase 2A build (test): daily + monthly rooms, bills, deposits, online check-in, TM.30 and import.",
         )}
       </p>
     </div>

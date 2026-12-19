@@ -32,7 +32,7 @@ for (const next of ["2. ห้องพัก", "3. Locker และจักร
 }
 await page.click("button.btn-primary");
 await page.waitForURL(BASE + "/", { timeout: 15000 });
-ok(await page.getByRole("link", { name: "การจอง" }).isVisible(), "bottom menu shows Bookings and Calendar for the owner");
+ok(await page.getByRole("link", { name: "รายวัน" }).isVisible() && await page.getByRole("link", { name: "ปฏิทิน" }).isVisible(), "bottom menu shows Bookings and Calendar for the owner");
 
 const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 await sb.auth.signInWithPassword(owner);

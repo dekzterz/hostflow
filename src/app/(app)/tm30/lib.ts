@@ -7,6 +7,17 @@ export type Tm30Row = {
   reference_no: string | null; reported_at: string | null; evidence_path: string | null; confirmed_at: string | null;
 };
 
+/** One person from tm30_people (daily guest or monthly tenant). */
+export type Tm30Person = {
+  kind: "daily" | "monthly"; stay_id: string; guest_id: string; full_name: string;
+  first_name: string | null; middle_name: string | null; last_name: string | null; gender: string | null; birth_date: string | null;
+  nationality: string | null; room: string | null; check_in: string; check_out: string | null;
+  arrived_at: string | null; due_at: string | null; status: "waiting_info" | "ready" | "overdue" | "reported";
+  passport_last4: string | null; issuing_country: string | null; visa_type: string | null; entry_date: string | null;
+  point_of_entry: string | null; arrival_card_no: string | null; stay_permitted_until: string | null;
+  reference_no: string | null; reported_at: string | null; evidence_path: string | null; confirmed_at: string | null;
+};
+
 export const TM30_STATUS: Record<string, [string, string, string]> = {
   waiting_info: ["รอข้อมูลแขก", "Waiting for guest info", "bg-warn-bg text-warn"],
   ready: ["พร้อมแจ้ง", "Ready to report", "bg-sage2 text-ink"],

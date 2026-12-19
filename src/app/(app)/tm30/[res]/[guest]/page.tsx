@@ -7,7 +7,7 @@ import { Notice } from "@/components/Notice";
 import { addDays, fmtDate } from "@/lib/booking";
 import { confirmAction, saveInfoAction } from "../../actions";
 import { RevealPassport } from "../../RevealPassport";
-import { TM30_STATUS, dt, dueText, type Tm30Row } from "../../lib";
+import { TM30_STATUS, dt, dueText, type Tm30Person } from "../../lib";
 
 export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm30/[res]/[guest]">) {
   const { res, guest } = await params;
@@ -16,8 +16,8 @@ export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm
   const { t, lang } = await getT();
   const prop = properties[0];
   if (!can(prop, "tm30")) return <p className="card">{t("คุณไม่มีสิทธิ์ดูข้อมูล ตม.30", "You don't have TM.30 permission")}</p>;
-  const { data } = await supabase.rpc("tm30_list", { p_property: prop.property_id, p_from: "2000-01-01" });
-  const r = ((data ?? []) as Tm30Row[]).find((x) => x.reservation_id === res && x.guest_id === guest);
+  const { data } = await supabase.rpc("tm30_people", { p_property: prop.property_id, p_from: "2000-01-01" });
+  const r = ((data ?? []) as Tm30Person[]).find((x) => x.stay_id === res && x.guest_id === guest);
   if (!r) notFound();
   const st = TM30_STATUS[r.status];
   const { data: p } = await supabase.from("properties").select("tm30_portal_url").eq("id", prop.property_id).single();
@@ -31,17 +31,17 @@ export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm
       <div className="flex items-start justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold">{r.full_name}</h1>
-          <p className="text-sm text-mute">{t("ห้อง", "Room")} {r.rooms} · {fmtDate(r.check_in_date, lang, { dateStyle: "medium" })} → {fmtDate(r.check_out_date, lang, { dateStyle: "medium" })}</p>
+          <p className="text-sm text-mute">{r.kind === "monthly" ? t("รายเดือน", "Monthly") : t("รายวัน", "Daily")} · {t("ห้อง", "Room")} {r.room} · {fmtDate(r.check_in, lang, { dateStyle: "medium" })}{r.check_out ? ` → ${fmtDate(r.check_out, lang, { dateStyle: "medium" })}` : ""}</p>
         </div>
         <span className={`shrink-0 rounded-full px-3 py-1 text-sm ${st[2]}`}>{lang === "en" ? st[1] : st[0]}</span>
       </div>
       <Notice sp={sp} lang={lang} />
 
       <section className="card space-y-1 text-sm">
-        <div className="flex justify-between"><span className="text-mute">{t("เช็กอินจริง", "Actual check-in")}</span><span>{r.actual_check_in_at ? dt(r.actual_check_in_at, lang) : t("ยังไม่เช็กอิน", "Not checked in")}</span></div>
+        <div className="flex justify-between"><span className="text-mute">{r.kind === "monthly" ? t("วันรับกุญแจ", "Key hand-over") : t("เช็กอินจริง", "Actual check-in")}</span><span>{r.arrived_at ? dt(r.arrived_at, lang) : t("ยังไม่เข้าพัก", "Not arrived yet")}</span></div>
         <div className="flex justify-between"><span className="text-mute">{t("ต้องแจ้งภายใน", "Report by")}</span><span>{r.due_at ? dt(r.due_at, lang) : "-"}</span></div>
         {r.status !== "reported" && <p className={r.status === "overdue" ? "font-medium text-bad" : "text-mute"}>⏱ {dueText(r.due_at, lang)}</p>}
-        <Link href={`/bookings/${r.reservation_id}`} className="text-sage">{t("ดูการจอง ›", "Open booking ›")}</Link>
+        <Link href={r.kind === "monthly" ? `/monthly/lease/${r.stay_id}` : `/bookings/${r.stay_id}`} className="text-sage">{r.kind === "monthly" ? t("ดูสัญญาเช่า ›", "Open lease ›") : t("ดูการจอง ›", "Open booking ›")}</Link>
       </section>
 
       <section className="card space-y-3 text-sm">
@@ -58,7 +58,7 @@ export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm
         <details open={r.status === "waiting_info"} className="rounded-xl border border-line p-3">
           <summary className="cursor-pointer font-medium">{t("แก้ไขข้อมูล", "Edit details")}</summary>
           <form action={saveInfoAction} className="mt-2 space-y-2">
-            <input type="hidden" name="res" value={r.reservation_id} /><input type="hidden" name="guest" value={r.guest_id} />
+            <input type="hidden" name="res" value={r.stay_id} /><input type="hidden" name="kind" value={r.kind} /><input type="hidden" name="guest" value={r.guest_id} />
             <div className="grid grid-cols-2 gap-2">
               <div><label className="label" htmlFor="nationality">{t("สัญชาติ (3 ตัวอักษร)", "Nationality (3 letters)")}</label>
                 <input id="nationality" name="nationality" maxLength={3} className="field uppercase" placeholder="DEU" defaultValue={r.nationality ?? ""} /></div>
@@ -105,7 +105,7 @@ export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm
         <details open={!r.confirmed_at} className="rounded-xl border border-line p-3">
           <summary className="cursor-pointer font-medium">{r.confirmed_at ? t("แก้ไขผลการแจ้ง", "Correct the record") : t("ยืนยันว่าแจ้งแล้ว", "Confirm reported")}</summary>
           <form action={confirmAction} className="mt-2 space-y-2">
-            <input type="hidden" name="res" value={r.reservation_id} /><input type="hidden" name="guest" value={r.guest_id} />
+            <input type="hidden" name="res" value={r.stay_id} /><input type="hidden" name="kind" value={r.kind} /><input type="hidden" name="guest" value={r.guest_id} />
             <div><label className="label" htmlFor="reference">{t("เลขอ้างอิงจากระบบ ตม. (จำเป็น)", "Official reference number (required)")}</label>
               <input id="reference" name="reference" className="field" required defaultValue={r.reference_no ?? ""} autoComplete="off" /></div>
             <div><label className="label" htmlFor="reported_at">{t("วันเวลาที่แจ้ง", "Reported at")}</label>

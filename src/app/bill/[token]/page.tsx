@@ -1,0 +1,26 @@
+import type { Metadata } from "next";
+import { createClient } from "@/lib/supabase/server";
+import { getLang } from "@/lib/i18n";
+import { BillView, type BillData } from "./BillView";
+
+export const metadata: Metadata = { title: "My bill", robots: { index: false, follow: false }, referrer: "no-referrer" };
+
+/** Public page for a tenant (no account): bills of their own room only, pay-to accounts, attach a slip. */
+export default async function BillPage({ params, searchParams }: PageProps<"/bill/[token]">) {
+  const { token } = await params;
+  const sp = await searchParams;
+  const lang = sp.lang === "en" ? "en" : sp.lang === "th" ? "th" : await getLang();
+  const supabase = await createClient();
+  const { data } = /^[A-Za-z0-9_-]{20,100}$/.test(token) ? await supabase.rpc("bill_open", { p_token: token }) : { data: { ok: false } };
+  const bill = data as BillData & { ok: boolean };
+  return (
+    <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">
+      {bill?.ok ? <BillView token={token} data={bill} initialLang={lang} /> : (
+        <div className="card space-y-2 text-center">
+          <h1 className="text-xl font-semibold">ลิงก์นี้ใช้ไม่ได้ · This link can&apos;t be used</h1>
+          <p className="text-sm text-mute">ลิงก์หมดอายุหรือถูกยกเลิก กรุณาขอลิงก์ใหม่จากเจ้าของหอ<br />The link has expired or was revoked. Please ask the owner for a new one.</p>
+        </div>
+      )}
+    </main>
+  );
+}

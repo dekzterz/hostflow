@@ -39,7 +39,8 @@ await page.waitForURL(BASE + "/", { timeout: 15000 });
 const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 await sb.auth.signInWithPassword(owner);
 const propId = (await sb.rpc("my_properties")).data[0].property_id;
-ok(await page.getByRole("link", { name: "การเงิน", exact: true }).isVisible(), "owner sees the Money menu");
+await page.goto(BASE + "/more");
+ok(await page.getByRole("link", { name: /^การเงิน/ }).isVisible(), "owner sees the Money menu");
 
 // 1. Direct booking, 1 night, 2,400.50
 const room101 = (await sb.from("rooms").select("id").eq("property_id", propId).eq("code", "101").single()).data.id;
@@ -136,7 +137,8 @@ await hp.goto(BASE + "/login");
 await hp.fill("#email", helper.email); await hp.fill("#password", helper.password);
 await hp.click("button.btn-primary");
 await hp.waitForURL(BASE + "/", { timeout: 15000 });
-ok(await hp.getByRole("link", { name: "การเงิน", exact: true }).count() === 0, "housekeeping has no Money menu");
+await hp.goto(BASE + "/more");
+ok(await hp.getByRole("link", { name: /^การเงิน/ }).count() === 0, "housekeeping has no Money menu");
 await hp.goto(BASE + "/money");
 ok(await hp.getByText("คุณไม่มีสิทธิ์ดูข้อมูลการเงิน").isVisible(), "housekeeping cannot open the money page");
 ok((await hp.request.get(`${BASE}/money/export?month=${month}&kind=payments`)).status() === 403, "housekeeping cannot download CSV");
