@@ -22,16 +22,17 @@ export async function GET(req: Request) {
 
   if (kind === "payments") {
     const { data, error } = await supabase.from("payments")
-      .select("received_on,kind,method,amount,reference,voided_at,void_reason,reservations(channel,check_in_date,check_out_date,reservation_rooms(rooms(code))),receipts(number,voided_at)")
+      .select("received_on,kind,method,amount,deposit_offset,reference,voided_at,void_reason,leases(lease_no,rooms(code)),reservations(channel,check_in_date,check_out_date,reservation_rooms(rooms(code))),receipts(number,voided_at)")
       .eq("property_id", prop.property_id).gte("received_on", m0).lt("received_on", m1).order("received_on");
     if (error) return new Response(error.message, { status: 500 });
-    rows = [["date", "type", "method", "amount_thb", "signed_amount_thb", "reference", "receipt_no", "room", "check_in", "check_out", "channel", "voided", "void_reason"]];
+    rows = [["date", "type", "method", "amount_thb", "signed_amount_thb", "reference", "receipt_no", "room", "check_in", "check_out", "channel", "voided", "void_reason", "lease_no", "from_deposit"]];
     for (const p of data ?? []) {
+      const l = p.leases as unknown as { lease_no: string; rooms: { code: string } | null } | null;
       const r = p.reservations as unknown as { channel: string; check_in_date: string; check_out_date: string; reservation_rooms: { rooms: { code: string } | null }[] } | null;
       const rc = (p.receipts as unknown as { number: string; voided_at: string | null }[]).find((x) => !x.voided_at);
-      rows.push([p.received_on, p.kind, p.method, Number(p.amount).toFixed(2), p.voided_at ? "0.00" : ((p.kind === "refund" ? -1 : 1) * Number(p.amount)).toFixed(2),
-        p.reference, rc?.number ?? null, r?.reservation_rooms.map((x) => x.rooms?.code).join(" ") ?? null, r?.check_in_date ?? null, r?.check_out_date ?? null,
-        r?.channel ?? null, p.voided_at ? "yes" : "", p.void_reason]);
+      rows.push([p.received_on, p.kind, p.method, Number(p.amount).toFixed(2), p.voided_at || p.deposit_offset ? "0.00" : ((p.kind === "refund" ? -1 : 1) * Number(p.amount)).toFixed(2),
+        p.reference, rc?.number ?? null, r?.reservation_rooms.map((x) => x.rooms?.code).join(" ") ?? l?.rooms?.code ?? null, r?.check_in_date ?? null, r?.check_out_date ?? null,
+        r?.channel ?? (l ? "monthly" : null), p.voided_at ? "yes" : "", p.void_reason, l?.lease_no ?? null, p.deposit_offset ? "yes" : ""]);
     }
   } else if (kind === "expenses") {
     const { data, error } = await supabase.from("transactions").select("occurred_on,category,amount,note,purchase_id,voided_at,void_reason")

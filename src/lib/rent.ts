@@ -31,7 +31,7 @@ export const DEPOSIT_ENTRY: Record<string, [string, string]> = {
   received: ["รับเงิน", "Received"],
   deduct: ["หักชำระบิล", "Deducted to a bill"],
   refund: ["คืนผู้เช่า", "Refunded"],
-  forfeit: ["ยึดเป็นรายได้", "Kept as income"],
+  forfeit: ["หักเป็นรายได้ (ทำความสะอาด/เสียหาย/ยึด)", "Kept as income (cleaning/damage/forfeit)"],
   reversal: ["ยกเลิกรายการ", "Reversal"],
 };
 export const LINE_KIND: Record<string, [string, string]> = {

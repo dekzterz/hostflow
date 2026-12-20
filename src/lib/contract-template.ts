@@ -50,7 +50,10 @@ export function contractClauses(d: ContractData): { title: string; body: string[
         : `ในวันทำสัญญานี้ ผู้เช่าได้วางเงินประกันจำนวน ${dep} ให้แก่ผู้ให้เช่า เงินประกันดังกล่าว เมื่อสัญญาสิ้นสุดลงไม่ว่ากรณีใด ๆ หากผู้เช่าไม่ได้ติดค้างชำระค่าเช่า หรือก่อความเสียหายใด ๆ แก่ผู้ให้เช่า ผู้ให้เช่าคืนเงินจำนวนดังกล่าวให้แก่ผู้เช่า แต่หากผู้เช่ายังค้างชำระค่าเช่าหรือก่อความเสียหายใด ๆ ให้แก่ผู้ให้เช่า ผู้เช่ายินยอมให้ผู้ให้เช่านำค่าเช่าที่ค้างชำระหรือค่าเสียหายมาหักจากเงินประกันดังกล่าวได้ และหากเงินดังกล่าวไม่พอ ผู้เช่ายังจะต้องรับผิดชดใช้แก่ผู้ให้เช่าจนครบ`] },
       { title: "ระเบียบอพาร์ทเมนท์", body: ["ผู้เช่าจะต้องปฏิบัติตามระเบียบหอพักที่ผู้ให้เช่าได้กำหนดไว้ หรือจะได้กำหนดไว้เป็นคราว ๆ เพื่อความเรียบร้อย และปลอดภัยของผู้เช่าทุกคน และให้ถือว่าระเบียบดังกล่าวเป็นส่วนหนึ่งของสัญญาเช่านี้ด้วย"] },
       { title: "ค่าน้ำประปา ค่ากระแสไฟฟ้า", body: [
-        "ผู้เช่าจะต้องชำระค่าน้ำประปาและค่ากระแสไฟฟ้าให้แก่ผู้ให้เช่าตามจำนวนที่ใช้ในแต่ละเดือนตามมาตรวัดที่ได้ติดตั้งไว้ โดยมีอัตราดังนี้",
+        d.waterMode === "metered"
+          ? "ผู้เช่าจะต้องชำระค่าน้ำประปาและค่ากระแสไฟฟ้าให้แก่ผู้ให้เช่าตามจำนวนที่ใช้ในแต่ละเดือนตามมาตรวัดที่ได้ติดตั้งไว้ โดยมีอัตราดังนี้"
+          // water is per person / flat / not charged: only electricity goes by the meter
+          : "ผู้เช่าจะต้องชำระค่าน้ำประปาและค่ากระแสไฟฟ้าให้แก่ผู้ให้เช่าเป็นรายเดือน โดยค่ากระแสไฟฟ้าคิดตามจำนวนหน่วยที่ใช้ตามมาตรวัดที่ได้ติดตั้งไว้ โดยมีอัตราดังนี้",
         `(1) ${water}`,
         `(2) ค่ากระแสไฟฟ้า หน่วยละ ${d.electric !== null ? `${money(d.electric)} บาท (${bahtText(d.electric)})` : BLANK}`,
         `ค่าน้ำประปาและค่ากระแสไฟฟ้านี้ ผู้ให้เช่าจะแจ้งให้ผู้เช่าทราบภายในทุกวันที่ ${d.utilityNoticeDay ?? BLANK} ของทุกเดือน และให้ผู้เช่าชำระเงินดังกล่าวพร้อมกับชำระเงินค่าเช่าล่วงหน้าในแต่ละเดือน`,
@@ -83,7 +86,8 @@ export function contractClauses(d: ContractData): { title: string; body: string[
       : `On signing, the Tenant pays a security deposit of ${depEn}. It is returned when the agreement ends if no rent is owed and no damage was caused; otherwise the Landlord may deduct unpaid rent or damage from it, and the Tenant remains liable for any shortfall.`] },
     { title: "House rules", body: ["The Tenant shall follow the house rules set by the Landlord from time to time; they form part of this agreement."] },
     { title: "Water and electricity", body: [
-      "The Tenant pays for water and electricity used each month as follows:",
+      d.waterMode === "metered" ? "The Tenant pays for water and electricity used each month, by the installed meters, as follows:"
+        : "The Tenant pays for water and electricity each month as follows (electricity by the installed meter):",
       `(1) ${water}`, `(2) Electricity: ${d.electric !== null ? `${money(d.electric)} baht` : BLANK} per unit`,
       `The Landlord notifies the charges by day ${d.utilityNoticeDay ?? BLANK} of each month; they are paid together with the next month's rent. Rates may change with the Provincial Waterworks and Provincial Electricity Authority rates.`,
     ] },

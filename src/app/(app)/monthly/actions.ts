@@ -206,13 +206,14 @@ export async function depositAction(f: FormData) {
   const amt = parseMoney(s(f, "amount"));
   if (!amt) done(back, "money_invalid");
   const op = s(f, "op");
-  const fn = { receive: "deposit_receive", deduct: "deposit_deduct", refund: "deposit_refund", forfeit: "deposit_forfeit" }[op];
+  // "charge" = cleaning / damage taken from the deposit without a bill (kept as other income)
+  const fn = { receive: "deposit_receive", deduct: "deposit_deduct", refund: "deposit_refund", forfeit: "deposit_forfeit", charge: "deposit_forfeit" }[op];
   if (!fn) done(back, "not found");
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc(fn, {
     p_lease: id(f, "lease"),
     p: { amount: amt, kind: s(f, "kind") || "security", method: s(f, "method"), received_on: s(f, "date"), entry_date: s(f, "date"),
-         invoice_id: s(f, "invoice_id") || null, note: s(f, "note"), idempotency_key: s(f, "idem") },
+         invoice_id: s(f, "invoice_id") || null, note: s(f, "note"), idempotency_key: s(f, "idem"), charge: op === "charge" },
   });
   done(back, error?.message);
 }

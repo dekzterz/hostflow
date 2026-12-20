@@ -33,7 +33,7 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
   const [{ data: bills }, { data: pays }, { data: dep }, { data: ledger }, { data: blinks }, { data: clinks }] = await Promise.all([
     fin ? supabase.from("invoice_balances").select("invoice_id,invoice_no,period_month,kind,status,total,paid,balance,due_date,overdue,source").eq("lease_id", id).order("period_month", { ascending: false }) : Promise.resolve({ data: [] }),
     fin ? supabase.from("payments").select("id,kind,method,amount,received_on,reference,note,voided_at,void_reason,deposit_offset").eq("lease_id", id).order("received_on", { ascending: false }) : Promise.resolve({ data: [] }),
-    fin ? supabase.from("deposit_balances").select("kind,balance,received,deducted,refunded").eq("lease_id", id) : Promise.resolve({ data: [] }),
+    fin ? supabase.from("deposit_balances").select("kind,balance,received,deducted,refunded,forfeited").eq("lease_id", id) : Promise.resolve({ data: [] }),
     fin ? supabase.from("deposit_ledger").select("id,kind,entry,delta,entry_date,note,reverses_id").eq("lease_id", id).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
     fin ? supabase.from("bill_links").select("id,expires_at,revoked_at,opened_at,created_at").eq("lease_id", id).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
     tm ? supabase.from("checkin_links").select("id,expires_at,revoked_at,submissions,max_submissions,created_at").eq("lease_id", id).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
@@ -292,7 +292,7 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
       {fin && (
         <section className="card space-y-2 text-sm" id="deposit">
           <div className="flex justify-between"><h2 className="font-semibold">{t("เงินประกัน (ไม่ใช่รายได้)", "Deposit (not income)")}</h2><b>฿{fmtMoney(depTotal)}</b></div>
-          <p className="text-xs text-mute">{t("ตามสัญญา", "Agreed")} {pending.has("deposit_amount") ? pend : `฿${fmtMoney(l.deposit_amount)}`}{(dep ?? []).map((d) => ` · ${pick(DEPOSIT_KIND, d.kind, lang)} ${t("รับ", "in")} ${fmtMoney(d.received)} ${t("หัก", "ded.")} ${fmtMoney(d.deducted)} ${t("คืน", "ref.")} ${fmtMoney(d.refunded)}`).join("")}</p>
+          <p className="text-xs text-mute">{t("ตามสัญญา", "Agreed")} {pending.has("deposit_amount") ? pend : `฿${fmtMoney(l.deposit_amount)}`}{(dep ?? []).map((d) => ` · ${pick(DEPOSIT_KIND, d.kind, lang)} ${t("รับ", "in")} ${fmtMoney(d.received)} ${t("หัก", "ded.")} ${fmtMoney(Number(d.deducted) + Number(d.forfeited ?? 0))} ${t("คืน", "ref.")} ${fmtMoney(d.refunded)}`).join("")}</p>
           {(ledger ?? []).length > 0 && (
             <ul className="divide-y divide-line">
               {(ledger ?? []).map((e) => (
@@ -322,7 +322,8 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
                 <input type="hidden" name="back" value={back} /><input type="hidden" name="lease" value={id} /><input type="hidden" name="idem" value={idem} />
                 <select name="op" className="field" aria-label={t("รายการ", "Action")}>
                   <option value="receive">{t("รับเงินประกัน", "Receive")}</option>
-                  <option value="deduct">{t("หักชำระบิล", "Deduct to a bill")}</option>
+                  <option value="charge">{t("หักค่าทำความสะอาด/ค่าเสียหาย (ไม่ต้องมีบิล)", "Cleaning / damage charge (no bill)")}</option>
+                  <option value="deduct">{t("หักชำระบิล (ต้องเลือกบิล)", "Deduct to a bill (choose bill)")}</option>
                   <option value="refund">{t("คืนผู้เช่า", "Refund")}</option>
                   <option value="forfeit">{t("ยึดเป็นรายได้", "Keep as income")}</option>
                 </select>

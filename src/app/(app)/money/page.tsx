@@ -9,7 +9,7 @@ import { voidExpenseAction } from "./actions";
 
 type Report = {
   month: string;
-  cash: { received: number; refunded: number; expenses: number; net: number };
+  cash: { received: number; refunded: number; deposits_in?: number; deposits_out?: number; expenses: number; net: number };
   expenses_by_category: Record<string, number>;
   stays: {
     bookings: number; no_show: number; missing_price: number; room_nights: number; available_room_nights: number;
@@ -70,12 +70,14 @@ export default async function Money({ searchParams }: PageProps<"/money">) {
       <section className="card space-y-2">
         <h2 className="font-semibold">{t("เงินเข้า–ออกจริงในเดือนนี้", "Cash in and out this month")}</h2>
         <dl className="grid grid-cols-2 gap-2 text-sm">
-          <Tile k={t("รับเงิน", "Received")} v={r.cash.received} />
+          <Tile k={t("รับเงิน (ค่าเช่า/บิล/การจอง)", "Received (rent, bills, bookings)")} v={r.cash.received} />
           <Tile k={t("คืนเงิน", "Refunded")} v={r.cash.refunded} neg />
+          <Tile k={t("รับเงินประกัน", "Deposits received")} v={Number(r.cash.deposits_in ?? 0)} />
+          <Tile k={t("คืนเงินประกัน", "Deposits returned")} v={Number(r.cash.deposits_out ?? 0)} neg />
           <Tile k={t("ค่าใช้จ่าย", "Expenses")} v={r.cash.expenses} neg />
-          <Tile k={t("คงเหลือสุทธิ", "Net")} v={r.cash.net} strong />
+          <Tile k={t("เงินสดสุทธิ", "Net cash")} v={r.cash.net} strong />
         </dl>
-        <p className="text-xs text-mute">{t("นับตามวันที่เงินเข้าหรือจ่ายจริง รายการที่ยกเลิกไม่นับรวม", "Counted by the date money actually moved. Voided entries are left out.")}</p>
+        <p className="text-xs text-mute">{t("นับตามวันที่เงินเข้าหรือจ่ายจริง รายการที่ยกเลิกไม่นับรวม เงินประกันแยกไว้ ไม่นับเป็นรายรับ แต่นับในเงินสดสุทธิ เพราะเป็นเงินที่เข้า–ออกจริง การหักบิลจากเงินประกันไม่นับซ้ำ", "Counted by the date money actually moved. Voided entries are left out. Deposits are shown apart and are not income, but they are in net cash because the money really moved. A bill paid from the deposit is not counted again.")}</p>
       </section>
 
       <section className="card space-y-2 text-sm">
