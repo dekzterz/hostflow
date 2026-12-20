@@ -34,7 +34,7 @@ export default async function Report({ searchParams }: PageProps<"/report">) {
       </div>
       <div className="grid grid-cols-2 gap-2 text-sm">
         <div className="card p-3"><div className="text-xs text-mute">{t("รายได้สุทธิ (หลังค่าธรรมเนียม Airbnb)", "Net income (after Airbnb fees)")}</div><b className="text-lg">฿{fmtMoney(sum(inc))}</b>
-          <div className="text-xs text-mute">{t("รายเดือน", "monthly")} {fmtMoney(sum((m) => n(m.income.monthly)))} · {t("รายวัน", "daily")} {fmtMoney(sum((m) => n(m.income.daily) - n(m.income.daily_channel_fee)))}</div></div>
+          <div className="text-xs text-mute">{t("รายเดือน", "monthly")} {fmtMoney(sum((m) => n(m.income.monthly)))} · {t("รายวัน", "daily")} {fmtMoney(sum((m) => n(m.income.daily) - n(m.income.daily_channel_fee)))} · {t("อื่น ๆ", "other")} {fmtMoney(sum((m) => n(m.income.other)))}</div></div>
         <div className="card p-3"><div className="text-xs text-mute">{t("ค่าใช้จ่าย", "Expenses")}</div><b className="text-lg">฿{fmtMoney(sum((m) => n(m.expenses)))}</b></div>
         <div className="card p-3"><div className="text-xs text-mute">{t("กำไร (รายได้ − ค่าใช้จ่าย)", "Profit (income − expenses)")}</div><b className="text-lg">฿{fmtMoney(sum(inc) - sum((m) => n(m.expenses)))}</b></div>
         <div className="card p-3"><div className="text-xs text-mute">{t("เงินประกันรับ / คืน (ไม่ใช่รายได้)", "Deposits in / out (not income)")}</div><b className="text-lg">฿{fmtMoney(sum((m) => n(m.cash_in.deposits_received)))}</b><div className="text-xs text-mute">{t("คืน", "refunded")} {fmtMoney(sum((m) => n(m.cash_in.refunds)))}</div></div>
@@ -55,13 +55,14 @@ export default async function Report({ searchParams }: PageProps<"/report">) {
 
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-right text-xs">
-          <thead className="text-mute"><tr><th className="p-2 text-left">{t("เดือน", "Month")}</th><th className="p-2">{t("ค่าเช่า", "Rent")}</th><th className="p-2">{t("รายวัน", "Daily")}</th><th className="p-2">{t("ค่าใช้จ่าย", "Exp.")}</th><th className="p-2">{t("รับจริง", "Cash in")}</th></tr></thead>
+          <thead className="text-mute"><tr><th className="p-2 text-left">{t("เดือน", "Month")}</th><th className="p-2">{t("ค่าเช่า", "Rent")}</th><th className="p-2">{t("รายวัน", "Daily")}</th><th className="p-2">{t("อื่น ๆ", "Other")}</th><th className="p-2">{t("ค่าใช้จ่าย", "Exp.")}</th><th className="p-2">{t("รับจริง", "Cash in")}</th></tr></thead>
           <tbody>
             {rows.map((m) => (
               <tr key={m.month} className="border-t border-line">
                 <td className="p-2 text-left">{mn(m.month)}</td>
                 <td className="p-2">{fmtMoney(m.income.monthly)}</td>
                 <td className="p-2">{fmtMoney(n(m.income.daily) - n(m.income.daily_channel_fee))}</td>
+                <td className="p-2">{fmtMoney(m.income.other)}</td>
                 <td className="p-2">{fmtMoney(m.expenses)}</td>
                 <td className="p-2">{fmtMoney(n(m.cash_in.monthly) + n(m.cash_in.daily))}</td>
               </tr>
@@ -69,7 +70,7 @@ export default async function Report({ searchParams }: PageProps<"/report">) {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-mute">{t("รายได้ = ค่าเช่าจากบิลที่ออกของเดือนนั้น + รายได้ห้องรายวันตามคืนที่พัก · รับจริง = เงินที่เข้าในเดือนนั้น (ไม่รวมเงินประกัน และไม่รวมการหักจากเงินประกัน) · บิลนำเข้าที่ยังไม่ยืนยันไม่นับ", "Income = rent on issued bills for that month + daily room income by night · Cash in = money received that month (excl. deposits and deposit deductions) · Unconfirmed imported bills are not counted.")}</p>
+      <p className="text-xs text-mute">{t("รายได้ = ค่าเช่าจากบิลที่ออกของเดือนนั้น + รายได้ห้องรายวันตามคืนที่พัก + รายได้อื่น ๆ (เช่น ค่าทำความสะอาด/ค่าเสียหายที่หักจากเงินประกัน) · รับจริง = เงินที่เข้าในเดือนนั้น (ไม่รวมเงินประกัน และไม่รวมการหักจากเงินประกัน) · บิลนำเข้าที่ยังไม่ยืนยันไม่นับ", "Income = rent on issued bills for that month + daily room income by night + other income (e.g. cleaning / damage kept from a deposit) · Cash in = money received that month (excl. deposits and deposit deductions) · Unconfirmed imported bills are not counted.")}</p>
     </div>
   );
 }

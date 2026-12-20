@@ -54,7 +54,7 @@ const EXACT: Record<string, Pair> = {
   "allocations exceed payment amount": ["ยอดที่ตัดบิลมากกว่าเงินที่รับ", "Allocations exceed the payment"],
   "this payment belongs to a deposit entry; reverse the deposit entry instead": ["รายการนี้มาจากเงินประกัน ให้ยกเลิกที่หน้าเงินประกัน", "This comes from a deposit entry; reverse it there"],
   "deposit balance cannot go below zero": ["ยอดเงินประกันไม่พอ", "Not enough deposit left"],
-  "choose the bill to pay": ["กรุณาเลือกบิลที่จะหักชำระ", "Choose the bill to pay"],
+  "choose the bill to pay": ["กรุณาเลือกบิลที่จะหักชำระ (ถ้าเป็นค่าทำความสะอาด/ค่าเสียหายที่ไม่มีบิล ให้เลือก \"หักค่าทำความสะอาด/ค่าเสียหาย\")", "Choose the bill to pay (for cleaning / damage without a bill, use \"Cleaning / damage charge\")"],
   "a forfeited deposit cannot be reversed here": ["รายการยึดเงินประกันยกเลิกจากหน้านี้ไม่ได้", "A forfeit can't be reversed here"],
   "receipt date cannot be before the money was received": ["วันที่ใบเสร็จต้องไม่ก่อนวันที่ได้รับเงิน", "Receipt date can't be before the money arrived"],
   "this stay has already ended": ["การเข้าพักนี้สิ้นสุดแล้ว", "This stay has already ended"],

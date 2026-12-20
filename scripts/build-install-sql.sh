@@ -33,3 +33,13 @@ cd "$(dirname "$0")/.."
   echo "commit;"
   echo "select 'HostFlow Phase 2B upgrade OK' as result;"
 } > supabase/install/upgrade-phase2b.sql
+
+# Upgrade for a database that already has Phase 2B (migrations up to 0013): UAT round-1 fixes.
+{
+  echo "-- HostFlow UAT fixes: อัปเกรดฐานข้อมูลที่ติดตั้ง Phase 2B แล้ว (วางใน Supabase SQL Editor แล้วกด Run ครั้งเดียว)"
+  echo "-- สร้างจาก supabase/migrations/*0014* ด้วย scripts/build-install-sql.sh ห้ามแก้ไฟล์นี้ด้วยมือ"
+  echo "begin;"
+  for f in supabase/migrations/20261224000014_*.sql; do echo; echo "-- ===== $(basename "$f") ====="; cat "$f"; done
+  echo "commit;"
+  echo "select 'HostFlow UAT fixes upgrade OK' as result;"
+} > supabase/install/upgrade-uat-fixes.sql

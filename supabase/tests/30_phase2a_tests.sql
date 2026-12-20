@@ -177,7 +177,7 @@ end $$;
 
 -- ---------- daily bill ----------
 do $$ declare rid uuid; iid uuid; begin
-  rid := public.save_reservation('20000000-0000-0000-0000-00000000000a', '{"room_id":"30000000-0000-0000-0000-000000000103","check_in_date":"2026-12-20","check_out_date":"2026-12-22","adults":2,"channel":"direct","gross_amount":"1800","primary_guest":{"full_name":"Test Guest Primary","nationality":"JPN"}}');
+  rid := public.save_reservation('20000000-0000-0000-0000-00000000000a', '{"room_id":"30000000-0000-0000-0000-000000000103","check_in_date":"2032-06-20","check_out_date":"2032-06-22","adults":2,"channel":"direct","gross_amount":"1800","primary_guest":{"full_name":"Test Guest Primary","nationality":"JPN"}}');
   perform test.put('res1', rid::text);
   iid := public.create_booking_invoice(rid);
   perform test.ok(public.create_booking_invoice(rid) = iid, 'one bill per booking');
@@ -382,7 +382,7 @@ do $$ declare lid uuid := test.get('lease1')::uuid; begin
   perform public.give_notice(lid, '2026-12-16');
   perform public.move_out(lid, '{"move_out_date":"2026-12-16","readings":{"electric":"190"},"inspection_note":"test ok"}');
   perform test.ok((select status from public.leases where id = lid) = 'ended', 'move-out ends the lease');
-  perform test.ok(test.err($q$select public.save_reservation('20000000-0000-0000-0000-00000000000a', '{"room_id":"31000000-0000-0000-0000-000000000201","check_in_date":"2026-12-20","check_out_date":"2026-12-22","adults":1,"channel":"direct"}')$q$) is null,
+  perform test.ok(test.err($q$select public.save_reservation('20000000-0000-0000-0000-00000000000a', '{"room_id":"31000000-0000-0000-0000-000000000201","check_in_date":"2032-06-20","check_out_date":"2032-06-22","adults":1,"channel":"direct"}')$q$) is null,
     'room is free for daily booking after move-out');
 end $$;
 
