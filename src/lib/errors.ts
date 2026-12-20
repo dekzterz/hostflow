@@ -2,6 +2,9 @@
 type Pair = [string, string];
 
 const EXACT: Record<string, Pair> = {
+  // property pictures
+  "invalid picture": ["รูปไม่ถูกต้อง ลองเลือกรูปใหม่", "Invalid picture, please choose again"],
+  "please choose a picture": ["กรุณาเลือกรูปก่อน", "Please choose a picture first"],
   // date-range report
   "invalid date range": ["ช่วงวันที่ไม่ถูกต้อง (วันเริ่มต้องไม่เกินวันสิ้นสุด และไม่เกิน 10 ปี)", "Invalid date range (start must not be after end, at most 10 years)"],
   "too many days: choose weekly or monthly": ["ช่วงเกิน 1 ปี ดูแบบรายวันไม่ได้ ให้เลือกรายสัปดาห์หรือรายเดือน", "More than a year: choose weekly or monthly"],

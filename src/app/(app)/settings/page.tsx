@@ -28,6 +28,7 @@ export default async function Settings() {
 
       <section className="card divide-y divide-line p-0">
         {[
+          ["/settings/images", t("รูปและโลโก้", "Pictures and logo"), true],
           ["/settings/welcome", t("กฎ Welcome Set", "Welcome Set rules"), true],
           ["/settings/ical", "Airbnb iCal", prop.role === "owner" || (prop.role === "admin" && !!prop.permissions?.settings)],
           ["/settings/receipt", t("หัวใบเสร็จ", "Receipt header"), prop.role !== "housekeeping"],

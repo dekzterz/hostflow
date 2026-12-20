@@ -4,6 +4,8 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { addDays, fmtMoney } from "@/lib/booking";
 import { billingReady, cycleStep, normalizeRound } from "@/lib/meter";
+import { Icon } from "@/components/Icon";
+import { getPropertyImages } from "@/lib/images";
 
 type Overview = {
   rooms: { total: number; daily: number; monthly: number; occupied_today: number; monthly_occupied: number; daily_occupied: number };
@@ -25,7 +27,8 @@ export default async function Home() {
   const prop = properties[0];
   const today = todayInBangkok();
 
-  const [{ data: board }, { data: levels }, { data: items }, { data: opening }] = await Promise.all([
+  const [imgs, { data: board }, { data: levels }, { data: items }, { data: opening }] = await Promise.all([
+    getPropertyImages(supabase, prop.property_id),
     supabase.rpc("housekeeping_board", { p_property: prop.property_id, p_from: today, p_to: today }),
     supabase.from("inventory_levels").select("item_id,on_hand,reserved").eq("property_id", prop.property_id),
     supabase.from("inventory_items").select("id,name_th,name_en,unit_th,unit_en").eq("property_id", prop.property_id).eq("active", true),
@@ -55,17 +58,36 @@ export default async function Home() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <p className="text-sm text-mute">{dateLabel}</p>
-        <h1 className="text-2xl font-semibold">{t("วันนี้", "Today")}</h1>
-      </div>
+      <header className="relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-sage2 via-panel to-soft">
+        {imgs.cover && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={imgs.cover} alt="" className="absolute inset-0 size-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/25 to-transparent" />
+          </>
+        )}
+        <div className={`relative flex min-h-36 flex-col justify-end p-5 ${imgs.cover ? "min-h-48 text-white" : ""}`}>
+          <p className={`text-sm ${imgs.cover ? "text-white/85" : "text-mute"}`}>{dateLabel}</p>
+          <h1 className="text-2xl font-semibold">{t("วันนี้", "Today")} · {prop.name}</h1>
+          {!imgs.cover && (prop.role === "owner" || (prop.role === "admin" && !!prop.permissions?.settings)) && (
+            <Link href="/settings/images" className="mt-2 inline-flex items-center gap-1 self-start text-sm text-sage"><Icon name="image" className="size-4" />{t("ใส่รูปหน้าปกของที่พัก ›", "Add a cover photo ›")}</Link>
+          )}
+        </div>
+      </header>
 
       {o && (
         <section className="space-y-3" aria-label={t("ภาพรวมอาคาร", "Building overview")}>
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="card p-3"><div className="text-xs text-mute">{t("มีคนพักวันนี้", "Occupied today")}</div><div className="text-2xl font-semibold">{o.rooms.occupied_today}/{o.rooms.total}</div></div>
-            <div className="card p-3"><div className="text-xs text-mute">{t("รายเดือน", "Monthly")}</div><div className="text-2xl font-semibold">{o.rooms.monthly_occupied}/{o.rooms.monthly}</div></div>
-            <div className="card p-3"><div className="text-xs text-mute">{t("รายวัน", "Daily")}</div><div className="text-2xl font-semibold">{o.rooms.daily_occupied}/{o.rooms.daily}</div></div>
+            {([["home", t("มีคนพักวันนี้", "Occupied today"), o.rooms.occupied_today, o.rooms.total],
+               ["building", t("รายเดือน", "Monthly"), o.rooms.monthly_occupied, o.rooms.monthly],
+               ["bed", t("รายวัน", "Daily"), o.rooms.daily_occupied, o.rooms.daily]] as const).map(([ic, label, n, total]) => (
+              <div key={ic} className="card p-3">
+                <span className="mx-auto mb-1 grid size-9 place-items-center rounded-full bg-sage2 text-sage"><Icon name={ic} /></span>
+                <div className="text-xs text-mute">{label}</div>
+                <div className="text-2xl font-semibold">{n}<span className="text-base text-mute">/{total}</span></div>
+                <div className="mx-auto mt-2 h-1.5 w-full overflow-hidden rounded-full bg-soft"><div className="h-full rounded-full bg-sage" style={{ width: `${total ? Math.round((Number(n) / Number(total)) * 100) : 0}%` }} /></div>
+              </div>
+            ))}
           </div>
           <div className="card space-y-2 text-sm">
             <h2 className="font-semibold">{t("เดือนนี้ทั้งอาคาร", "This month, whole building")}</h2>
@@ -129,14 +151,17 @@ export default async function Home() {
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="card">
-          <div className="text-sm text-mute">{t("เช็กอินวันนี้", "Check-ins today")}</div>
-          <div className="text-3xl font-semibold">{arrivals.length}</div>
-        </div>
-        <div className="card">
-          <div className="text-sm text-mute">{t("เช็กเอาต์วันนี้", "Check-outs today")}</div>
-          <div className="text-3xl font-semibold">{departures.length}</div>
-        </div>
+        {([["download", t("เช็กอินวันนี้", "Check-ins today"), arrivals],
+           ["upload", t("เช็กเอาต์วันนี้", "Check-outs today"), departures]] as const).map(([ic, label, list]) => (
+          <div key={ic} className="card flex items-center gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-sage2 text-sage"><Icon name={ic} className="size-6" /></span>
+            <div className="min-w-0">
+              <div className="text-sm text-mute">{label}</div>
+              <div className="text-3xl font-semibold leading-tight">{list.length}</div>
+              {list.length > 0 && <div className="truncate text-xs text-mute">{t("ห้อง", "Room")} {list.map((r) => r.room_code).join(", ")}</div>}
+            </div>
+          </div>
+        ))}
       </div>
 
       <section className="card">
