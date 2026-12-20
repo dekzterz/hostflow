@@ -21,6 +21,10 @@ begin
   perform test.ok((select count(*) from public.property_images where property_id = P and slot = 'logo') = 1 and f2 <> f1,
     'replacing the logo keeps one logo');
   perform test.ok(test.err(format($q$select public.file_get(%L)$q$, f1)) like '%not found%', 'the old file is deleted when replaced');
+  perform public.set_property_image(P, 'logo_en', null, 'image/png', png);
+  perform test.ok((select count(*) from public.property_images where property_id = P and slot in ('logo','logo_en')) = 2, 'a Thai and an English logo live side by side');
+  perform test.ok(test.err(format($q$select public.set_property_image(%L, 'logo_en', %L, 'image/png', %L)$q$, P, R, png)) like '%invalid picture%', 'a logo cannot name a room');
+  perform public.remove_property_image(P, 'logo_en', null);
   perform public.set_property_image(P, 'cover', null, 'image/jpeg', png);
   perform public.set_property_image(P, 'room', R, 'image/jpeg', png);
   perform test.ok((select count(*) from public.property_images where property_id = P) = 3, 'logo, cover and a room photo live side by side');
