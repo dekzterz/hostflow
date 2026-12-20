@@ -67,7 +67,7 @@ export default async function Monthly({ searchParams }: PageProps<"/monthly">) {
 
       {money && (
         <nav className="grid grid-cols-3 gap-2 text-sm">
-          <Link href={`/monthly/meters?month=${month}`} className="btn flex-col gap-0 py-2">⚡<span>{t("จดมิเตอร์", "Meters")}</span></Link>
+          <Link href={`/monthly/meters/round?month=${month}`} className="btn flex-col gap-0 py-2">📸<span>{t("จดมิเตอร์", "Meters")}</span></Link>
           <Link href={`/monthly/bills?month=${month}`} className="btn flex-col gap-0 py-2">🧾<span>{t("ออกบิล", "Bills")}</span></Link>
           <Link href="/monthly/slips" className="btn relative flex-col gap-0 py-2">💳<span>{t("สลิปรอตรวจ", "Slips")}</span>
             {(slips ?? []).length > 0 && <span className="absolute right-2 top-1 rounded-full bg-bad px-1.5 text-xs text-white">{(slips ?? []).length}</span>}

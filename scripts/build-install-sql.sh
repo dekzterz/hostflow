@@ -53,3 +53,13 @@ cd "$(dirname "$0")/.."
   echo "commit;"
   echo "select 'HostFlow date-range report upgrade OK' as result;"
 } > supabase/install/upgrade-finance-range.sql
+
+# Upgrade for a database that already has the date-range report (migrations up to 0015): meter walk-round.
+{
+  echo "-- HostFlow จดมิเตอร์ผ่านมือถือ: อัปเกรดฐานข้อมูลที่ติดตั้งรายงานตามช่วงวันที่แล้ว (วางใน Supabase SQL Editor แล้วกด Run ครั้งเดียว)"
+  echo "-- สร้างจาก supabase/migrations/*0016* ด้วย scripts/build-install-sql.sh ห้ามแก้ไฟล์นี้ด้วยมือ"
+  echo "begin;"
+  for f in supabase/migrations/20261226000016_*.sql; do echo; echo "-- ===== $(basename "$f") ====="; cat "$f"; done
+  echo "commit;"
+  echo "select 'HostFlow meter round upgrade OK' as result;"
+} > supabase/install/upgrade-meter-round.sql

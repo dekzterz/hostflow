@@ -3,6 +3,7 @@ import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { addDays, fmtMoney } from "@/lib/booking";
+import { cycleStep, normalizeRound } from "@/lib/meter";
 
 type Overview = {
   rooms: { total: number; daily: number; monthly: number; occupied_today: number; monthly_occupied: number; daily_occupied: number };
@@ -41,6 +42,11 @@ export default async function Home() {
   const tmOpen = ((tm ?? []) as { status: string; check_in: string; arrived_at: string | null }[])
     .filter((x) => x.status !== "reported" && (x.arrived_at !== null || x.check_in <= addDays(today, 1)));
   const tmLate = tmOpen.filter((x) => x.status === "overdue").length;
+  // monthly cycle: read meters (day 24) → check and issue bills (25) → payment due (5)
+  const { data: rd } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${today.slice(0, 7)}-01`, p_kind: "electric" });
+  const round = rd ? normalizeRound(rd as Record<string, unknown>) : null;
+  const step = round && round.required > 0 ? cycleStep(Number(today.slice(8)), round) : null;
+  const meterLeft = round ? round.required - round.done : 0;
   const rows = (board ?? []) as BoardRow[];
   const arrivals = rows.filter((r) => r.check_in_date === today && r.status !== "cancelled");
   const departures = rows.filter((r) => r.check_out_date === today && r.status !== "cancelled");
@@ -95,6 +101,22 @@ export default async function Home() {
             "ยังไม่ได้ยืนยันยอดสต๊อกตั้งต้น ตัวเลขสต๊อกด้านล่างจะเป็น 0 จนกว่าจะนับของจริงและยืนยัน แตะที่นี่เพื่อนับสต๊อกตั้งต้น ›",
             "Opening stock is not confirmed yet. Stock below stays 0 until a real count is confirmed. Tap here to count it ›",
           )}
+        </Link>
+      )}
+
+      {step && (step === "read" || step === "bill") && meterLeft > 0 && (
+        <Link href="/monthly/meters/round" className="block rounded-2xl bg-warn-bg p-4 text-sm text-warn">
+          📸 <b>{t("ถึงรอบจดมิเตอร์", "Meter reading is due")}</b> · {t(`จดแล้ว ${round!.done} จาก ${round!.required} ห้อง เหลือ ${meterLeft} ห้อง แตะเพื่อจดต่อ ›`, `${round!.done} of ${round!.required} rooms read, ${meterLeft} to go. Tap to continue ›`)}
+        </Link>
+      )}
+      {step === "bill" && meterLeft === 0 && round?.bills && round.bills.draft > 0 && (
+        <Link href={`/monthly/bills?month=${today.slice(0, 7)}`} className="block rounded-2xl bg-sage2 p-4 text-sm">
+          🧾 <b>{t("ถึงรอบตรวจและออกบิล", "Time to check and issue bills")}</b> · {t(`บิลร่าง ${round.bills.draft} ใบ รอตรวจ ›`, `${round.bills.draft} draft bill(s) to check ›`)}
+        </Link>
+      )}
+      {step === "due" && o && Number(o.receivable.monthly) > 0 && (
+        <Link href="/monthly" className="block rounded-2xl bg-soft p-4 text-sm">
+          💰 {t(`ครบกำหนดชำระวันที่ ${round!.due_day} · ยังค้างรับ ฿${fmtMoney(o.receivable.monthly)} ›`, `Payment due on the ${round!.due_day}th · ฿${fmtMoney(o.receivable.monthly)} still to collect ›`)}
         </Link>
       )}
 

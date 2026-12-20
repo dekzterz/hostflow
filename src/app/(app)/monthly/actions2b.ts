@@ -194,6 +194,15 @@ export async function rulesSettingsAction(f: FormData) {
   v.contract_term_months = Math.min(60, Math.max(1, Number(s(f, "contract_term_months")) || 3));
   v.contract_notice_days = Math.min(365, Math.max(0, Number(s(f, "contract_notice_days")) || 30));
   v.utility_notice_day = s(f, "utility_notice_day") ? Math.min(31, Math.max(1, Number(s(f, "utility_notice_day")) || 25)) : null;
+  const clamp = (k: string, lo: number, hi: number, dflt: number) => {
+    const x = Number(s(f, k));
+    return s(f, k) === "" || !Number.isFinite(x) ? dflt : Math.min(hi, Math.max(lo, x));
+  };
+  v.meter_read_day = Math.round(clamp("meter_read_day", 1, 28, 24));
+  v.meter_photo_keep_months = Math.round(clamp("meter_photo_keep_months", 1, 120, 24));
+  v.meter_high_factor = clamp("meter_high_factor", 1.1, 20, 2);
+  v.meter_low_factor = clamp("meter_low_factor", 0, 0.95, 0.3);
+  v.meter_max_units = Math.round(clamp("meter_max_units", 1, 100000, 2000));
   const { supabase, properties } = await requireUser();
   const { error } = await supabase.from("properties").update(v).eq("id", properties[0].property_id);
   done(back, error?.message);

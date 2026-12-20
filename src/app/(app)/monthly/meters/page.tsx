@@ -32,6 +32,7 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
     <form action={saveReadingsAction} className="space-y-4">
       <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
       <h1 className="text-2xl font-semibold">{t("จดมิเตอร์", "Meter readings")}</h1>
+      <Link href={`/monthly/meters/round?month=${month}`} className="block rounded-2xl bg-sage2 p-3 text-sm">📸 {t("จดทีละห้องบนมือถือ (ถ่ายรูป เตือนค่าผิดปกติ เปลี่ยนมิเตอร์) ›", "Room-by-room on the phone (photo, warnings, meter replacement) ›")}</Link>
       <Notice sp={sp} lang={lang} />
       <nav className="flex items-center justify-between rounded-2xl bg-soft p-1">
         <Link href={`/monthly/meters?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
