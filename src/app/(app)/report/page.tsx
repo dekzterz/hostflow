@@ -32,6 +32,7 @@ export default async function Report({ searchParams }: PageProps<"/report">) {
         <h1 className="text-xl font-semibold">{t("รายงานการเงิน", "Financial report")} {lang === "th" ? year + 543 : year}</h1>
         <Link href={`/report?year=${year + 1}`} className="btn" aria-label={t("ปีถัดไป", "Next year")}>›</Link>
       </div>
+      <Link href="/report/range" className="card flex items-center justify-between p-3 text-sm"><span>📅 {t("ดูตามช่วงวันที่ (รายวัน/สัปดาห์/เดือน/ปี) แยกเงินรับจริงกับรายได้ตามการจอง", "By date range (day / week / month / year), cash kept apart from booked income")}</span><span className="text-sage">›</span></Link>
       <div className="grid grid-cols-2 gap-2 text-sm">
         <div className="card p-3"><div className="text-xs text-mute">{t("รายได้สุทธิ (หลังค่าธรรมเนียม Airbnb)", "Net income (after Airbnb fees)")}</div><b className="text-lg">฿{fmtMoney(sum(inc))}</b>
           <div className="text-xs text-mute">{t("รายเดือน", "monthly")} {fmtMoney(sum((m) => n(m.income.monthly)))} · {t("รายวัน", "daily")} {fmtMoney(sum((m) => n(m.income.daily) - n(m.income.daily_channel_fee)))} · {t("อื่น ๆ", "other")} {fmtMoney(sum((m) => n(m.income.other)))}</div></div>

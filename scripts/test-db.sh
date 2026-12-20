@@ -33,4 +33,8 @@ echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
 OUT=$($P -f supabase/tests/42_uat_fixes_tests.sql)
 echo "$OUT"
 echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
+# Date-range report tests reuse the fixtures above
+OUT=$($P -f supabase/tests/43_finance_range_tests.sql)
+echo "$OUT"
+echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
 echo "ALL DATABASE TESTS PASSED"

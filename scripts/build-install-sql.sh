@@ -43,3 +43,13 @@ cd "$(dirname "$0")/.."
   echo "commit;"
   echo "select 'HostFlow UAT fixes upgrade OK' as result;"
 } > supabase/install/upgrade-uat-fixes.sql
+
+# Upgrade for a database that already has the UAT fixes (migrations up to 0014): date-range report.
+{
+  echo "-- HostFlow รายงานตามช่วงวันที่: อัปเกรดฐานข้อมูลที่ติดตั้ง UAT fixes แล้ว (วางใน Supabase SQL Editor แล้วกด Run ครั้งเดียว)"
+  echo "-- สร้างจาก supabase/migrations/*0015* ด้วย scripts/build-install-sql.sh ห้ามแก้ไฟล์นี้ด้วยมือ"
+  echo "begin;"
+  for f in supabase/migrations/20261225000015_*.sql; do echo; echo "-- ===== $(basename "$f") ====="; cat "$f"; done
+  echo "commit;"
+  echo "select 'HostFlow date-range report upgrade OK' as result;"
+} > supabase/install/upgrade-finance-range.sql

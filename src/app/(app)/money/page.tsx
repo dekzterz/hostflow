@@ -77,6 +77,7 @@ export default async function Money({ searchParams }: PageProps<"/money">) {
           <Tile k={t("ค่าใช้จ่าย", "Expenses")} v={r.cash.expenses} neg />
           <Tile k={t("เงินสดสุทธิ", "Net cash")} v={r.cash.net} strong />
         </dl>
+        <Link href="/report/range" className="block text-right text-sm text-sage">{t("รายงานตามช่วงวันที่ ›", "Report by date range ›")}</Link>
         <p className="text-xs text-mute">{t("นับตามวันที่เงินเข้าหรือจ่ายจริง รายการที่ยกเลิกไม่นับรวม เงินประกันแยกไว้ ไม่นับเป็นรายรับ แต่นับในเงินสดสุทธิ เพราะเป็นเงินที่เข้า–ออกจริง การหักบิลจากเงินประกันไม่นับซ้ำ", "Counted by the date money actually moved. Voided entries are left out. Deposits are shown apart and are not income, but they are in net cash because the money really moved. A bill paid from the deposit is not counted again.")}</p>
       </section>
 
