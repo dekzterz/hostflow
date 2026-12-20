@@ -3,15 +3,15 @@
 /* HostFlow palette (same as the prototype): Sage Green, Cream, White, Charcoal */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f6f1e7, #161816);
-  --panel: light-dark(#ffffff, #212421);
-  --soft: light-dark(#efe8da, #2a2e2a);
-  --ink: light-dark(#2b2d2b, #ece8df);
-  --mute: light-dark(#6b6f69, #a9ada5);
-  --line: light-dark(#e4dccb, #353a35);
-  --sage: light-dark(#5f7d67, #9cbba3);
-  --sage2: light-dark(#dde7dd, #2c3a2f);
-  --sage-ink: light-dark(#ffffff, #122015);
+  --bg: light-dark(#f3f8fd, #121921);
+  --panel: light-dark(#ffffff, #1a232d);
+  --soft: light-dark(#e7f0f9, #222d39);
+  --ink: light-dark(#26323f, #e6eef6);
+  --mute: light-dark(#5f6e82, #9fb0c2);
+  --line: light-dark(#d6e4f2, #2e3b4a);
+  --sage: light-dark(#36699a, #8fc1ec);
+  --sage2: light-dark(#dcebf8, #203447);
+  --sage-ink: light-dark(#ffffff, #0f1a25);
   --warn: light-dark(#b8661c, #e7a35f);
   --warn-bg: light-dark(#f8e9d6, #3a2c1c);
   --bad: light-dark(#b23a2a, #f08b7b);
