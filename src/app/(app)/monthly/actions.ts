@@ -292,7 +292,8 @@ export async function setRoomModeAction(f: FormData) {
   const rent = money(s(f, "monthly_rent"));
   if (rent === "bad") done(back, "money_invalid");
   const { supabase } = await requireUser();
-  const { error } = await supabase.from("rooms").update({ rental_mode: s(f, "mode"), monthly_rent: rent || null }).eq("id", id(f, "room"));
+  const sw = s(f, "switches") === "1" ? { meter_enabled: s(f, "meter_enabled") === "on", billing_enabled: s(f, "billing_enabled") === "on" } : {};
+  const { error } = await supabase.from("rooms").update({ rental_mode: s(f, "mode"), monthly_rent: rent || null, ...sw }).eq("id", id(f, "room"));
   done(back, error?.message);
 }
 

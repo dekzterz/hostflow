@@ -63,3 +63,13 @@ cd "$(dirname "$0")/.."
   echo "commit;"
   echo "select 'HostFlow meter round upgrade OK' as result;"
 } > supabase/install/upgrade-meter-round.sql
+
+# Upgrade for a database that already has the meter walk-round (migrations up to 0016): whole-building electricity.
+{
+  echo "-- HostFlow จดมิเตอร์ทั้งอาคารและต้นทุนค่าไฟ: อัปเกรดฐานข้อมูลที่ติดตั้งจดมิเตอร์ผ่านมือถือแล้ว (วางใน Supabase SQL Editor แล้วกด Run ครั้งเดียว)"
+  echo "-- สร้างจาก supabase/migrations/*0017* ด้วย scripts/build-install-sql.sh ห้ามแก้ไฟล์นี้ด้วยมือ"
+  echo "begin;"
+  for f in supabase/migrations/20261227000017_*.sql; do echo; echo "-- ===== $(basename "$f") ====="; cat "$f"; done
+  echo "commit;"
+  echo "select 'HostFlow building electric upgrade OK' as result;"
+} > supabase/install/upgrade-building-electric.sql

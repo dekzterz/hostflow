@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { parseMoney } from "@/lib/money";
 import { can } from "@/lib/perm";
-import { nextRoom, normalizeRound } from "@/lib/meter";
+import { billingReady, nextRoom, normalizeRound } from "@/lib/meter";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -38,15 +38,37 @@ export async function saveMeterAction(_prev: { error?: string } | undefined, f: 
   revalidatePath("/monthly/meters/round");
   const { data } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${month}-01`, p_kind: "electric" });
   const round = data ? normalizeRound(data as Record<string, unknown>) : null;
-  const code = round?.rooms.find((r) => r.room_id === room)?.code ?? null;
+  const saved = round?.rooms.find((r) => r.room_id === room);
+  const code = saved?.code ?? null;
   if (s(f, "stay") === "1") redirect(`/monthly/meters/round/${room}?month=${month}&ok=1`);
-  const next = round ? nextRoom(round.rooms, code) : null;
-  if (next) redirect(`/monthly/meters/round/${next.room_id}?month=${month}&saved=${encodeURIComponent(code ?? "")}`);
 
-  // all rented rooms read
-  if (round && round.required > 0 && can(prop, "finance_edit") && (!round.billing_from || month >= round.billing_from)) {
+  // Bills need only the billable rooms: once the last of them is read, make the drafts (daily / storage rooms never block this)
+  let made = "";
+  if (round && saved?.billable && billingReady(round) && round.bills && round.bills.draft + round.bills.issued === 0
+      && can(prop, "finance_edit") && (!round.billing_from || month >= round.billing_from)) {
     const { data: g, error: ge } = await supabase.rpc("generate_bills", { p_property: prop.property_id, p_month: `${month}-01` });
-    if (!ge && g) redirect(`/monthly/bills?month=${month}&ok=1&made=${g.created}&skip=${g.skipped}&review=${g.needs_review}&from=meters`);
+    if (!ge && g) made = `&made=${g.created}`;
   }
+  const next = round ? nextRoom(round.rooms, code) : null;
+  if (next) redirect(`/monthly/meters/round/${next.room_id}?month=${month}&saved=${encodeURIComponent(code ?? "")}${made}`);
+  if (made) redirect(`/monthly/bills?month=${month}&ok=1${made}&from=meters`);
   redirect(`/monthly/meters/round?month=${month}&ok=1&all=1`);
+}
+
+/** A check reading during the month (before / after a guest). Never used for bills. */
+export async function saveMeterCheckAction(f: FormData) {
+  const month = s(f, "month"), room = s(f, "room");
+  const back = UUID.test(room) && /^\d{4}-\d{2}$/.test(month) ? `/monthly/meters/round/${room}?month=${month}` : "/monthly/meters/round";
+  const reading = parseMoney(s(f, "check_reading"));
+  const date = s(f, "read_on");
+  const sep = back.includes("?") ? "&" : "?";
+  if (reading === null || s(f, "check_reading") === "") redirect(`${back}${sep}error=${encodeURIComponent("please enter the meter number")}#check`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) redirect(`${back}${sep}error=invalid_date#check`);
+  const { supabase, properties } = await requireUser();
+  const { error } = await supabase.rpc("save_meter_check", {
+    p_property: properties[0].property_id, p_room: room, p_read_on: date, p_reading: reading,
+    p_note: s(f, "check_note").slice(0, 200) || null, p_photo_mime: null, p_photo_b64: null,
+  });
+  revalidatePath("/monthly/meters/round");
+  redirect(`${back}${sep}${error ? `error=${encodeURIComponent(error.message)}` : "ok=1"}#check`);
 }

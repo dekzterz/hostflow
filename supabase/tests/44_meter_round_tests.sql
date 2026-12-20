@@ -29,9 +29,10 @@ begin
   select e into x from jsonb_array_elements(r->'rooms') e where e->>'code' = 'M901';
   perform test.ok((x->>'required')::boolean and (x->>'prev')::numeric = 1300 and (x->>'avg3')::numeric = 100 and x->>'reading_id' is null,
     'round: rented room is required, shows last month 1300 and 3-month average 100');
-  perform test.ok(not (select (e->>'required')::boolean from jsonb_array_elements(r->'rooms') e where e->>'code' = 'M902'),
-    'round: a vacant room is optional');
-  perform test.ok(not exists (select 1 from jsonb_array_elements(r->'rooms') e where e->>'code' = 'M903'), 'round: a storage room is not listed');
+  perform test.ok((select not (e->>'billable')::boolean and (e->>'required')::boolean from jsonb_array_elements(r->'rooms') e where e->>'code' = 'M902'),
+    'round: a vacant room is read but not billed (whole-building round)');
+  perform test.ok((select e->>'mode' = 'storage' and not (e->>'billable')::boolean from jsonb_array_elements(r->'rooms') e where e->>'code' = 'M903'),
+    'round: a storage room is listed for reading, never billed');
   perform test.ok((r->>'read_day')::int = 24 and (r->>'due_day')::int = 5, 'round: read on day 24, payment due day 5 (defaults)');
   perform test.put('done_before', r->>'done');
 
@@ -40,7 +41,7 @@ begin
   perform test.ok((res->>'units')::numeric = 50 and (res->>'photo')::boolean, 'save: 1300 -> 1350 = 50 units, photo kept');
   r := public.meter_round(P, m0);
   select e into x from jsonb_array_elements(r->'rooms') e where e->>'code' = 'M901';
-  perform test.ok((r->>'done')::int = (test.get('done_before'))::int + 1, 'progress counts the room as done');
+  perform test.ok((r->>'done')::int = (test.get('done_before'))::int + 1 and (r->>'billing_done')::int >= 1, 'progress counts the room as done (reading and billing progress)');
   perform test.ok(x->>'flag' is null and (x->>'amount')::numeric = 300, 'normal use: no warning; 50 units x 6 = 300 baht');
   perform test.ok(jsonb_array_length(x->'photos') = 1, 'the photo is listed under the room and month');
   fid := (x->'photos'->0->>'file_id')::uuid;
@@ -55,8 +56,8 @@ begin
     'changing a saved number needs a reason');
   perform test.ok(test.err(format($q$select public.save_meter_reading(%L, %L, %L, 'electric', 1000, 'x', null, null, null)$q$, P, (m0 + interval '1 month')::date, R1)) like '%future%',
     'a future month is refused');
-  perform test.ok(test.err(format($q$select public.save_meter_reading(%L, %L, %L, 'electric', 10, null, null, null, null)$q$, P, m0, RS)) like '%room not found%',
-    'a storage room cannot get a reading');
+  perform test.ok(test.err(format($q$select public.save_meter_reading(%L, %L, %L, 'electric', 10, null, null, null, null)$q$, P, m0, RS)) is null,
+    'a storage room can be read (cost tracking), first number = opening');
   perform test.ok(test.err(format($q$select public.save_meter_reading(%L, %L, %L, 'electric', 10, null, null, null, null)$q$, P, m0, R2)) is null,
     'a vacant room can be read (no earlier number, so no check)');
   perform test.ok(test.err(format($q$select public.save_meter_reading(%L, %L, %L, 'electric', 5, null, null, null, null)$q$, P, m0, R2)) like '%reason%',

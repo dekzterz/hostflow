@@ -107,7 +107,7 @@ export function MeterForm(p: Props) {
         </div>
 
         <dl className="grid grid-cols-3 gap-2 text-center text-sm">
-          <div><dt className="text-xs text-mute">{t("หน่วยที่ใช้", "Units")}</dt><dd className="text-lg font-semibold">{units ?? "–"}</dd></div>
+          <div><dt className="text-xs text-mute">{t("หน่วยที่ใช้", "Units")}</dt><dd className="text-lg font-semibold">{p.prev === null && !replace ? <span className="text-sm">{t("เลขตั้งต้น", "Opening")}</span> : units ?? "–"}</dd></div>
           <div><dt className="text-xs text-mute">{t("เฉลี่ย 3 เดือน", "3-month avg")}</dt><dd className="text-lg">{p.avg3 ?? "–"}</dd></div>
           <div><dt className="text-xs text-mute">{t("ค่าไฟ", "Electricity")}</dt>
             <dd className="text-lg font-semibold">{p.price !== null && units !== null && units >= 0 ? `฿${(Math.round(units * p.price * 100) / 100).toLocaleString()}` : "–"}</dd></div>

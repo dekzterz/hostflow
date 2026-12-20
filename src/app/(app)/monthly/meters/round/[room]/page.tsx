@@ -4,8 +4,9 @@ import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { Notice } from "@/components/Notice";
 import { monthName } from "@/lib/rent";
-import { nextRoom, normalizeRound } from "@/lib/meter";
+import { GROUPS, groupOf, nextRoom, normalizeRound } from "@/lib/meter";
 import { MeterForm } from "../MeterForm";
+import { saveMeterCheckAction } from "../actions";
 
 /** One room of the walk-round: photo, number, units and warnings, then on to the next room. */
 export default async function MeterRoom({ params, searchParams }: PageProps<"/monthly/meters/round/[room]">) {
@@ -34,13 +35,17 @@ export default async function MeterRoom({ params, searchParams }: PageProps<"/mo
         <div>
           <p className="text-sm text-mute">⚡ {t("มิเตอร์ไฟ", "Electric meter")} · {monthName(month, lang)}</p>
           <h1 className="text-3xl font-semibold">{t("ห้อง", "Room")} {r.code}</h1>
-          {!r.required && <p className="text-xs text-mute">{t("ห้องว่าง: ไม่บังคับจด", "Vacant: optional")}</p>}
+          <p className="text-xs text-mute">{(() => { const g = GROUPS.find((x) => x.key === groupOf(r.mode))!; return lang === "en" ? g.en : g.th; })()}
+            {" · "}{r.billable ? t("ออกบิลผู้เช่า", "billed to tenant") : t("ไม่ออกบิล (เก็บเป็นต้นทุน)", "not billed (cost only)")}</p>
         </div>
         <div className="text-right text-sm"><b>{round.done}/{round.required}</b> <span className="text-mute">{t("ห้อง", "rooms")}</span></div>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}
         aria-label={t("ความคืบหน้า", "Progress")}><div className="h-full bg-sage" style={{ width: `${pct}%` }} /></div>
 
+      {r.state === "needs_opening" && (
+        <p className="rounded-xl bg-warn-bg p-3 text-sm text-warn">{t("ห้องนี้ยังไม่มีเลขมิเตอร์ตั้งต้น เลขที่บันทึกครั้งนี้จะเป็นเลขตั้งต้น ยังไม่คิดหน่วยจนกว่าจะจดรอบถัดไป", "No opening number yet. The number you save now becomes the opening number; units start from the next round.")}</p>
+      )}
       <MeterForm lang={lang} month={month} roomId={r.room_id} code={r.code} required={r.required}
         prev={r.prev} avg3={r.avg3} price={r.price} current={r.reading} replaced={r.replaced}
         limits={{ high_factor: round.high_factor, low_factor: round.low_factor, max_units: round.max_units }} hasNext={!!next} />
@@ -59,6 +64,22 @@ export default async function MeterRoom({ params, searchParams }: PageProps<"/mo
           </div>
         </section>
       )}
+      <section id="check" className="card space-y-2 text-sm">
+        <h2 className="font-semibold">{t("จดเพิ่มระหว่างเดือน", "Extra reading during the month")}</h2>
+        <p className="text-xs text-mute">{t("เช่น ก่อน/หลังแขกเข้าพัก ใช้ดูการใช้ไฟเท่านั้น ไม่กระทบรอบบิลและเลขประจำเดือน", "e.g. before / after a guest. For tracking only; never changes the monthly number or bills.")}</p>
+        {r.checks.length > 0 && (
+          <ul className="divide-y divide-line">
+            {r.checks.map((c, i) => <li key={i} className="flex justify-between py-1"><span>{c.read_on}{c.note ? ` · ${c.note}` : ""}</span><b>{c.reading}</b></li>)}
+          </ul>
+        )}
+        <form action={saveMeterCheckAction} className="grid grid-cols-2 gap-2">
+          <input type="hidden" name="month" value={month} /><input type="hidden" name="room" value={r.room_id} />
+          <div><label className="label" htmlFor="read_on">{t("วันที่", "Date")}</label><input id="read_on" name="read_on" type="date" className="field" defaultValue={today} max={today} required /></div>
+          <div><label className="label" htmlFor="check_reading">{t("เลขมิเตอร์", "Meter number")}</label><input id="check_reading" name="check_reading" inputMode="decimal" className="field" required /></div>
+          <div className="col-span-2"><label className="label" htmlFor="check_note">{t("หมายเหตุ (ไม่บังคับ)", "Note (optional)")}</label><input id="check_note" name="check_note" className="field" maxLength={200} placeholder={t("เช่น แขกเช็กเอาต์", "e.g. guest checked out")} /></div>
+          <button className="btn col-span-2">{t("บันทึกเลขระหว่างเดือน", "Save extra reading")}</button>
+        </form>
+      </section>
       {next && <Link href={`/monthly/meters/round/${next.room_id}?month=${month}`} className="block text-center text-sm text-sage">{t(`ข้ามไปห้อง ${next.code} ›`, `Skip to room ${next.code} ›`)}</Link>}
     </div>
   );

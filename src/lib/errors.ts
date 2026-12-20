@@ -37,6 +37,8 @@ const EXACT: Record<string, Pair> = {
   "month cannot be in the future": ["เดือนต้องไม่เกินเดือนปัจจุบัน", "The month can't be in the future"],
   "invalid meter": ["ประเภทมิเตอร์ไม่ถูกต้อง", "Invalid meter"],
   "reading is lower than last month": ["เลขมิเตอร์น้อยกว่าเดือนก่อน ถ้าเปลี่ยนมิเตอร์ให้ติ๊ก \"เปลี่ยนมิเตอร์\" ถ้าไม่ใช่ให้ใส่เหตุผล", "Reading is lower than last month. Tick \"meter replaced\" if it was, otherwise give a reason"],
+  "invalid_date": ["วันที่ไม่ถูกต้อง", "Invalid date"],
+  "date cannot be in the future": ["วันที่ต้องไม่เกินวันนี้", "The date can't be in the future"],
   "please enter the meter number": ["กรุณากรอกเลขมิเตอร์", "Please enter the meter number"],
   "enter the last number on the old meter": ["กรุณากรอกเลขสุดท้ายของมิเตอร์เก่า", "Enter the last number on the old meter"],
   "old meter last number is lower than last month": ["เลขสุดท้ายของมิเตอร์เก่าน้อยกว่าเลขเดือนก่อน ตรวจอีกครั้ง", "The old meter's last number is lower than last month. Please check"],

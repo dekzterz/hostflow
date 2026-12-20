@@ -66,7 +66,7 @@ export async function recordExpenseAction(f: FormData) {
   const { supabase, properties } = await requireUser();
   const { error } = await supabase.rpc("record_expense", {
     p_property: properties[0].property_id,
-    p: { category: s(f, "category"), amount, occurred_on: date, note: s(f, "note"), idempotency_key: s(f, "idem") },
+    p: { category: s(f, "category"), amount, occurred_on: date, note: s(f, "note"), idempotency_key: s(f, "idem"), room_id: s(f, "room_id") },
   });
   if (error) redirect(`/money/expense?error=${encodeURIComponent(error.message)}`);
   done(back);
