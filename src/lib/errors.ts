@@ -2,6 +2,9 @@
 type Pair = [string, string];
 
 const EXACT: Record<string, Pair> = {
+  // date-range report
+  "invalid date range": ["ช่วงวันที่ไม่ถูกต้อง (วันเริ่มต้องไม่เกินวันสิ้นสุด และไม่เกิน 10 ปี)", "Invalid date range (start must not be after end, at most 10 years)"],
+  "too many days: choose weekly or monthly": ["ช่วงเกิน 1 ปี ดูแบบรายวันไม่ได้ ให้เลือกรายสัปดาห์หรือรายเดือน", "More than a year: choose weekly or monthly"],
   // Phase 2B
   "please say what the evidence is": ["กรุณาระบุหลักฐาน เช่น รายการเดินบัญชี", "Please say what the evidence is (e.g. bank statement)"],
   "already applied": ["รายการนี้แก้ข้อมูลไปแล้ว", "This decision was already applied"],

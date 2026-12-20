@@ -76,7 +76,7 @@ export default async function Home() {
             {o.unconfirmed_import.bills > 0 && (
               <p className="rounded-xl bg-warn-bg p-2 text-warn">{t(`บิลนำเข้าจากระบบเดิมที่ยังไม่ยืนยัน ${o.unconfirmed_import.bills} ใบ ฿${fmtMoney(o.unconfirmed_import.total)} (ยังไม่นับเป็นยอดค้างรับ)`, `${o.unconfirmed_import.bills} unconfirmed imported bill(s), ฿${fmtMoney(o.unconfirmed_import.total)} (not counted as owed)`)}</p>
             )}
-            <Link href="/report" className="block text-right text-sage">{t("รายงานการเงินทั้งปี ›", "Yearly report ›")}</Link>
+            <span className="flex justify-end gap-3"><Link href="/report/range" className="text-sage">{t("ตามช่วงวันที่ ›", "By date range ›")}</Link><Link href="/report" className="text-sage">{t("รายงานการเงินทั้งปี ›", "Yearly report ›")}</Link></span>
           </div>
           {(o.todo.slips + o.todo.checkins + o.todo.leases_ending + o.drafts) > 0 && (
             <ul className="card space-y-1 text-sm">
