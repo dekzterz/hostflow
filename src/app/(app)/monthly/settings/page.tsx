@@ -14,7 +14,7 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
   const prop = properties[0];
   if (!can(prop, "settings")) return <p className="card">{t("คุณไม่มีสิทธิ์แก้การตั้งค่า", "You don't have permission to change settings")}</p>;
   const [{ data: p }, { data: rooms }, { data: presets }] = await Promise.all([
-    supabase.from("properties").select("electric_unit_price,water_unit_price,water_flat_fee,common_fee,bill_due_day,bill_note,invoice_prefix,pay_to,house_rules_th,house_rules_en,water_mode_default,water_per_person,prorate_mode,prorate_daily_rate,partial_month_fees,monthly_billing_from,late_fee_mode,late_fee_per_day,late_fee_grace_days,late_fee_max,contract_landlord_name,contract_landlord_address,contract_place,contract_term_months,contract_notice_days,utility_notice_day,early_exit_forfeit").eq("id", prop.property_id).single(),
+    supabase.from("properties").select("electric_unit_price,water_unit_price,water_flat_fee,common_fee,bill_due_day,bill_note,invoice_prefix,pay_to,house_rules_th,house_rules_en,water_mode_default,water_per_person,prorate_mode,prorate_daily_rate,partial_month_fees,monthly_billing_from,late_fee_mode,late_fee_per_day,late_fee_grace_days,late_fee_max,contract_landlord_name,contract_landlord_address,contract_place,contract_term_months,contract_notice_days,utility_notice_day,early_exit_forfeit,meter_read_day,meter_high_factor,meter_low_factor,meter_max_units,meter_photo_keep_months").eq("id", prop.property_id).single(),
     supabase.from("rooms").select("id,code,rental_mode,monthly_rent,water_mode,electric_unit_price,common_fee,water_per_person,water_flat,due_day,prorate_mode").eq("property_id", prop.property_id).order("code"),
     supabase.from("deposit_deduction_presets").select("id,name_th,name_en,amount,active").eq("property_id", prop.property_id).order("sort").order("name_th"),
   ]);
@@ -70,6 +70,15 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
               <option value="full">{t("คิดเต็ม", "Full")}</option><option value="half">{t("คิดครึ่งหนึ่ง", "Half")}</option><option value="days">{t("ตามสัดส่วนวัน", "By days")}</option><option value="none">{t("ไม่คิด", "Not charged")}</option></select></div>
           <div className="col-span-2"><label className="label" htmlFor="monthly_billing_from">{t("เริ่มออกบิลรายเดือนใน HostFlow ตั้งแต่เดือน (เดือนก่อนหน้าออกบิลในระบบเดิมแล้ว)", "HostFlow bills monthly tenants from (earlier months were billed in the old system)")}</label>
             <input id="monthly_billing_from" name="monthly_billing_from" type="month" className="field" defaultValue={p?.monthly_billing_from?.slice(0, 7) ?? ""} /></div>
+        </div>
+        <h3 className="pt-2 font-semibold">📸 {t("รอบจดมิเตอร์", "Meter round")}</h3>
+        <p className="text-xs text-mute">{t("วันออกบิลใช้ช่อง \"แจ้งค่าน้ำไฟภายในวันที่\" (ว่าง = 25) วันครบกำหนดใช้ช่องด้านบน คำเตือนเป็นแค่การเตือน ไม่บล็อกการบันทึก", "Bill day uses \"Utilities notified by day\" (empty = 25); due day is above. Warnings never block saving.")}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="label" htmlFor="meter_read_day">{t("จดมิเตอร์ทุกวันที่", "Read meters on day")}</label><input id="meter_read_day" name="meter_read_day" type="number" min={1} max={28} className="field" defaultValue={p?.meter_read_day ?? 24} /></div>
+          <div><label className="label" htmlFor="meter_photo_keep_months">{t("เก็บรูปมิเตอร์ (เดือน)", "Keep meter photos (months)")}</label><input id="meter_photo_keep_months" name="meter_photo_keep_months" type="number" min={1} max={120} className="field" defaultValue={p?.meter_photo_keep_months ?? 24} /></div>
+          <div><label className="label" htmlFor="meter_high_factor">{t("เตือนสูง: เกินค่าเฉลี่ยกี่เท่า", "High warning: × average")}</label><input id="meter_high_factor" name="meter_high_factor" inputMode="decimal" className="field" defaultValue={p?.meter_high_factor ?? 2} /></div>
+          <div><label className="label" htmlFor="meter_low_factor">{t("เตือนต่ำ: ต่ำกว่าค่าเฉลี่ยกี่เท่า", "Low warning: × average")}</label><input id="meter_low_factor" name="meter_low_factor" inputMode="decimal" className="field" defaultValue={p?.meter_low_factor ?? 0.3} /></div>
+          <div className="col-span-2"><label className="label" htmlFor="meter_max_units">{t("ห้องที่ยังไม่มีประวัติ: เตือนเมื่อเกิน (หน่วย/เดือน)", "No history yet: warn above (units / month)")}</label><input id="meter_max_units" name="meter_max_units" type="number" min={1} className="field" defaultValue={p?.meter_max_units ?? 2000} /></div>
         </div>
         <h3 className="pt-2 font-semibold">{t("ค่าปรับชำระช้า", "Late fee")}</h3>
         <p className="text-xs text-mute">{t("ระบบไม่คิดค่าปรับเอง โหมด แนะนำ จะแสดงยอดที่ควรปรับในหน้าออกบิล ให้คุณเลือกเพิ่มเองทีละบิล", "HostFlow never charges a late fee by itself. Suggest shows an amount on the Bills page; you add it yourself.")}</p>
