@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { requireUser, todayInBangkok } from "@/lib/session";
+import { getPropertyImages } from "@/lib/images";
+import { Icon } from "@/components/Icon";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { fmtMoney } from "@/lib/booking";
@@ -26,7 +28,10 @@ export default async function DailyRooms({ searchParams }: PageProps<"/report/da
   const ok = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}$/.test(v) && v <= today;
   const to = ok(sp.to) ? sp.to : today;
   const from = ok(sp.from) && sp.from <= to ? sp.from : shiftMonth(to, -5);
-  const { data, error } = await supabase.rpc("daily_room_report", { p_property: prop.property_id, p_from: `${from}-01`, p_to: `${to}-01` });
+  const [{ data, error }, imgs] = await Promise.all([
+    supabase.rpc("daily_room_report", { p_property: prop.property_id, p_from: `${from}-01`, p_to: `${to}-01` }),
+    getPropertyImages(supabase, prop.property_id),
+  ]);
   const r = data as Report | null;
   const rows = r?.rows ?? [];
   const rooms = [...new Map(rows.map((x) => [x.room_id, x.code])).entries()];
@@ -46,7 +51,7 @@ export default async function DailyRooms({ searchParams }: PageProps<"/report/da
   return (
     <div className="space-y-4">
       <Link href="/report/electric" className="text-sm text-sage">← {t("ภาพรวมค่าไฟ", "Electricity overview")}</Link>
-      <h1 className="text-2xl font-semibold">🏨 {t("ต้นทุนและกำไรห้องรายวัน / Airbnb", "Daily / Airbnb rooms: cost and profit")}</h1>
+      <h1 className="text-2xl font-semibold">{t("ต้นทุนและกำไรห้องรายวัน / Airbnb", "Daily / Airbnb rooms: cost and profit")}</h1>
       <form className="card grid grid-cols-2 gap-2 text-sm">
         <div><label className="label" htmlFor="from">{t("ตั้งแต่เดือน", "From")}</label><input id="from" name="from" type="month" className="field" defaultValue={from} max={today} /></div>
         <div><label className="label" htmlFor="to">{t("ถึงเดือน", "To")}</label><input id="to" name="to" type="month" className="field" defaultValue={to} max={today} /></div>
@@ -54,6 +59,31 @@ export default async function DailyRooms({ searchParams }: PageProps<"/report/da
       </form>
       {error && <p className="err">{errorText(error.message, lang)}</p>}
       {!rooms.length && !error && <p className="card text-sm text-mute">{t("ยังไม่มีห้องประเภทรายวัน", "No daily rooms yet")}</p>}
+
+      {totals.length > 0 && (
+        <div className="grid grid-cols-2 gap-3">
+          {totals.map((x) => {
+            const img = imgs.rooms.get(x.id);
+            return (
+              <div key={x.id} className="card overflow-hidden p-0">
+                {img
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={img} alt={t(`ห้อง ${x.code}`, `Room ${x.code}`)} className="aspect-video w-full object-cover" />
+                  : <div className="grid aspect-video place-items-center bg-sage2 text-sage"><Icon name="bed" className="size-8" /></div>}
+                <div className="p-3">
+                  <div className="font-semibold">{t("ห้อง", "Room")} {x.code}</div>
+                  <div className="text-xs text-mute">{x.days ? Math.round((x.nights / x.days) * 100) : 0}% {t("มีแขก", "occupied")} · {x.nights} {t("คืน", "nights")}</div>
+                  <div className={`mt-1 text-lg font-semibold ${x.profit < 0 ? "text-bad" : ""}`}>{money(x.profit)}{!x.complete && " ⚠"}</div>
+                  <div className="text-xs text-mute">{t("กำไร", "profit")}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {totals.length > 0 && !imgs.rooms.size && (
+        <Link href="/settings/images" className="block text-sm text-sage">{t("ใส่รูปห้องได้ที่ ตั้งค่า › รูปและโลโก้ ›", "Add room photos in Settings › Pictures and logo ›")}</Link>
+      )}
 
       {totals.length > 0 && (
         <section className="card overflow-x-auto text-sm" aria-label={t("เปรียบเทียบห้อง", "Rooms compared")}>

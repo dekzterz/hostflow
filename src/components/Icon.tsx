@@ -1,0 +1,34 @@
+// Simple line icons drawn for HostFlow (24 × 24, colour follows the text).
+const P = {
+  home: "M3 11.5 12 4l9 7.5M5.5 9.8V20h5v-5.5h3V20h5V9.8",
+  bed: "M3 18V7M3 13h18v5M21 18v-3.5a3.5 3.5 0 0 0-3.5-3.5H11v2M6.5 11.5a1.5 1.5 0 1 0 0-.01",
+  building: "M5 21V4h10v17M15 9h4v12M3 21h18M8 7.5h1M11 7.5h1M8 11h1M11 11h1M8 14.5h1M11 14.5h1M9 21v-3h2v3",
+  check: "M4 5h16v14H4zM8 12l3 3 5-6",
+  calendar: "M4 6h16v14H4zM4 10h16M8 3.5V7M16 3.5V7M8 14h2M14 14h2M8 17h2",
+  menu: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  settings: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-1.8 1l-.3 2h-4l-.3-2a7 7 0 0 1-1.8-1l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-3L3 9.3l2-3.4 1.9.7a7 7 0 0 1 1.8-1l.3-2h4l.3 2a7 7 0 0 1 1.8 1l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 3z",
+  money: "M3 7h18v11H3zM12 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 10v.01M18 15v.01",
+  chart: "M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6",
+  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 15v2",
+  idcard: "M3 6h18v12H3zM8.5 12.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5.5 16a3 3 0 0 1 6 0M14 10h4M14 13.5h3",
+  box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
+  upload: "M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v5h14v-5",
+  download: "M12 4v11M7.5 10.5 12 15l4.5-4.5M5 15v5h14v-5",
+  image: "M4 5h16v14H4zM8.5 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM20 15l-5-5-8 9",
+  bolt: "M13 3 5 13.5h6L10 21l8-10.5h-6z",
+  bill: "M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21zM9 8h6M9 11.5h6M9 15h4",
+  card: "M3 6h18v12H3zM3 10h18M7 14.5h3",
+  camera: "M4 8h3l1.5-2.5h7L17 8h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",
+  logout: "M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9",
+} satisfies Record<string, string>;
+
+export type IconName = keyof typeof P;
+
+export function Icon({ name, className = "size-5" }: { name: IconName; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"
+      className={className} aria-hidden focusable="false">
+      <path d={P[name]} />
+    </svg>
+  );
+}

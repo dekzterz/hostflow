@@ -73,3 +73,13 @@ cd "$(dirname "$0")/.."
   echo "commit;"
   echo "select 'HostFlow building electric upgrade OK' as result;"
 } > supabase/install/upgrade-building-electric.sql
+
+# Upgrade for a database that already has whole-building electricity (migrations up to 0017): property pictures.
+{
+  echo "-- HostFlow รูปและโลโก้ของที่พัก: อัปเกรดฐานข้อมูลที่ติดตั้งค่าไฟทั้งอาคารแล้ว (วางใน Supabase SQL Editor แล้วกด Run ครั้งเดียว)"
+  echo "-- สร้างจาก supabase/migrations/*0018* ด้วย scripts/build-install-sql.sh ห้ามแก้ไฟล์นี้ด้วยมือ"
+  echo "begin;"
+  for f in supabase/migrations/20261228000018_*.sql; do echo; echo "-- ===== $(basename "$f") ====="; cat "$f"; done
+  echo "commit;"
+  echo "select 'HostFlow property pictures upgrade OK' as result;"
+} > supabase/install/upgrade-property-images.sql
