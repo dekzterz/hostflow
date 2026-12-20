@@ -4,7 +4,7 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { monthName, shiftMonth } from "@/lib/rent";
-import { FLAG_TEXT, nextRoom, normalizeRound } from "@/lib/meter";
+import { FLAG_TEXT, GROUPS, STATE_TEXT, billingReady, groupOf, nextRoom, normalizeRound } from "@/lib/meter";
 import { generateBillsAction } from "../../actions";
 
 /** Monthly walk-round on the phone: progress, rooms still to read, then the draft bills. */
@@ -21,6 +21,8 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
   const next = nextRoom(r.rooms, null);
   const pct = r.required ? Math.round((r.done / r.required) * 100) : 0;
   const allDone = r.required > 0 && r.done === r.required;
+  const billDone = billingReady(r);
+  const bpct = r.billing_required ? Math.round((r.billing_done / r.billing_required) * 100) : 0;
   const flagged = r.rooms.filter((x) => x.flag);
   const canBill = can(prop, "finance_edit") && (!r.billing_from || month >= r.billing_from);
   const totalAmount = r.rooms.reduce((s, x) => s + (x.amount ?? 0), 0);
@@ -30,7 +32,7 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
   return (
     <div className="space-y-4">
       <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
-      <h1 className="text-2xl font-semibold">📸 {t("จดมิเตอร์ไฟ", "Electric meter round")}</h1>
+      <h1 className="text-2xl font-semibold">📸 {t("จดมิเตอร์ไฟทั้งอาคาร", "Electric meter round (whole building)")}</h1>
       <Notice sp={sp} lang={lang} />
       <nav className="flex items-center justify-between rounded-2xl bg-soft p-1">
         <Link href={`/monthly/meters/round?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
@@ -41,11 +43,19 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
       <section className="card space-y-2">
         <div className="flex items-baseline justify-between">
           <span className="text-sm text-mute">{t("จดแล้ว", "Read")}</span>
-          <span><b className="text-2xl">{r.done}</b> / {r.required} {t("ห้องที่มีผู้เช่า", "rented rooms")}</span>
+          <span><b className="text-2xl">{r.done}</b> / {r.required} {t("ห้อง", "rooms")}</span>
         </div>
         <div className="h-3 overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t("ความคืบหน้า", "Progress")}>
           <div className="h-full bg-sage" style={{ width: `${pct}%` }} />
         </div>
+        <div className="flex items-baseline justify-between text-xs">
+          <span className="text-mute">{t("ห้องที่ต้องออกบิล (เช่ารายเดือน)", "Rooms to bill (monthly)")}</span>
+          <span className={billDone ? "text-sage" : ""}>{billDone ? "✓ " : ""}{r.billing_done} / {r.billing_required}</span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuenow={bpct} aria-valuemin={0} aria-valuemax={100} aria-label={t("ความคืบหน้าห้องที่ต้องออกบิล", "Billing rooms progress")}>
+          <div className="h-full bg-sage/70" style={{ width: `${bpct}%` }} />
+        </div>
+        {r.needs_opening > 0 && <p className="rounded-xl bg-warn-bg p-2 text-xs text-warn">{t(`รอบันทึกเลขตั้งต้น ${r.needs_opening} ห้อง: เลขแรกที่จดจะเป็นเลขตั้งต้น ระบบไม่สร้างตัวเลขเอง`, `${r.needs_opening} room(s) need an opening number: the first number read becomes the opening number (nothing is made up)`)}</p>}
         <p className="text-xs text-mute">
           {t(`รอบเดือนนี้: จดวันที่ ${r.read_day}/${m} · ตรวจและออกบิลวันที่ ${r.bill_day}/${m} · ครบกำหนดชำระ ${r.due_day}/${Number(dueMonth.slice(5))}`,
              `This cycle: read on ${r.read_day}/${m} · check and issue bills on ${r.bill_day}/${m} · due ${r.due_day}/${Number(dueMonth.slice(5))}`)}
@@ -55,11 +65,11 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
             {r.done === 0 ? t(`เริ่มจด ห้อง ${next.code} ›`, `Start: room ${next.code} ›`) : t(`จดต่อ ห้อง ${next.code} ›`, `Continue: room ${next.code} ›`)}
           </Link>
         ) : allDone ? (
-          <p className="rounded-xl bg-sage2 p-3 text-sm">✓ {t("จดครบทุกห้องที่มีผู้เช่าแล้ว", "Every rented room is read")}</p>
+          <p className="rounded-xl bg-sage2 p-3 text-sm">✓ {t("จดครบทุกห้องแล้ว", "Every room is read")}</p>
         ) : null}
       </section>
 
-      {allDone && r.bills && (
+      {billDone && r.bills && (
         <section className="card space-y-2 text-sm">
           <h2 className="font-semibold">🧾 {t("บิลเดือนนี้", "This month's bills")}</h2>
           {r.bills.draft + r.bills.issued > 0 ? (
@@ -93,26 +103,39 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
         </section>
       )}
 
-      <ul className="card divide-y divide-line p-0">
-        {r.rooms.map((x) => (
-          <li key={x.room_id}>
-            <Link href={`/monthly/meters/round/${x.room_id}?month=${month}`} className="flex min-h-14 items-center gap-3 px-4 py-2">
-              <span className={`grid size-8 place-items-center rounded-full text-sm ${x.reading_id ? (x.flag ? "bg-warn-bg text-warn" : "bg-sage2") : x.required ? "border border-line" : "bg-soft text-mute"}`}>
-                {x.reading_id ? (x.flag ? "!" : "✓") : x.required ? "" : "–"}
-              </span>
-              <span className="flex-1">
-                <b>{x.code}</b>
-                <span className="block text-xs text-mute">
-                  {x.reading_id
-                    ? `${x.replaced ? t("เปลี่ยนมิเตอร์ · ", "new meter · ") : ""}${x.prev ?? "–"} → ${x.reading} = ${x.units ?? "–"} ${t("หน่วย", "units")}${x.amount !== null ? ` · ฿${x.amount.toLocaleString()}` : ""}${x.photos.length ? " · 📷" : ""}`
-                    : x.required ? t(`ยังไม่จด · เดือนก่อน ${x.prev ?? "–"}`, `Not read · last ${x.prev ?? "–"}`) : t("ห้องว่าง (ไม่บังคับ)", "Vacant (optional)")}
-                </span>
-              </span>
-              <span className="text-sage">›</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {GROUPS.map((g) => {
+        const list = r.rooms.filter((x) => groupOf(x.mode) === g.key);
+        if (!list.length) return null;
+        const read = list.filter((x) => x.reading_id).length;
+        return (
+          <section key={g.key} className="space-y-1" aria-label={lang === "en" ? g.en : g.th}>
+            <h2 className="flex justify-between px-1 text-sm font-semibold"><span>{lang === "en" ? g.en : g.th}</span><span className="text-mute">{read}/{list.length}</span></h2>
+            <ul className="card divide-y divide-line p-0">
+              {list.map((x) => (
+                <li key={x.room_id}>
+                  <Link href={`/monthly/meters/round/${x.room_id}?month=${month}`} className="flex min-h-14 items-center gap-3 px-4 py-2">
+                    <span className={`grid size-8 place-items-center rounded-full text-sm ${x.reading_id ? (x.flag ? "bg-warn-bg text-warn" : "bg-sage2") : x.state === "needs_opening" ? "bg-warn-bg text-warn" : "border border-line"}`}>
+                      {x.reading_id ? (x.flag ? "!" : "✓") : x.state === "needs_opening" ? "0" : ""}
+                    </span>
+                    <span className="flex-1">
+                      <b>{x.code}</b>{x.billable && <span className="ml-2 rounded bg-soft px-1.5 text-[10px] text-mute">{t("ออกบิล", "billed")}</span>}
+                      <span className="block text-xs text-mute">
+                        {x.state === "done"
+                          ? `${x.replaced ? t("เปลี่ยนมิเตอร์ · ", "new meter · ") : ""}${x.prev ?? "–"} → ${x.reading} = ${x.units ?? "–"} ${t("หน่วย", "units")}${x.amount !== null ? ` · ฿${x.amount.toLocaleString()}` : ""}${x.photos.length ? " · 📷" : ""}`
+                          : x.state === "opening" ? `${t(...STATE_TEXT.opening)}: ${x.reading}${x.photos.length ? " · 📷" : ""}`
+                          : x.state === "needs_opening" ? t(...STATE_TEXT.needs_opening)
+                          : t(`ยังไม่จด · เดือนก่อน ${x.prev ?? "–"}`, `Not read · last ${x.prev ?? "–"}`)}
+                      </span>
+                    </span>
+                    <span className="text-sage">›</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+      {can(prop, "finance_view") && <Link href={`/report/electric?month=${month}`} className="block text-center text-sm text-sage">⚡ {t("ภาพรวมค่าไฟทั้งอาคาร ›", "Building electricity overview ›")}</Link>}
       <Link href={`/monthly/meters?month=${month}`} className="block text-center text-sm text-sage">{t("กรอกแบบตาราง (ไฟ + น้ำ) ›", "Table entry (electric + water) ›")}</Link>
     </div>
   );

@@ -49,3 +49,13 @@ test("cycle: read on 24, bill on 25, due on 5", () => {
   assert.equal(cycleStep(3, c), "due");
   assert.equal(cycleStep(15, c), null);
 });
+
+test("groups and billing readiness: daily / storage rooms never block bills", async () => {
+  const { groupOf, billingReady } = await import("../../src/lib/meter.ts");
+  assert.equal(groupOf("flex"), "monthly");
+  assert.equal(groupOf("daily"), "daily");
+  assert.equal(groupOf("storage"), "storage");
+  assert.equal(billingReady({ billing_required: 23, billing_done: 23 }), true);
+  assert.equal(billingReady({ billing_required: 23, billing_done: 22 }), false);
+  assert.equal(billingReady({ billing_required: 0, billing_done: 0 }), false);
+});

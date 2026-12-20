@@ -32,6 +32,8 @@ export default async function Report({ searchParams }: PageProps<"/report">) {
         <h1 className="text-xl font-semibold">{t("รายงานการเงิน", "Financial report")} {lang === "th" ? year + 543 : year}</h1>
         <Link href={`/report?year=${year + 1}`} className="btn" aria-label={t("ปีถัดไป", "Next year")}>›</Link>
       </div>
+      <Link href="/report/electric" className="card flex items-center justify-between p-3 text-sm"><span>⚡ {t("ค่าไฟทั้งอาคาร: ห้องเช่า, Airbnb, ห้องเก็บของ, บิลการไฟฟ้า", "Building electricity: rentals, Airbnb, storage, utility bill")}</span><span className="text-sage">›</span></Link>
+      <Link href="/report/daily-rooms" className="card flex items-center justify-between p-3 text-sm"><span>🏨 {t("ต้นทุนและกำไรห้องรายวัน / Airbnb (เทียบรายห้อง)", "Daily / Airbnb rooms: cost and profit, room by room")}</span><span className="text-sage">›</span></Link>
       <Link href="/report/range" className="card flex items-center justify-between p-3 text-sm"><span>📅 {t("ดูตามช่วงวันที่ (รายวัน/สัปดาห์/เดือน/ปี) แยกเงินรับจริงกับรายได้ตามการจอง", "By date range (day / week / month / year), cash kept apart from booked income")}</span><span className="text-sage">›</span></Link>
       <div className="grid grid-cols-2 gap-2 text-sm">
         <div className="card p-3"><div className="text-xs text-mute">{t("รายได้สุทธิ (หลังค่าธรรมเนียม Airbnb)", "Net income (after Airbnb fees)")}</div><b className="text-lg">฿{fmtMoney(sum(inc))}</b>

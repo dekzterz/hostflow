@@ -5,15 +5,18 @@ export type Flag = "lower" | "zero" | "high" | "low" | null;
 export type Limits = { high_factor: number; low_factor: number; max_units: number };
 export type Replace = { old_final: number; new_start: number } | null;
 
+export type RoomState = "needs_opening" | "todo" | "opening" | "done";
 export type RoundRoom = {
   room_id: string; code: string; required: boolean; meter_id: string | null;
+  mode: string; room_status: string; billable: boolean; state: RoomState;
+  checks: { read_on: string; reading: number; note: string | null; file_id: string | null }[];
   reading_id: string | null; reading: number | null; read_at: string | null; prev: number | null; avg3: number | null;
   replaced: { old_final: number; new_start: number } | null; units: number | null; flag: Flag;
   price: number | null; amount: number | null; photos: { file_id: string; taken_at: string }[];
 };
 export type Round = Limits & {
   month: string; kind: string; today: string; read_day: number; bill_day: number; due_day: number; billing_from: string | null;
-  rooms: RoundRoom[]; required: number; done: number;
+  rooms: RoundRoom[]; required: number; done: number; needs_opening: number; billing_required: number; billing_done: number;
   bills: { draft: number; issued: number; needs_review: number } | null;
 };
 
@@ -26,12 +29,15 @@ export function normalizeRound(r: Record<string, unknown>): Round {
     reading: n(x.reading), prev: n(x.prev), avg3: n(x.avg3), units: n(x.units), price: n(x.price), amount: n(x.amount),
     replaced: x.replaced ? { old_final: Number((x.replaced as Record<string, unknown>).old_final), new_start: Number((x.replaced as Record<string, unknown>).new_start) } : null,
     photos: (x.photos ?? []) as RoundRoom["photos"],
+    checks: ((x.checks ?? []) as Record<string, unknown>[]).map((c) => ({ ...(c as unknown as RoundRoom["checks"][number]), reading: Number(c.reading) })),
+    billable: !!x.billable, mode: String(x.mode ?? "monthly"), state: (x.state ?? "todo") as RoomState,
   }));
   return {
     ...(r as unknown as Round), rooms,
     read_day: Number(r.read_day), bill_day: Number(r.bill_day), due_day: Number(r.due_day),
     high_factor: Number(r.high_factor), low_factor: Number(r.low_factor), max_units: Number(r.max_units),
-    required: Number(r.required), done: Number(r.done),
+    required: Number(r.required), done: Number(r.done), needs_opening: Number(r.needs_opening ?? 0),
+    billing_required: Number(r.billing_required ?? 0), billing_done: Number(r.billing_done ?? 0),
   };
 }
 
@@ -89,6 +95,24 @@ export function nextRoom(rooms: RoundRoom[], code: string | null): RoundRoom | n
   if (!todo.length) return null;
   return todo.find((r) => code === null || r.code > code) ?? todo[0];
 }
+
+/** Room groups for the round (by how the room is used; no room numbers in code). */
+export const GROUPS = [
+  { key: "monthly", modes: ["monthly", "flex"], th: "ห้องเช่ารายเดือน", en: "Monthly rentals" },
+  { key: "daily", modes: ["daily"], th: "ห้องรายวัน / Airbnb", en: "Daily / Airbnb rooms" },
+  { key: "storage", modes: ["storage"], th: "ห้องเก็บของ", en: "Storage" },
+] as const;
+export const groupOf = (mode: string) => GROUPS.find((g) => (g.modes as readonly string[]).includes(mode))?.key ?? "monthly";
+
+export const STATE_TEXT: Record<RoomState, [string, string]> = {
+  needs_opening: ["รอบันทึกเลขตั้งต้น", "Waiting for an opening number"],
+  todo: ["ยังไม่จด", "Not read yet"],
+  opening: ["บันทึกเลขตั้งต้นแล้ว (ยังไม่คิดหน่วย)", "Opening number saved (no units yet)"],
+  done: ["จดแล้ว", "Read"],
+};
+
+/** Billing is ready when every billable room has its number; other rooms never block it. */
+export const billingReady = (r: { billing_required: number; billing_done: number }) => r.billing_required > 0 && r.billing_done === r.billing_required;
 
 /** Which step of the monthly cycle today is in (for the home screen). */
 export function cycleStep(day: number, r: { read_day: number; bill_day: number; due_day: number }): "read" | "bill" | "due" | null {

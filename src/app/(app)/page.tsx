@@ -3,7 +3,7 @@ import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { addDays, fmtMoney } from "@/lib/booking";
-import { cycleStep, normalizeRound } from "@/lib/meter";
+import { billingReady, cycleStep, normalizeRound } from "@/lib/meter";
 
 type Overview = {
   rooms: { total: number; daily: number; monthly: number; occupied_today: number; monthly_occupied: number; daily_occupied: number };
@@ -109,7 +109,7 @@ export default async function Home() {
           📸 <b>{t("ถึงรอบจดมิเตอร์", "Meter reading is due")}</b> · {t(`จดแล้ว ${round!.done} จาก ${round!.required} ห้อง เหลือ ${meterLeft} ห้อง แตะเพื่อจดต่อ ›`, `${round!.done} of ${round!.required} rooms read, ${meterLeft} to go. Tap to continue ›`)}
         </Link>
       )}
-      {step === "bill" && meterLeft === 0 && round?.bills && round.bills.draft > 0 && (
+      {step === "bill" && round && billingReady(round) && round.bills && round.bills.draft > 0 && (
         <Link href={`/monthly/bills?month=${today.slice(0, 7)}`} className="block rounded-2xl bg-sage2 p-4 text-sm">
           🧾 <b>{t("ถึงรอบตรวจและออกบิล", "Time to check and issue bills")}</b> · {t(`บิลร่าง ${round.bills.draft} ใบ รอตรวจ ›`, `${round.bills.draft} draft bill(s) to check ›`)}
         </Link>
