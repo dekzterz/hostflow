@@ -9,6 +9,8 @@ import { NATIONALITIES } from "@/lib/nationalities";
 import { TM30_STATUS, dt, dueText, type Tm30Person } from "./lib";
 import { ViewPhoto } from "./ViewPhoto";
 import { CheckAll } from "./CheckAll";
+import { nowMs } from "@/lib/rent";
+import { NationalityEdit } from "./NationalityEdit";
 
 type SubGuest = {
   id: string; is_primary: boolean; first_name: string; middle_name: string | null; last_name: string; nationality: string; gender: string | null;
@@ -35,6 +37,13 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
   if (error) return <p className="err">{error.message}</p>;
   const rows = (data ?? []) as Tm30Person[];
   const unknown = rows.filter((r) => r.status === "need_nationality");
+  // people whose nationality was set in the last 7 days, so a wrong tick is easy to find and fix
+  const { data: recentLog } = await supabase.from("audit_logs").select("entity_id,created_at").eq("property_id", prop.property_id)
+    .eq("action", "set_guest_nationality").gte("created_at", new Date(nowMs() - 7 * 86400000).toISOString()).order("created_at", { ascending: false }).limit(200);
+  const recentIds = [...new Set((recentLog ?? []).map((x) => x.entity_id as string))];
+  const { data: recentPeople } = recentIds.length
+    ? await supabase.from("guests").select("id,full_name,nationality").in("id", recentIds)
+    : { data: [] as { id: string; full_name: string; nationality: string | null }[] };
   const open = rows.filter((r) => r.status !== "reported" && r.status !== "need_nationality");
   const done = rows.filter((r) => r.status === "reported");
   const subs = ((inbox ?? []) as Submission[]);
@@ -75,6 +84,20 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
           </div>
           <CheckAll />
         </form>
+      )}
+
+      {(recentPeople ?? []).length > 0 && (
+        <details id="recent-nationality" className="card text-sm">
+          <summary className="cursor-pointer font-medium">{t("สัญชาติที่ตั้งไว้ใน 7 วันล่าสุด (แก้ได้ถ้าติ๊กผิด)", "Nationalities set in the last 7 days (fix a wrong tick)")} ({(recentPeople ?? []).length})</summary>
+          <ul className="mt-2 divide-y divide-line">
+            {(recentPeople ?? []).sort((a, b) => a.full_name.localeCompare(b.full_name)).map((g) => (
+              <li key={g.id} className="space-y-1 py-2">
+                <div className="flex justify-between gap-2"><span>{g.full_name}</span><b>{g.nationality ?? "-"}</b></div>
+                <NationalityEdit guestId={g.id} current={g.nationality} back="/tm30" lang={lang} />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       <form action="/tm30/export" method="get" className="space-y-2">

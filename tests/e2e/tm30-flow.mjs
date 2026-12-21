@@ -122,6 +122,18 @@ ok((aud ?? []).length === 1, "nationality confirmation is in the audit log");
 const { error: be } = await sb.rpc("set_guest_nationality", { p_property: propId, p_guests: [unk.guest_id], p_nationality: "XX" });
 ok(be, "an invalid nationality code is refused");
 await shot("g3-tm30-nationality");
+// a wrong tick can be corrected from the booking page
+await page.goto(BASE + `/bookings/${rid2}`);
+const li = page.locator("li", { hasText: "Mock Unknown Friend" });
+await li.getByText("แก้สัญชาติ").click();
+await li.locator('select[name="nat"]').selectOption("JPN");
+await li.getByRole("button", { name: "บันทึกสัญชาติ" }).click();
+await page.waitForURL(/ok=1/);
+const { data: ppl3 } = await sb.rpc("tm30_people", { p_property: propId, p_from: plus(-1) });
+ok(ppl3.find((x) => x.guest_id === unk.guest_id)?.status === "waiting_info", "a wrongly ticked Thai can be changed back to foreign, and gets a TM.30 item again");
+await page.goto(BASE + "/tm30");
+await page.getByText("สัญชาติที่ตั้งไว้ใน 7 วันล่าสุด").click();
+ok((await page.locator("#recent-nationality").innerText()).includes("Mock Unknown Friend"), "TM.30 page lists recently set nationalities so wrong ticks are easy to find");
 
 // 5. Housekeeping / other accounts
 const h = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });

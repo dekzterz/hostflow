@@ -89,17 +89,20 @@ export async function viewPhotoAction(file: string): Promise<{ url?: string; err
   return { url: `data:${d.mime};base64,${d.data}` };
 }
 
-/** Confirm the nationality of the ticked people (status "need_nationality"). */
+/** Confirm or correct the nationality of the ticked people (tm30 page) or one person (lease / booking page). */
 export async function setNationalityAction(f: FormData) {
   const { supabase, properties } = await requireUser();
   const guests = f.getAll("g").map(String).filter((x) => UUID.test(x));
   const choice = s(f, "nat");
   const nat = (choice === "other" ? s(f, "other") : choice).toUpperCase();
-  const back = "/tm30#nationality";
+  const raw = s(f, "back");
+  const back = /^\/(tm30|monthly\/lease\/[0-9a-f-]{36}|bookings\/[0-9a-f-]{36})$/.test(raw) ? raw : "/tm30";
+  const hash = back === "/tm30" ? "#nationality" : "";
+  revalidatePath(back);
   revalidatePath("/tm30");
   revalidatePath("/", "layout");
-  if (!guests.length) redirect(`/tm30?error=${encodeURIComponent("please choose at least one person")}#nationality`);
-  if (!/^[A-Z]{3}$/.test(nat)) redirect(`/tm30?error=nationality_invalid#nationality`);
+  if (!guests.length) redirect(`${back}?error=${encodeURIComponent("please choose at least one person")}${hash}`);
+  if (!/^[A-Z]{3}$/.test(nat)) redirect(`${back}?error=nationality_invalid${hash}`);
   const { error } = await supabase.rpc("set_guest_nationality", { p_property: properties[0].property_id, p_guests: guests, p_nationality: nat });
-  redirect(error ? `/tm30?error=${encodeURIComponent(error.message)}#nationality` : back.replace("#", "?ok=1#"));
+  redirect(error ? `${back}?error=${encodeURIComponent(error.message)}${hash}` : `${back}?ok=1${hash}`);
 }
