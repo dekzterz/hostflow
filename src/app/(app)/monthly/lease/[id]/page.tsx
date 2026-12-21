@@ -78,7 +78,7 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
 
   return (
     <div className="space-y-4">
-      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
+      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องพักและผู้เช่า", "Rooms and tenants")}</Link>
       <div className="flex items-start justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold">{t("ห้อง", "Room")} {room}</h1>
@@ -219,7 +219,7 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
         <section className="card space-y-2 text-sm" id="bills">
           <div className="flex justify-between"><h2 className="font-semibold">{t("บิล", "Bills")}</h2>{owed > 0 && <b className="text-warn">{t("ค้างรวม", "Owed")} ฿{fmtMoney(owed)}</b>}</div>
           {prop.role === "owner" && room && <Link href={`/monthly/history?room=${encodeURIComponent(room)}`} className="block text-xs text-sage underline">{t(`ดูบิลเก่าของห้อง ${room} (จาก Excel)`, `Old bills of room ${room} (from Excel)`)}</Link>}
-          {(bills ?? []).length === 0 ? <p className="text-mute">{t("ยังไม่มีบิล ออกบิลได้ที่ ห้องรายเดือน → ออกบิล", "No bills yet. Make them in Monthly → Bills.")}</p> : (
+          {(bills ?? []).length === 0 ? <p className="text-mute">{t("ยังไม่มีบิล ออกบิลได้ที่ จัดการค่าเช่าประจำเดือน", "No bills yet. Make them in Monthly rent.")}</p> : (
             <ul className="divide-y divide-line">
               {(bills ?? []).map((b) => (
                 <li key={b.invoice_id}>

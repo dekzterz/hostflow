@@ -27,7 +27,7 @@ export default async function Documents({ searchParams }: PageProps<"/monthly/do
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
-      <h1 className="text-2xl font-semibold"><Icon name="clip" className="inline size-[1.1em] align-[-0.15em]" /> {t("สัญญาและเอกสาร", "Contracts and documents")}</h1>
+      <h1 className="text-2xl font-semibold"><Icon name="file" className="inline size-[1.1em] align-[-0.15em]" /> {t("สัญญาและเอกสาร", "Contracts and documents")}</h1>
       <Notice sp={sp} lang={lang} />
       <div className="grid grid-cols-3 gap-2 text-center text-sm">
         <div className="rounded-2xl border border-line bg-panel p-3"><b className="block text-2xl">{all.filter((d) => d.category !== "review").length}</b>{t("สัญญาทั้งหมด", "Contracts")}</div>

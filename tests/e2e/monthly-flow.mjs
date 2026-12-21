@@ -47,7 +47,8 @@ try {
   const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
   await sb.auth.signInWithPassword(owner);
   const propId = (await sb.rpc("my_properties")).data[0].property_id;
-  ok(await page.locator('nav[aria-label="Main"]').getByRole("link", { name: "จดมิเตอร์" }).isVisible(), "bottom menu has Overview / Rooms / Meters / Bills / Menu");
+  const bar = await page.locator('nav[aria-label="Main"] a').evaluateAll((as) => as.map((a) => a.textContent.trim()));
+  ok(JSON.stringify(bar) === JSON.stringify(["ภาพรวม", "ห้องพัก", "ค่าเช่า", "สัญญา", "เมนู"]), "bottom menu: ภาพรวม / ห้องพัก / ค่าเช่า (middle) / สัญญา / เมนู", JSON.stringify(bar));
 
   // ---------- 1. import rooms: preview, reconcile, commit ----------
   const csv = "code,rental_mode,monthly_rent,floor\nT01,monthly,3000,1\nT02,monthly,3500,1\nT03,daily,,2\nT01,monthly,3000,1\n";
@@ -171,11 +172,24 @@ try {
   ok(await page.locator("li[data-room]").count() === 1, "room board: search by room code finds one room");
   await page.goto(BASE + "/monthly?f=vacant");
   ok(await page.locator('li[data-room="T01"]').count() === 0, "room board: the vacant filter hides an occupied room");
+  await page.goto(BASE + "/monthly");
+  ok(await page.locator('[data-stat="collected"]').count() === 1 && await page.locator("[data-rent-link]").count() === 1, "rooms and tenants: money summary and the link to monthly rent");
   await page.goto(BASE + "/");
-  ok(await page.locator("li[data-room]").count() === cards && await page.locator('[data-stat="collected"]').count() === 1, "home: the first screen is the room board with the money summary");
-  ok(await page.locator('[data-actions] a[href^="/doc/invoices"]').count() === 1, "home: print-all-bills button is there");
+  ok((await page.locator("h1").first().innerText()).includes("ภาพรวม"), "home: the first screen is ภาพรวม");
   await page.goto(BASE + "/overview");
-  ok((await page.locator("h1").innerText()).includes("ภาพรวม"), "home: the old overview still opens at /overview");
+  await page.waitForURL(BASE + "/");
+  ok(true, "home: the old /overview link goes to ภาพรวม");
+  // ---------- 5b. one menu list, no duplicates ----------
+  const side = await page.locator("aside nav a").evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.textContent.trim()]));
+  const hrefs = side.map((x) => x[0]);
+  ok(new Set(hrefs).size === hrefs.length, "menu: no page is listed twice in the sidebar", JSON.stringify(side));
+  ok(JSON.stringify(side.slice(0, 5).map((x) => x[1])) === JSON.stringify(["ภาพรวม", "ห้องพักและผู้เช่า", "จัดการค่าเช่าประจำเดือน", "สัญญาและเอกสาร", "ประวัติย้อนหลัง"]), "menu: the 5 main menus come first, in order", JSON.stringify(side.slice(0, 5)));
+  await page.goto(BASE + "/more");
+  const more = await page.locator("main a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  ok(hrefs.every((h) => more.includes(h)) && new Set(more).size === more.length, "menu page: lists every sidebar page once", JSON.stringify(more));
+  await page.goto(BASE + "/monthly/rent");
+  ok(await page.locator("[data-step]").count() === 4 && await page.locator('[data-step="print"] a[href^="/doc/invoices"]').count() === 1, "monthly rent: 4 steps, print-all is there");
+  ok(await page.locator('[data-step="issue"]').getAttribute("data-done") === "1", "monthly rent: bills of this month are issued, step 2 shows done");
 
   // ---------- 6a. tax / income documents (figures only, owner only) ----------
   await page.goto(BASE + "/report");

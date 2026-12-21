@@ -57,7 +57,7 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
 
   return (
     <div className="space-y-4">
-      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
+      <Link href="/monthly/rent" className="text-sm text-sage">← {t("จัดการค่าเช่าประจำเดือน", "Monthly rent")}</Link>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">{t("ออกบิลรายเดือน", "Monthly bills")}</h1>
         {prop.role === "owner" && <Link href="/monthly/history" className="btn min-h-9 text-sm">{t("ประวัติบิลเก่า (Excel ปี 2569)", "Old bills (Excel)")}</Link>}
