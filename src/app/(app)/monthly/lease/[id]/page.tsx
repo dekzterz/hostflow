@@ -6,6 +6,7 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { NewLink } from "@/components/NewLink";
+import { NationalityEdit } from "../../../tm30/NationalityEdit";
 import { LinkList } from "@/components/LinkList";
 import { fmtDate, fmtMoney } from "@/lib/booking";
 import { PAY_KIND, PAY_METHOD, label } from "@/lib/money";
@@ -84,9 +85,12 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
 
       <section className="card space-y-1 text-sm">
         {ppl && occ.map((o) => o.guests && (
-          <div key={o.guests.id} className="flex justify-between gap-2">
-            <span><b>{o.guests.full_name}</b>{o.is_primary ? "" : ` (${t("ผู้พักร่วม", "co-tenant")})`}</span>
-            <span className="text-mute">{o.guests.nationality ?? "-"}{o.guests.phone ? ` · ${o.guests.phone}` : ""}</span>
+          <div key={o.guests.id} className="space-y-1">
+            <div className="flex justify-between gap-2">
+              <span><b>{o.guests.full_name}</b>{o.is_primary ? "" : ` (${t("ผู้พักร่วม", "co-tenant")})`}</span>
+              <span className="text-mute">{o.guests.nationality ?? t("ยังไม่ระบุสัญชาติ", "nationality not set")}{o.guests.phone ? ` · ${o.guests.phone}` : ""}</span>
+            </div>
+            <NationalityEdit guestId={o.guests.id} current={o.guests.nationality} back={`/monthly/lease/${l.id}`} lang={lang} />
           </div>
         ))}
         <div className="text-mute">

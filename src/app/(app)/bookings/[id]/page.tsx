@@ -10,6 +10,7 @@ import { addGuestAction, removeGuestAction, statusAction } from "../actions";
 import { Operations } from "./Operations";
 import { Payments } from "./Payments";
 import { NewLink } from "@/components/NewLink";
+import { NationalityEdit } from "../../tm30/NationalityEdit";
 import { LinkList, type LinkRow } from "@/components/LinkList";
 import { bookingInvoiceAction, checkinLinkAction, revokeCheckinLinkAction } from "../../monthly/actions";
 import { nowMs } from "@/lib/rent";
@@ -146,7 +147,8 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
                 <span>{g.guests.full_name} <span className="text-mute">{g.guests.nationality ?? ""}{g.is_primary ? t(" · ผู้จองหลัก", " · primary") : ""}</span>
                   {canTm30 && g.guests.nationality !== "THA" && b.status !== "cancelled" && b.status !== "no_show" && (
                     <Link href={`/tm30/${b.id}/${g.guests.id}`} className="ml-2 text-xs text-sage underline">{t("ตม.30 ›", "TM.30 ›")}</Link>
-                  )}</span>
+                  )}
+                  <NationalityEdit guestId={g.guests.id} current={g.guests.nationality} back={`/bookings/${b.id}`} lang={lang} /></span>
                 {!g.is_primary && open && (
                   <form action={removeGuestAction}>
                     <input type="hidden" name="id" value={b.id} /><input type="hidden" name="guest_id" value={g.guests.id} />
