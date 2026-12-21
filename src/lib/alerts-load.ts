@@ -22,12 +22,15 @@ export const loadAlerts = cache(async () => {
     supabase.from("notification_states").select("user_id,key,read_at,done_at").eq("property_id", prop.property_id),
   ]);
   const o = ov.data as { todo: { slips: number; checkins: number; leases_ending: number }; drafts: number; receivable: { monthly: number } } | null;
-  const tmOpen = ((tm.data ?? []) as { status: string; check_in: string; arrived_at: string | null }[])
-    .filter((x) => x.status !== "reported" && (x.arrived_at !== null || x.check_in <= addDays(today, 1)));
+  const tmAll = (tm.data ?? []) as { status: string; check_in: string; arrived_at: string | null }[];
+  const nationalityUnknown = tmAll.filter((x) => x.status === "need_nationality").length;
+  const tmOpen = tmAll
+    .filter((x) => x.status !== "reported" && x.status !== "need_nationality" && (x.arrived_at !== null || x.check_in <= addDays(today, 1)));
   const r = rd.data ? normalizeRound(rd.data as Record<string, unknown>) : null;
   const list = buildAlerts({
     today,
     tm30: tmOpen,
+    nationalityUnknown,
     round: r ? { required: r.required, done: r.done, read_day: r.read_day, bill_day: r.bill_day, due_day: r.due_day,
       draft_bills: r.bills?.draft ?? 0, billing_ready: billingReady(r) } : null,
     overview: o ? { slips: o.todo.slips, checkins: o.todo.checkins, drafts: o.drafts, leases_ending: o.todo.leases_ending, receivable_monthly: Number(o.receivable.monthly) } : null,

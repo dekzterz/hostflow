@@ -3,6 +3,7 @@ import { useState } from "react";
 import { errorText } from "@/lib/errors";
 import { fileToPayload } from "@/lib/shrink";
 import { submitCheckin } from "./actions";
+import { NATIONALITIES } from "@/lib/nationalities";
 
 export type Stay = {
   property: string; room: string | null; check_in: string | null; check_out: string | null; kind: "daily" | "monthly";
@@ -13,13 +14,7 @@ type Guest = {
   phone: string; id_no: string; entry_date: string; visa_type: string; point_of_entry: string; arrival_card_no: string;
   stay_permitted_until: string; photo?: { b64: string; mime: string } | null;
 };
-const NAT: [string, string, string][] = [
-  ["THA", "ไทย", "Thai"], ["CHN", "จีน", "Chinese"], ["JPN", "ญี่ปุ่น", "Japanese"], ["KOR", "เกาหลีใต้", "South Korean"],
-  ["MMR", "เมียนมา", "Myanmar"], ["LAO", "ลาว", "Lao"], ["KHM", "กัมพูชา", "Cambodian"], ["VNM", "เวียดนาม", "Vietnamese"],
-  ["MYS", "มาเลเซีย", "Malaysian"], ["SGP", "สิงคโปร์", "Singaporean"], ["IND", "อินเดีย", "Indian"], ["TWN", "ไต้หวัน", "Taiwanese"],
-  ["USA", "สหรัฐอเมริกา", "American"], ["GBR", "สหราชอาณาจักร", "British"], ["FRA", "ฝรั่งเศส", "French"], ["DEU", "เยอรมนี", "German"],
-  ["AUS", "ออสเตรเลีย", "Australian"], ["RUS", "รัสเซีย", "Russian"], ["NLD", "เนเธอร์แลนด์", "Dutch"], ["ITA", "อิตาลี", "Italian"],
-];
+const NAT = NATIONALITIES;
 const blank = (): Guest => ({ first_name: "", middle_name: "", last_name: "", nationality: "", other_nat: "", gender: "", birth_date: "", phone: "",
   id_no: "", entry_date: "", visa_type: "", point_of_entry: "", arrival_card_no: "", stay_permitted_until: "", photo: null });
 

@@ -92,6 +92,37 @@ await page.goto(BASE + "/tm30");
 ok((await main()).includes("แจ้งแล้ว (14 วันล่าสุด)"), "reported guests move to the done list");
 await shot("g2-tm30-list");
 
+// 4b. Nationality person by person (2026-12-21 rule): Thai main booker + foreign co-guest + unknown co-guest
+const room101 = (await sb.from("rooms").select("id").eq("property_id", propId).eq("code", "101").single()).data.id;
+const { data: rid2, error: e2 } = await sb.rpc("save_reservation", { p_property: propId, p: {
+  channel: "direct", room_id: room101, check_in_date: today, check_out_date: plus(1), adults: 2,
+  primary_guest: { full_name: "Mock Thai Booker (ทดสอบ)", nationality: "THA" } } });
+ok(!e2, "direct booking with mixed nationalities saved", e2?.message);
+await sb.rpc("add_co_guest", { p_reservation: rid2, p_full_name: "Mock Japan Friend (ทดสอบ)", p_nationality: "JPN" });
+await sb.rpc("add_co_guest", { p_reservation: rid2, p_full_name: "Mock Unknown Friend (ทดสอบ)", p_nationality: null });
+await page.goto(BASE + "/tm30");
+txt = await main();
+ok(txt.includes("Mock Japan Friend") && !txt.includes("Mock Thai Booker"), "foreign co-guest is listed even though the main booker is Thai; the Thai booker is not");
+ok(txt.includes("รอระบุสัญชาติ (1)") && txt.includes("Mock Unknown Friend"), "a person with no nationality is listed under 'nationality needed', not guessed");
+const { data: ppl } = await sb.rpc("tm30_people", { p_property: propId, p_from: plus(-1) });
+const unk = ppl.find((x) => x.full_name.startsWith("Mock Unknown"));
+ok(unk?.status === "need_nationality", "unknown nationality is not a TM.30 report and never 'overdue'", unk?.status);
+await page.goto(BASE + "/");
+txt = await main();
+ok(txt.includes("รอระบุสัญชาติ 1 คน") && txt.includes("ตม.30 ต้องแจ้ง 1 คน"), "home: separate nationality reminder; TM.30 counts only the foreign person");
+await page.goto(BASE + "/tm30");
+await page.locator('input[data-group="nat"]').first().check();
+await page.selectOption('select[name="nat"]', "THA");
+await page.getByRole("button", { name: "ยืนยันสัญชาติคนที่เลือก" }).click();
+await page.waitForURL(/ok=1/);
+txt = await main();
+ok(!txt.includes("Mock Unknown Friend") && !txt.includes("รอระบุสัญชาติ"), "confirmed Thai: the person leaves the TM.30 page and no TM.30 item is made");
+const { data: aud } = await sb.from("audit_logs").select("action").eq("property_id", propId).eq("action", "set_guest_nationality");
+ok((aud ?? []).length === 1, "nationality confirmation is in the audit log");
+const { error: be } = await sb.rpc("set_guest_nationality", { p_property: propId, p_guests: [unk.guest_id], p_nationality: "XX" });
+ok(be, "an invalid nationality code is refused");
+await shot("g3-tm30-nationality");
+
 // 5. Housekeeping / other accounts
 const h = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 await h.auth.signUp(helper);
@@ -104,6 +135,10 @@ await hp.click("button.btn-primary");
 await hp.waitForURL(BASE + "/", { timeout: 15000 });
 await hp.goto(detailUrl);
 ok((await main(hp)).includes("คุณไม่มีสิทธิ์ดูข้อมูล ตม.30"), "housekeeping cannot open TM.30 or passport data");
+const hsb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+await hsb.auth.signInWithPassword(helper);
+const { error: he } = await hsb.rpc("set_guest_nationality", { p_property: propId, p_guests: [unk.guest_id], p_nationality: "JPN" });
+ok(he, "housekeeping cannot change anyone's nationality");
 const other = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 await other.auth.signUp({ email: `tm-other-${run}@example.com`, password: "test-password-456" });
 const { data: files } = await other.storage.from("tm30").list(propId);

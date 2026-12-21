@@ -48,3 +48,12 @@ test("due state", () => {
   assert.equal(dueState("2026-12-24T23:59", "2026-12-24T10:00"), "today");
   assert.equal(dueState("2026-12-25T23:59", "2026-12-24T10:00"), "later");
 });
+
+test("nationality unknown is its own alert, never a TM.30 alert", () => {
+  const a = buildAlerts({ today: "2026-12-21", nationalityUnknown: 23, tm30: [], openingStockConfirmed: true });
+  assert.equal(a.length, 1);
+  assert.equal(a[0].href, "/tm30#nationality");
+  assert.equal(a[0].tone, "info");
+  assert.ok(!a.some((x) => x.key.startsWith("tm30:")));
+  assert.equal(buildAlerts({ today: "2026-12-21", nationalityUnknown: 0, openingStockConfirmed: true }).length, 0);
+});

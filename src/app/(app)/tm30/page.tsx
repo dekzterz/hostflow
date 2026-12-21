@@ -4,9 +4,11 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { addDays, fmtDate } from "@/lib/booking";
-import { reviewCheckinAction, setPortalAction } from "./actions";
+import { reviewCheckinAction, setNationalityAction, setPortalAction } from "./actions";
+import { NATIONALITIES } from "@/lib/nationalities";
 import { TM30_STATUS, dt, dueText, type Tm30Person } from "./lib";
 import { ViewPhoto } from "./ViewPhoto";
+import { CheckAll } from "./CheckAll";
 
 type SubGuest = {
   id: string; is_primary: boolean; first_name: string; middle_name: string | null; last_name: string; nationality: string; gender: string | null;
@@ -32,7 +34,8 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
   ]);
   if (error) return <p className="err">{error.message}</p>;
   const rows = (data ?? []) as Tm30Person[];
-  const open = rows.filter((r) => r.status !== "reported");
+  const unknown = rows.filter((r) => r.status === "need_nationality");
+  const open = rows.filter((r) => r.status !== "reported" && r.status !== "need_nationality");
   const done = rows.filter((r) => r.status === "reported");
   const subs = ((inbox ?? []) as Submission[]);
   const pending = subs.filter((s) => s.status === "submitted");
@@ -54,6 +57,25 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
         {pending.length === 0 && <p className="card text-sm text-mute">{t("ไม่มีข้อมูลรอตรวจ ส่งลิงก์เช็กอินได้จากหน้าการจองหรือหน้าสัญญาเช่า", "Nothing to review. Send a check-in link from a booking or a lease.")}</p>}
         {pending.map((s) => <Sub key={s.id} s={s} lang={lang} />)}
       </section>
+
+      {unknown.length > 0 && (
+        <form id="nationality" action={setNationalityAction} className="space-y-2">
+          <h2 className="font-semibold">{t("รอระบุสัญชาติ", "Nationality needed")} ({unknown.length})</h2>
+          <p className="rounded-xl bg-soft p-3 text-sm">{t("คนกลุ่มนี้ยังไม่มีสัญชาติในระบบ ระบบจะไม่เดาให้ และยังไม่นับเป็นรายการ ตม.30 เลือกคนที่ถูกต้องแล้วกดยืนยันสัญชาติ คนไทยจะหายจากหน้านี้ ส่วนคนต่างชาติจะย้ายไปอยู่ในรายการต้องแจ้ง ตม.30",
+            "These people have no nationality yet. HostFlow does not guess it and does not count them as TM.30 reports. Tick the right people and confirm: Thai people leave this page, foreigners move to the TM.30 list.")}</p>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" id="nat-all" className="size-5 accent-[var(--sage)]" data-check-all="nat" />{t("เลือกทั้งหมด", "Select all")}</label>
+          {unknown.map((r) => <Item key={r.stay_id + r.guest_id} r={r} lang={lang} pick group="nat" />)}
+          <div className="card grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            <select name="nat" className="field" defaultValue="THA" aria-label={t("สัญชาติ", "Nationality")}>
+              {NATIONALITIES.map(([code, th, en]) => <option key={code} value={code}>{lang === "en" ? en : th} ({code})</option>)}
+              <option value="other">{t("อื่น ๆ (พิมพ์รหัส 3 ตัว)", "Other (type 3-letter code)")}</option>
+            </select>
+            <input name="other" maxLength={3} className="field uppercase" placeholder={t("รหัส 3 ตัว เช่น LAO", "3 letters, e.g. LAO")} aria-label={t("รหัสสัญชาติอื่น", "Other nationality code")} />
+            <button className="btn-primary">{t("ยืนยันสัญชาติคนที่เลือก", "Confirm for selected")}</button>
+          </div>
+          <CheckAll />
+        </form>
+      )}
 
       <form action="/tm30/export" method="get" className="space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -144,12 +166,12 @@ function Sub({ s, lang }: { s: Submission; lang: "th" | "en" }) {
   );
 }
 
-function Item({ r, lang, pick }: { r: Tm30Person; lang: "th" | "en"; pick?: boolean }) {
+function Item({ r, lang, pick, group }: { r: Tm30Person; lang: "th" | "en"; pick?: boolean; group?: string }) {
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const st = TM30_STATUS[r.status];
   return (
     <div className="card flex gap-3 text-sm">
-      {pick && <input type="checkbox" name="g" value={r.guest_id} disabled={r.status === "waiting_info"} className="mt-1 size-5 shrink-0 accent-[var(--sage)]" aria-label={t("เลือก", "Select")} />}
+      {pick && <input type="checkbox" name="g" value={r.guest_id} data-group={group} disabled={r.status === "waiting_info"} className="mt-1 size-5 shrink-0 accent-[var(--sage)]" aria-label={t("เลือก", "Select")} />}
       <Link href={`/tm30/${r.stay_id}/${r.guest_id}`} className="block min-w-0 flex-1 space-y-1">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -158,7 +180,9 @@ function Item({ r, lang, pick }: { r: Tm30Person; lang: "th" | "en"; pick?: bool
           </div>
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${st[2]}`}>{lang === "en" ? st[1] : st[0]}</span>
         </div>
-        {r.status !== "reported"
+        {r.status === "need_nationality"
+          ? <div className="text-mute">{t("ยังไม่ทราบว่าต้องแจ้ง ตม.30 หรือไม่", "Not known yet whether TM.30 applies")}</div>
+          : r.status !== "reported"
           ? <div className={r.status === "overdue" ? "text-bad" : "text-mute"}>⏱ {dueText(r.due_at, lang)}</div>
           : <div className="text-mute">{t("เลขอ้างอิง", "Reference")} {r.reference_no}</div>}
       </Link>

@@ -16,6 +16,8 @@ export type Alert = {
 export type AlertInput = {
   today: string;                         // YYYY-MM-DD (Bangkok)
   tm30?: { check_in: string; arrived_at: string | null; status: string }[] | null;   // open people only
+  /** People whose nationality is not known yet (TM.30 cannot be decided). Not counted as TM.30. */
+  nationalityUnknown?: number;
   round?: { required: number; done: number; read_day: number; bill_day: number; due_day: number; draft_bills: number; billing_ready: boolean } | null;
   overview?: { slips: number; checkins: number; drafts: number; leases_ending: number; receivable_monthly: number } | null;
   openingStockConfirmed: boolean;
@@ -52,6 +54,14 @@ export function buildAlerts(i: AlertInput): Alert[] {
       key: `tm30:${i.today}:${tm.length}`, tone: late ? "bad" : "warn", icon: "idcard", href: "/tm30", due, banner: true,
       title: late ? [`ด่วน: ตม.30 เลยกำหนด 24 ชม. แล้ว ${late} คน`, `Urgent: ${late} TM.30 report(s) past 24 hours`] : [`ตม.30 ต้องแจ้ง ${tm.length} คน`, `${tm.length} TM.30 report(s) to file`],
       detail: ["ต้องแจ้งภายใน 24 ชม. หลังแขกเข้าพัก", "Must be filed within 24 hours of arrival"],
+    });
+  }
+  const nu = i.nationalityUnknown ?? 0;
+  if (nu > 0) {
+    out.push({
+      key: `nationality:${i.today}:${nu}`, tone: "info", icon: "idcard", href: "/tm30#nationality", due: null, banner: true,
+      title: [`รอระบุสัญชาติ ${nu} คน`, `${nu} people need a nationality`],
+      detail: ["ระบุสัญชาติก่อน ระบบจึงรู้ว่าใครต้องแจ้ง ตม.30 (คนไทยไม่ต้องแจ้ง)", "Set the nationality so HostFlow knows who needs TM.30 (Thai people do not)"],
     });
   }
   const r = i.round;
