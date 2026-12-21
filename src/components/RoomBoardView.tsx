@@ -31,7 +31,7 @@ const FILTERS: { key: string; th: string; en: string; dot?: string; match: (s: B
 
 type SP = Record<string, string | string[] | undefined>;
 
-/** The room board (ผังห้อง & บิล): the first screen for people who look after monthly rooms, also served at /monthly. */
+/** ห้องพักและผู้เช่า (/monthly): every monthly room with its tenant and this month's bill state. Tap a room for everything about it. */
 export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; top?: React.ReactNode }) {
   const { supabase, properties } = await requireUser();
   const { t, lang } = await getT();
@@ -118,7 +118,7 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">{t("ผังห้องพัก & บิล", "Rooms & bills")}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t("ห้องพักและผู้เช่า", "Rooms and tenants")}</h1>
           <p className="text-sm text-mute">{t("รอบบิล", "Billing round")} {monthName(month, lang)}</p>
         </div>
         {can(prop, "settings") && <Link href="/monthly/settings" className="btn min-h-9 shrink-0 text-sm"><Icon name="settings" className="inline size-[1.1em] align-[-0.15em]" /> {t("ตั้งค่าบิล", "Billing settings")}</Link>}
@@ -188,22 +188,10 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
         </div>
       )}
 
-      {money && (
-        <div className="space-y-2" data-actions>
-          <div className="grid grid-cols-2 gap-2 text-sm font-semibold">
-            <Link href={`/monthly/bills?month=${month}#send`} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-ok/40 bg-ok-bg px-2 text-center text-ok"><Icon name="send" className="size-5 shrink-0" />{t("ส่งบิลรวดเดียวทุกห้อง", "Send all bills")}</Link>
-            <Link href={`/monthly/bills?month=${month}#make`} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-line bg-panel px-2 text-center"><Icon name="calendar" className="size-5 shrink-0" />{t("ขึ้นรอบบิลเดือนใหม่", "Start this month's bills")}</Link>
-          </div>
-          <Link href={`/doc/invoices?month=${month}`} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-ink px-3 text-sm font-semibold text-bg"><Icon name="printer" className="size-5" />{t("พิมพ์บิลทั้งหมดทุกห้อง (รวดเดียว)", "Print every room's bill at once")}</Link>
-          <nav className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm">
-            <Link href={`/monthly/meters/round?month=${month}`} className="link" data-stat="meter">{t(`รอจดมิเตอร์ ${meterLeft} ห้อง ›`, `${meterLeft} meters to read ›`)}</Link>
-            <Link href="/monthly/slips" className="link">{t(`สลิปรอตรวจ ${(slips ?? []).length} ›`, `${(slips ?? []).length} slips ›`)}</Link>
-            {prop.role === "owner" && <Link href="/monthly/reconcile" className="link">{t("ตรวจทานข้อมูลรายห้อง ›", "Check data by room ›")}</Link>}
-            {prop.role === "owner" && <Link href="/monthly/review" className="link" data-review-link>{t("ข้อมูลรอตรวจสอบ ›", "Data to check ›")}</Link>}
-            {prop.role === "owner" && <Link href="/monthly/history" className="link">{t("ประวัติบิลจาก Excel ›", "Excel bill history ›")}</Link>}
-          </nav>
-        </div>
-      )}
+      <Link href={`/monthly/rent?month=${month}`} className="flex min-h-12 items-center justify-between gap-2 rounded-2xl border border-line bg-panel px-4 text-sm font-semibold" data-rent-link>
+        <span className="flex items-center gap-2"><Icon name="bill" className="size-5 text-sage" />{t("จดมิเตอร์ ออกบิล พิมพ์ใบแจ้ง รับเงิน", "Meters, bills, printing, payments")}</span>
+        <span className="text-sage">{t("จัดการค่าเช่าประจำเดือน ›", "Monthly rent ›")}</span>
+      </Link>
 
       {(rr || (storage ?? []).length > 0) && (
         <p className="text-xs text-mute">

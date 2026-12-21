@@ -144,7 +144,7 @@ await hp.goto(BASE + "/login");
 await hp.fill("#email", helper.email); await hp.fill("#password", helper.password);
 await hp.click("button.btn-primary");
 await hp.waitForURL(BASE + "/", { timeout: 15000 });
-ok(await hp.getByRole("link", { name: "การจอง" }).count() === 0, "housekeeping has no Bookings menu");
+ok(await hp.locator('a[href="/bookings"]').count() === 0, "housekeeping has no Bookings menu");
 await hp.goto(BASE + "/work");
 const hpText = await hp.locator("main").innerText();
 ok(hpText.includes("ห้อง 101") && !hpText.includes("Mock Guest") && !hpText.includes(pin) && !hpText.includes("฿"), "housekeeping sees the work but no guest names, prices or locker codes");

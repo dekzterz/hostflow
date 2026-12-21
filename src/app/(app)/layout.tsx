@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { appEnv } from "@/lib/env";
 import { getT } from "@/lib/i18n";
-import { can } from "@/lib/perm";
-import { Icon, type IconName } from "@/components/Icon";
+import { Icon } from "@/components/Icon";
+import { menus, bottomBar, label, type MenuItem } from "@/lib/nav";
 import { getPropertyImages, logoFor } from "@/lib/images";
 import { getBrand, SiteBrand } from "@/components/SiteBrand";
 import { ProductFooter } from "@/components/ProductFooter";
@@ -29,45 +29,17 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const [imgs, brand] = await Promise.all([getPropertyImages(supabase, prop.property_id), getBrand()]);
   const logo = logoFor(imgs, lang);
   const role = prop.role === "owner" ? t("เจ้าของที่พัก", "Owner") : prop.role === "admin" ? t("ผู้ดูแลระบบ", "Admin") : t("พนักงาน / แม่บ้าน", "Staff / housekeeper");
-  const show = <T,>(cond: boolean, v: T) => (cond ? [v] : []);
-  const monthly = can(prop, "guests") || can(prop, "finance_view");
-  const finance = can(prop, "finance_view");
-  const L = (href: string, icon: IconName, th: string, en: string): NavLink => ({ href, icon, label: t(th, en) });
-
-  // Desktop sidebar, grouped by the work people actually do. Settings sits apart at the bottom.
+  // One menu list for desktop, phone and the เมนู page (src/lib/nav.ts), so every page has one name everywhere.
+  const m = menus(prop);
+  const L = (i: MenuItem, short = false): NavLink => ({ href: i.href, icon: i.icon, label: label(t, i, short) });
   const groups: NavGroup[] = [
-    { title: null, items: monthly
-      ? [L("/", "home", "ผังห้องพัก & บิล", "Rooms & bills"), L("/overview", "chart", "ภาพรวม", "Overview")]
-      : [L("/", "home", "ภาพรวม", "Overview")] },
-    { title: t("การเข้าพัก", "Stays"), items: [
-      L("/rooms", "folder", "ผังห้อง", "Room overview"),
-      ...show(monthly, L("/monthly", "building", "ห้องพักรายเดือน", "Monthly rooms")),
-      ...show(can(prop, "bookings"), L("/bookings", "bed", "ห้องพักรายวัน", "Daily rooms")),
-      L("/calendar", "calendar", "ปฏิทินการจอง", "Booking calendar"),
-      ...show(can(prop, "tm30"), L("/tm30", "idcard", "ตม.30 และเช็กอินออนไลน์", "TM.30 and online check-in")),
-    ] },
-    { title: t("งานประจำ", "Daily work"), items: [
-      ...show(monthly, L("/monthly/meters/round", "bolt", "จดมิเตอร์ไฟ", "Meter reading")),
-      L("/work", "sparkle", "งานแม่บ้าน", "Housekeeping"),
-      L("/stock", "box", "สต๊อกของใช้", "Stock"),
-    ] },
-    { title: t("การเงิน", "Money"), items: [
-      ...show(finance, L("/monthly/bills", "bill", "บิลและการชำระเงิน", "Bills and payments")),
-      ...show(finance, L("/money", "wallet", "รายรับรายจ่าย", "Income and expenses")),
-      ...show(finance, L("/report", "chart", "รายงาน", "Reports")),
-      ...show(finance, L("/deposits", "lock", "เงินประกัน", "Deposits")),
-    ] },
-  ].filter((g) => g.items.length);
-  const footer: NavLink[] = [L("/more", "menu", "เมนูทั้งหมด", "All menus"), L("/about", "info", "เกี่ยวกับ HostFlow", "About HostFlow"), L("/settings", "settings", "ตั้งค่า", "Settings")];
-
-  // Phone bottom bar: 5 buttons with "read meters" in the middle for people who look after monthly rooms.
-  const bottom: NavLink[] = monthly
-    ? [L("/", "home", "ผังห้อง", "Rooms"), L("/requests", "wrench", "แจ้งซ่อม", "Repairs"),
-       finance ? L("/money", "wallet", "การเงิน", "Money") : L("/calendar", "calendar", "ปฏิทิน", "Calendar"),
-       L("/more", "menu", "เมนู", "Menu")]
-    : [L("/", "home", "หน้าหลัก", "Home"), ...show(can(prop, "bookings"), L("/bookings", "bed", "รายวัน", "Daily")),
-       L("/work", "check", "งาน", "Work"), L("/calendar", "calendar", "ปฏิทิน", "Calendar"), L("/more", "menu", "เมนู", "Menu")];
-  const centre = monthly ? L("/monthly/meters/round", "bolt", "จดมิเตอร์", "Meters") : undefined;
+    { title: null, items: m.main.map((i) => L(i)) },
+    ...m.groups.map((g) => ({ title: g.title ? t(g.title[0], g.title[1]) : null, items: g.items.map((i) => L(i)) })),
+  ];
+  const footer: NavLink[] = m.footer.map((i) => L(i));
+  const bar = bottomBar(m);
+  const bottom: NavLink[] = bar.items.map((i) => L(i, true));
+  const centre = bar.centre ? L(bar.centre, true) : undefined;
 
   const propBadge = logo ? (
     // eslint-disable-next-line @next/next/no-img-element

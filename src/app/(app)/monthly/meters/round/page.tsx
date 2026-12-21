@@ -35,7 +35,7 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
 
   return (
     <div className="space-y-4">
-      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
+      <Link href="/monthly/rent" className="text-sm text-sage">← {t("จัดการค่าเช่าประจำเดือน", "Monthly rent")}</Link>
       <h1 className="text-2xl font-semibold"><Icon name="camera" className="inline size-[1.1em] align-[-0.15em]" /> {t("จดมิเตอร์ไฟทั้งอาคาร", "Electric meter round (whole building)")}</h1>
       <Notice sp={sp} lang={lang} />
       <Link href={`/monthly/meters/sheet?month=${month}`} className="hidden items-center gap-2 rounded-xl border border-line bg-panel p-3 text-sm text-sage md:flex">

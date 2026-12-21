@@ -32,7 +32,7 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
-      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
+      <Link href="/monthly/rent" className="text-sm text-sage">← {t("จัดการค่าเช่าประจำเดือน", "Monthly rent")}</Link>
       <h1 className="text-2xl font-semibold">{t("ตั้งค่าบิลและห้อง", "Billing and rooms")}</h1>
       <Notice sp={sp} lang={lang} />
       {ppErr ? <p className="card text-sm text-mute" id="promptpay">{t("QR พร้อมเพย์ยังไม่เปิดในฐานข้อมูลนี้ (รออนุมัติการอัปเดตฐานข้อมูล)", "PromptPay QR isn't enabled in this database yet (waiting for approval)")}</p> : (

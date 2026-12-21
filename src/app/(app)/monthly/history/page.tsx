@@ -33,8 +33,7 @@ export default async function History({ searchParams }: PageProps<"/monthly/hist
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
-      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
-      <h1 className="text-2xl font-semibold">{t("ประวัติบิลจาก Excel", "Bill history from Excel")}</h1>
+      <h1 className="text-2xl font-semibold">{t("ประวัติย้อนหลัง", "History")}</h1>
       <p className="rounded-xl bg-warn-bg p-3 text-sm text-warn">{t("ข้อมูลอ้างอิงเท่านั้น ไม่นับเป็นรายรับหรือลูกหนี้ ถ้ามีหลักฐานการชำระ (เช่น รายการเดินบัญชี) ยืนยันทีละรายการได้",
         "Reference only: never counted as income or money owed. Confirm a row only when you have evidence (e.g. a bank statement).")}</p>
       <Notice sp={sp} lang={lang} />

@@ -36,7 +36,7 @@ export default async function Reconcile({ searchParams }: PageProps<"/monthly/re
 
   return (
     <div className="space-y-4">
-      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
+      <Link href="/monthly/rent" className="text-sm text-sage">← {t("จัดการค่าเช่าประจำเดือน", "Monthly rent")}</Link>
       <h1 className="text-2xl font-semibold">{t("ตรวจทานข้อมูลรายห้อง", "Check data room by room")}</h1>
       <p className="text-sm text-mute">
         {t("เทียบ HostFlow (ข้อมูลที่นำเข้าจากเว็บเดิม) กับไฟล์ Excel และสัญญาเช่า ระบบไม่แก้ข้อมูลเองจนกว่าคุณจะกดยืนยันทีละรายการ",

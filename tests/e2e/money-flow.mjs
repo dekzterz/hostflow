@@ -40,7 +40,7 @@ const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 await sb.auth.signInWithPassword(owner);
 const propId = (await sb.rpc("my_properties")).data[0].property_id;
 await page.goto(BASE + "/more");
-ok(await page.locator("main").getByRole("link", { name: /^การเงิน/ }).isVisible(), "owner sees the Money menu");
+ok(await page.locator("main").getByRole("link", { name: /^รายรับรายจ่าย/ }).isVisible(), "owner sees the Money menu");
 
 // 1. Direct booking, 1 night, 2,400.50
 const room101 = (await sb.from("rooms").select("id").eq("property_id", propId).eq("code", "101").single()).data.id;
