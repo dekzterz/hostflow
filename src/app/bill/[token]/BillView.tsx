@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { errorText } from "@/lib/errors";
 import { fileToPayload } from "@/lib/shrink";
+import type { PayQr } from "@/lib/promptpay";
 import { submitSlip } from "./actions";
 
 type Line = { kind: string; description: string; amount: number; prev: number | null; curr: number | null; quantity: number };
@@ -13,7 +14,9 @@ export type BillData = {
 };
 const money = (v: number) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function BillView({ token, data, initialLang }: { token: string; data: BillData; initialLang: "th" | "en" }) {
+export type BillQr = { name: string; masked: string; bills: Record<string, PayQr>; all: PayQr | null } | null;
+
+export function BillView({ token, data, qr, initialLang }: { token: string; data: BillData; qr: BillQr; initialLang: "th" | "en" }) {
   const router = useRouter();
   const [lang, setLang] = useState<"th" | "en">(initialLang);
   const t = (th: string, en: string) => (lang === "en" ? en : th);
@@ -29,6 +32,13 @@ export function BillView({ token, data, initialLang }: { token: string; data: Bi
   const d = (v: string) => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${v}T00:00:00Z`));
   const mn = (v: string) => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${v}T00:00:00Z`));
   const owed = open.reduce((a, b) => a + Number(b.balance), 0);
+  const [qrKey, setQrKey] = useState<string>(open.find((b) => qr?.bills[b.id])?.id ?? "");
+  const shown = qr ? (qrKey === "all" ? qr.all : qr.bills[qrKey]) ?? null : null;
+  function pickQr(k: string) {
+    setQrKey(k);
+    if (k === "all") setAmount(String(Math.round(owed * 100) / 100));
+    else { const b = open.find((x) => x.id === k); if (b) { setInv(b.id); setAmount(String(b.balance)); } }
+  }
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -71,6 +81,29 @@ export function BillView({ token, data, initialLang }: { token: string; data: Bi
       ))}
       {data.bills.length === 0 && <p className="card text-sm text-mute">{t("ยังไม่มีบิล", "No bills yet")}</p>}
 
+      {qr && shown && (
+        <section className="card space-y-3 text-sm" aria-labelledby="pp-h">
+          <h2 id="pp-h" className="font-semibold">{t("สแกนจ่ายด้วยพร้อมเพย์", "Pay with PromptPay")}</h2>
+          {(open.length > 1) && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t("เลือกยอดที่จะจ่าย", "Choose what to pay")}>
+              {open.filter((b) => qr.bills[b.id]).map((b) => (
+                <button key={b.id} type="button" className="btn min-h-9 px-3 text-xs" aria-pressed={qrKey === b.id} onClick={() => pickQr(b.id)}>
+                  {b.period_month ? mn(b.period_month) : b.number} · ฿{money(b.balance)}</button>
+              ))}
+              {qr.all && <button type="button" className="btn min-h-9 px-3 text-xs" aria-pressed={qrKey === "all"} onClick={() => pickQr("all")}>{t("ทั้งหมด", "All")} · ฿{money(qr.all.amount)}</button>}
+            </div>
+          )}
+          <div className="mx-auto w-56 max-w-full rounded-xl bg-white p-2 shadow-sm" role="img"
+            aria-label={`${t("QR พร้อมเพย์ ยอด", "PromptPay QR for")} ${money(shown.amount)} ${t("บาท", "baht")}`} dangerouslySetInnerHTML={{ __html: shown.svg }} />
+          <div className="text-center">
+            <div className="text-2xl font-semibold tabular-nums">฿{money(shown.amount)}</div>
+            <div className="text-mute">{t("ผู้รับ", "To")} <b className="text-ink">{qr.name}</b> · {qr.masked}</div>
+          </div>
+          <a className="btn w-full" href={shown.png} download={`promptpay-${data.room}-${shown.amount.toFixed(2)}.png`}>{t("บันทึกรูป QR ไปเปิดในแอปธนาคาร", "Save the QR to open in your bank app")}</a>
+          <p className="rounded-xl bg-soft px-3 py-2 text-xs">{t("ตรวจชื่อผู้รับในแอปธนาคารก่อนกดโอน หลังโอนแล้วกรุณาแนบสลิปด้านล่าง การสแกน QR ยังไม่ถือว่าชำระ บิลจะเป็น \"ชำระแล้ว\" เมื่อเจ้าของหอตรวจสลิปและยืนยันเท่านั้น", "Check the receiver name in your bank app before paying, then attach the slip below. Scanning is not payment: the bill is marked paid only after the owner checks and confirms the slip.")}</p>
+        </section>
+      )}
+
       {data.pay_to.length > 0 && (
         <section className="card space-y-1 text-sm">
           <h2 className="font-semibold">{t("โอนเงินเข้าบัญชี", "Pay to")}</h2>
@@ -83,7 +116,7 @@ export function BillView({ token, data, initialLang }: { token: string; data: Bi
         <form onSubmit={send} className="card space-y-3 text-sm">
           <h2 className="font-semibold">{t("แนบสลิปโอนเงิน", "Attach your transfer slip")}</h2>
           <div><label className="label" htmlFor="inv">{t("ชำระบิล", "For bill")}</label>
-            <select id="inv" className="field" value={inv} onChange={(e) => { setInv(e.target.value); const b = open.find((x) => x.id === e.target.value); if (b) setAmount(String(b.balance)); }}>
+            <select id="inv" className="field" value={inv} onChange={(e) => { setInv(e.target.value); const b = open.find((x) => x.id === e.target.value); if (b) setAmount(String(b.balance)); if (qr?.bills[e.target.value]) setQrKey(e.target.value); }}>
               {open.map((b) => <option key={b.id} value={b.id}>{b.period_month ? mn(b.period_month) : b.number} · ฿{money(b.balance)}</option>)}
             </select></div>
           <div className="grid grid-cols-2 gap-3">
