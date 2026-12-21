@@ -232,3 +232,11 @@ export async function legacyStatusAction(f: FormData) {
   const { error } = await supabase.rpc("legacy_bill_set_status", { p_bill: id(f, "bill"), p_status: st, p_note: s(f, "note") });
   done(back, error?.message);
 }
+
+/** "ข้อมูลรอตรวจสอบ": mark checked with a note, or open again. Never changes the data itself. */
+export async function reviewItemAction(f: FormData) {
+  const back = backTo(f);
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("review_item_set", { p_item: id(f, "item"), p_checked: s(f, "checked") === "1", p_note: s(f, "note") });
+  done(back, error?.message);
+}

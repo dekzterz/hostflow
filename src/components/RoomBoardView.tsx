@@ -199,6 +199,7 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
             <Link href={`/monthly/meters/round?month=${month}`} className="link" data-stat="meter">{t(`รอจดมิเตอร์ ${meterLeft} ห้อง ›`, `${meterLeft} meters to read ›`)}</Link>
             <Link href="/monthly/slips" className="link">{t(`สลิปรอตรวจ ${(slips ?? []).length} ›`, `${(slips ?? []).length} slips ›`)}</Link>
             {prop.role === "owner" && <Link href="/monthly/reconcile" className="link">{t("ตรวจทานข้อมูลรายห้อง ›", "Check data by room ›")}</Link>}
+            {prop.role === "owner" && <Link href="/monthly/review" className="link" data-review-link>{t("ข้อมูลรอตรวจสอบ ›", "Data to check ›")}</Link>}
             {prop.role === "owner" && <Link href="/monthly/history" className="link">{t("ประวัติบิลจาก Excel ›", "Excel bill history ›")}</Link>}
           </nav>
         </div>

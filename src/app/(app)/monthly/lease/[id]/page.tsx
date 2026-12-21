@@ -56,6 +56,8 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
   const WM: Record<string, [string, string]> = { flat: ["เหมาจ่าย", "flat"], per_person: ["ต่อคน", "per person"], metered: ["ตามมิเตอร์", "metered"], none: ["ไม่คิด", "none"] };
   const PM: Record<string, [string, string]> = { days: ["ตามสัดส่วนวัน", "by days"], daily_rate: ["อัตรารายวัน", "daily rate"], none: ["เต็มเดือน", "full month"] };
   const pend = <span className="rounded-full bg-warn-bg px-2 py-0.5 text-xs text-warn">{t("รอยืนยัน", "To confirm")}</span>;
+  // no evidence for this money yet: say so plainly, never show 0
+  const unknown = <span className="rounded-full bg-warn-bg px-2 py-0.5 text-xs text-warn">{t("ยังไม่ทราบ", "Unknown")}</span>;
   const payIds = (pays ?? []).map((p) => p.id);
   const { data: rcpts } = payIds.length
     ? await supabase.from("receipts").select("id,payment_id,number,language").is("voided_at", null).in("payment_id", payIds)
@@ -95,10 +97,11 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
         ))}
         <div className="text-mute">
           {pending.has("start_date") ? <>{t("วันเริ่ม", "Start")} {pend}</> : fmtDate(l.start_date, lang, { dateStyle: "medium" })} → {l.move_out_date ? fmtDate(l.move_out_date, lang, { dateStyle: "medium" }) : l.end_date ? fmtDate(l.end_date, lang, { dateStyle: "medium" }) : t("รายเดือนต่อเนื่อง", "rolling")}
-          {l.end_date && l.end_date < today && active ? ` · ${t("สัญญาหมดแล้ว อยู่ต่อรายเดือน", "contract ended, rolling")}` : ""}
+          {l.end_date && l.end_date < today && active ? <> · <span className="rounded-full bg-warn-bg px-2 py-0.5 text-xs text-warn" data-expired-occupied>{t("มีผู้พัก รอยืนยันการต่อสัญญา", "Occupied, renewal to confirm")}</span></> : ""}
         </div>
         <div className="text-mute">
-          {t("ผู้พัก", "People")}: {l.occupants ?? pend} · {t("เงินประกันตามสัญญา", "Agreed deposit")}: {pending.has("deposit_amount") ? pend : `฿${fmtMoney(l.deposit_amount)}`}
+          {t("ผู้พัก", "People")}: {pending.has("occupants") || l.occupants == null ? pend : l.occupants} · {t("เงินประกันตามสัญญา", "Agreed deposit")}: {pending.has("deposit_amount") ? unknown : `฿${fmtMoney(l.deposit_amount)}`}
+          {" · "}{t("ได้รับจริง", "Received")}: {pending.has("deposit_received") ? unknown : t("ดูหัวข้อเงินประกัน", "see Deposit")}
         </div>
         {l.note && <div className="text-mute">{l.note}</div>}
       </section>
@@ -297,8 +300,8 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
 
       {fin && (
         <section className="card space-y-2 text-sm" id="deposit">
-          <div className="flex justify-between"><h2 className="font-semibold">{t("เงินประกัน (ไม่ใช่รายได้)", "Deposit (not income)")}</h2><b>฿{fmtMoney(depTotal)}</b></div>
-          <p className="text-xs text-mute">{t("ตามสัญญา", "Agreed")} {pending.has("deposit_amount") ? pend : `฿${fmtMoney(l.deposit_amount)}`}{(dep ?? []).map((d) => ` · ${pick(DEPOSIT_KIND, d.kind, lang)} ${t("รับ", "in")} ${fmtMoney(d.received)} ${t("หัก", "ded.")} ${fmtMoney(Number(d.deducted) + Number(d.forfeited ?? 0))} ${t("คืน", "ref.")} ${fmtMoney(d.refunded)}`).join("")}</p>
+          <div className="flex justify-between"><h2 className="font-semibold">{t("เงินประกัน (ไม่ใช่รายได้)", "Deposit (not income)")}</h2>{pending.has("deposit_received") && (dep ?? []).length === 0 ? unknown : <b>฿{fmtMoney(depTotal)}</b>}</div>
+          <p className="text-xs text-mute">{t("ตามสัญญา", "Agreed")} {pending.has("deposit_amount") ? unknown : `฿${fmtMoney(l.deposit_amount)}`}{pending.has("deposit_received") && (dep ?? []).length === 0 ? <> · {t("ได้รับจริง", "Received")} {unknown}</> : null}{(dep ?? []).map((d) => ` · ${pick(DEPOSIT_KIND, d.kind, lang)} ${t("รับ", "in")} ${fmtMoney(d.received)} ${t("หัก", "ded.")} ${fmtMoney(Number(d.deducted) + Number(d.forfeited ?? 0))} ${t("คืน", "ref.")} ${fmtMoney(d.refunded)}`).join("")}</p>
           {(ledger ?? []).length > 0 && (
             <ul className="divide-y divide-line">
               {(ledger ?? []).map((e) => (
