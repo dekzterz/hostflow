@@ -572,6 +572,24 @@ try {
     ok(!!(await h.rpc("review_item_set", { p_item: q(`select id from review_items where property_id='${propId}' limit 1`), p_checked: false, p_note: null })).error, "housekeeping cannot change a review item");
   }
 
+  // ---------- 12c. ประวัติย้อนหลัง (old Excel bills by year, month and room; never income) ----------
+  {
+    const q = (sql) => execFileSync("docker", ["exec", process.env.DB_CONTAINER ?? "supabase_db_hf", "psql", "-U", "postgres", "-d", "postgres", "-tAc", sql]).toString().trim();
+    q(`insert into legacy_bills(property_id, room_code, period_month, rent, water, electric_prev, electric_curr, electric_amount, total, file_name)
+       values ('${propId}', 'T01', '2026-03-01', 3000, 100, 1200, 1350, 1200, 4300, 'ทดสอบ มี.ค.69.xlsx'),
+              ('${propId}', 'T01', '2026-04-01', 3000, 100, 1350, 1500, 1200, 4300, 'ทดสอบ เม.ย.69.xlsx')`);
+    const { data: ov0 } = await sb.rpc("building_overview", { p_property: propId, p_month: "2026-04-01" });
+    await page.goto(BASE + "/monthly/history?month=2026-04");
+    tx = await text();
+    ok(await page.locator('[data-year="2026"]').count() === 1 && tx.includes("ปี 2569"), "history: months grouped by year (Buddhist year shown)");
+    ok(tx.includes("ทดสอบ เม.ย.69.xlsx") && tx.includes("ใช้ไฟ 150 หน่วย"), "history: each row shows its source file and the units used", tx.slice(0, 400));
+    await page.locator('a[href="/monthly/history?room=T01"]').first().click();
+    await page.waitForURL("**/monthly/history?room=T01");
+    ok(await page.locator("[data-source]").count() === 2, "history: tapping a room shows all its months");
+    ok(Number(ov0?.income?.monthly ?? 0) === 0 || !JSON.stringify(ov0).includes("4300"), "history: old bills are not counted as income");
+    await shot("p2b-history");
+  }
+
   // ---------- 13. tenant account (single-property mode on just for this part; local DB only) ----------
   const psql = (q) => execFileSync("docker", ["exec", process.env.DB_CONTAINER ?? "supabase_db_hf", "psql", "-U", "postgres", "-d", "postgres", "-tAc", q]).toString().trim();
   const settingsBefore = psql("select single_property::text || ',' || coalesce(primary_property::text,'') from app_settings");

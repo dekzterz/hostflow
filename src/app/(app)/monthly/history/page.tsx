@@ -23,6 +23,10 @@ export default async function History({ searchParams }: PageProps<"/monthly/hist
   const { data: all } = await supabase.from("legacy_bills").select("id,room_code,period_month,rent,water,electric_prev,electric_curr,electric_amount,common_fee,total,occupied,legacy_note,status,status_note,file_name")
     .eq("property_id", prop.property_id).order("period_month", { ascending: false }).order("room_code").limit(1000);
   const rows = all ?? [];
+  const { data: rm } = await supabase.from("rooms").select("code,rental_mode").eq("property_id", prop.property_id);
+  const daily = new Set((rm ?? []).filter((r) => r.rental_mode === "daily").map((r) => r.code));
+  const years = [...new Set(rows.map((r) => r.period_month.slice(0, 4)))];
+  const be = (y: string) => (lang === "en" ? y : String(Number(y) + 543));
   const months = [...new Set(rows.map((r) => r.period_month.slice(0, 7)))];
   const rooms = [...new Set(rows.map((r) => r.room_code))].sort();
   const room = typeof sp.room === "string" && rooms.includes(sp.room) ? sp.room : null;
@@ -39,9 +43,14 @@ export default async function History({ searchParams }: PageProps<"/monthly/hist
       <Notice sp={sp} lang={lang} />
       {!months.length ? <p className="card text-sm text-mute">{t("ยังไม่มีประวัติ นำเข้าได้ที่ เมนู → นำเข้าข้อมูล → Excel รายเดือน", "No history yet. Import it in Menu → Import → Monthly Excel.")}</p> : (
         <>
-          <nav className="flex flex-wrap gap-1.5 text-xs" aria-label={t("เลือกเดือน", "Choose a month")}>
-            {months.map((m) => <Link key={m} href={`/monthly/history?month=${m}`} className={`rounded-full px-3 py-1 ${m === month ? "bg-sage text-sage-ink" : "bg-soft"}`}>{monthName(m, lang)}</Link>)}
-          </nav>
+          {years.map((y) => (
+            <nav key={y} className="space-y-1" aria-label={t(`เลือกเดือน ปี ${be(y)}`, `Choose a month of ${y}`)} data-year={y}>
+              <p className="text-xs font-semibold text-mute">{t("ปี", "Year")} {be(y)}</p>
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                {months.filter((m) => m.startsWith(y)).map((m) => <Link key={m} href={`/monthly/history?month=${m}`} className={`rounded-full px-3 py-1 ${m === month ? "bg-sage text-sage-ink" : "bg-soft"}`}>{monthName(m, lang)}</Link>)}
+              </div>
+            </nav>
+          ))}
           <form method="get" className="flex items-center gap-2 text-sm">
             <label htmlFor="room" className="shrink-0 text-mute">{t("ดูทั้งปีของห้อง", "Whole year for room")}</label>
             <select id="room" name="room" className="field min-h-9" defaultValue={room ?? ""}>
@@ -56,7 +65,8 @@ export default async function History({ searchParams }: PageProps<"/monthly/hist
             {list.map((r) => (
               <li key={r.id} className="card space-y-1 p-3 text-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <b>{room ? monthName(r.period_month.slice(0, 7), lang) : `${t("ห้อง", "Room")} ${r.room_code}`}</b>
+                  {room ? <b>{monthName(r.period_month.slice(0, 7), lang)}</b>
+                    : <Link href={`/monthly/history?room=${encodeURIComponent(r.room_code)}`} className="font-semibold text-sage underline">{t("ห้อง", "Room")} {r.room_code} ›</Link>}
                   <span className={`rounded-full px-2 py-0.5 text-xs ${ST[r.status][2]}`}>{pick(ST, r.status, lang)}</span>
                 </div>
                 <div className="text-xs text-mute">
@@ -64,6 +74,11 @@ export default async function History({ searchParams }: PageProps<"/monthly/hist
                   {" · "}<b className="text-ink">{t("รวม", "Total")} {r.total !== null ? `฿${fmtMoney(r.total)}` : "-"}</b>{!r.occupied ? ` · ${t("ไม่มีผู้เช่า", "no tenant")}` : ""}
                   {r.legacy_note ? ` · ${r.legacy_note}` : ""}{r.status_note ? ` · ${r.status_note}` : ""}
                 </div>
+                {r.electric_prev !== null && r.electric_curr !== null && (
+                  <div className="text-xs">{t("ใช้ไฟ", "Used")} <b>{Number(r.electric_curr) - Number(r.electric_prev)}</b> {t("หน่วย", "units")}
+                    {daily.has(r.room_code) ? <span className="text-mute"> · {t("ห้องรายวัน เก็บไว้เป็นต้นทุนค่าไฟ ไม่ใช่บิลผู้เช่า", "daily room: kept as electricity cost, not a tenant bill")}</span> : null}</div>
+                )}
+                {r.file_name && <div className="text-[11px] text-mute" data-source>{t("ที่มา", "Source")}: {r.file_name}</div>}
                 {r.total !== null && (
                   <details className="text-xs">
                     <summary className="cursor-pointer text-sage">{t("ยืนยันสถานะ", "Set status")}</summary>
