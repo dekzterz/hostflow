@@ -220,11 +220,40 @@ try {
   await gp.goto(ciUrl);
   await gp.getByRole("button", { name: "English" }).click();
   await gp.selectOption("#g0_nat", "MMR");
+  // passport read on the phone (no AI): a made-up passport page with the ICAO specimen MRZ (fictional person)
+  const passPng = Buffer.from((await gp.evaluate(() => {
+    const c = document.createElement("canvas"); c.width = 1300; c.height = 900;
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1300, 900);
+    x.fillStyle = "#222"; x.font = "40px sans-serif"; x.fillText("PASSPORT  (TEST SPECIMEN)", 60, 100);
+    x.font = "bold 40px 'DejaVu Sans Mono', monospace";
+    x.fillText("P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<", 40, 760);
+    x.fillText("L898902C36UTO7408122F1204159ZE184226B<<<<<10", 40, 830);
+    return c.toDataURL("image/png");
+  })).split(",")[1], "base64");
+  await gp.setInputFiles("#g0_photo", { name: "passport.png", mimeType: "image/png", buffer: passPng });
+  await gp.getByRole("button", { name: "Read details from the passport photo" }).click();
+  await gp.getByText("Check before using").waitFor({ timeout: 60000 });
+  const scanTxt = await gp.getByTestId("passport-scan").innerText();
+  ok(scanTxt.includes("L898902C3") && scanTxt.includes("1974-08-12") && scanTxt.includes("ERIKSSON"), "passport MRZ is read on the phone and shown for checking first", scanTxt.replace(/\s+/g, " "));
+  ok(await gp.inputValue("#g0_fn") === "", "nothing is filled before the guest presses Use");
+  await gp.getByRole("button", { name: "Use these (editable)" }).click();
+  ok(await gp.inputValue("#g0_fn") === "ANNA" && await gp.inputValue("#g0_mn") === "MARIA" && await gp.inputValue("#g0_ln") === "ERIKSSON"
+    && await gp.inputValue("#g0_id") === "L898902C3" && await gp.inputValue("#g0_bd") === "1974-08-12" && await gp.inputValue("#g0_gender") === "F",
+    "Use fills name, passport no., birth date and gender; the guest can still edit");
+  await shot("p2a-10a-passport-scan", gp);
+  // the guest edits back to this test's own mock values
+  await gp.selectOption("#g0_nat", "MMR"); await gp.fill("#g0_mn", "");
   await gp.fill("#g0_fn", "Mock"); await gp.fill("#g0_ln", "Tenant");
   await gp.selectOption("#g0_gender", "M");
   await gp.fill("#g0_bd", "1990-01-01");
   await gp.fill("#g0_id", "MA1234567");
   await gp.fill("#g0_entry", plus(-10));
+  // a Thai person in the same stay: no TM.30 fields, decided person by person
+  await gp.getByRole("button", { name: "+ Add a guest" }).click();
+  await gp.selectOption("#g1_nat", "THA");
+  ok(await gp.locator("#g1_entry, #g1_visa, #g1_tdac, #g1_photo, #g1_mn").count() === 0, "Thai guest sees no passport / entry / visa / TDAC fields");
+  await gp.fill("#g1_fn", "Mock"); await gp.fill("#g1_ln", "ThaiRoommate");
+  await gp.selectOption("#g1_gender", "F"); await gp.fill("#g1_bd", "1995-05-05"); await gp.fill("#g1_id", "1101700123456");
   await gp.locator('input[type="checkbox"]').nth(0).check();
   await gp.locator('input[type="checkbox"]').nth(1).check();
   await shot("p2a-10-checkin-form", gp);
@@ -240,6 +269,7 @@ try {
   const { data: ppl } = await sb.rpc("tm30_people", { p_property: propId, p_from: plus(-30) });
   const me = ppl.find((x) => x.stay_id === leaseId && x.first_name === "Mock");
   ok(me && me.kind === "monthly" && me.passport_last4 === "4567", "approved tenant is on the TM.30 list without re-typing", JSON.stringify(me));
+  ok(!ppl.some((x) => x.last_name === "ThaiRoommate"), "the Thai roommate gets no TM.30 item");
   await page.goto(BASE + `/tm30/export?g=${me?.guest_id}`);
   ok((await text()).includes("MA1234567"), "TM.30 copy page shows the full passport to the owner (logged)");
   const { data: logs } = await sb.from("audit_logs").select("action").eq("property_id", propId).eq("action", "tm30_export");
