@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# on-device OCR files, copied from node_modules by scripts/copy-ocr.mjs
+/public/ocr/

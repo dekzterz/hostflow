@@ -3,6 +3,8 @@ import { useState } from "react";
 import { errorText } from "@/lib/errors";
 import { fileToPayload } from "@/lib/shrink";
 import { submitCheckin } from "./actions";
+import { NATIONALITIES } from "@/lib/nationalities";
+import { PassportScan, type ScanFill } from "./PassportScan";
 
 export type Stay = {
   property: string; room: string | null; check_in: string | null; check_out: string | null; kind: "daily" | "monthly";
@@ -13,13 +15,7 @@ type Guest = {
   phone: string; id_no: string; entry_date: string; visa_type: string; point_of_entry: string; arrival_card_no: string;
   stay_permitted_until: string; photo?: { b64: string; mime: string } | null;
 };
-const NAT: [string, string, string][] = [
-  ["THA", "ไทย", "Thai"], ["CHN", "จีน", "Chinese"], ["JPN", "ญี่ปุ่น", "Japanese"], ["KOR", "เกาหลีใต้", "South Korean"],
-  ["MMR", "เมียนมา", "Myanmar"], ["LAO", "ลาว", "Lao"], ["KHM", "กัมพูชา", "Cambodian"], ["VNM", "เวียดนาม", "Vietnamese"],
-  ["MYS", "มาเลเซีย", "Malaysian"], ["SGP", "สิงคโปร์", "Singaporean"], ["IND", "อินเดีย", "Indian"], ["TWN", "ไต้หวัน", "Taiwanese"],
-  ["USA", "สหรัฐอเมริกา", "American"], ["GBR", "สหราชอาณาจักร", "British"], ["FRA", "ฝรั่งเศส", "French"], ["DEU", "เยอรมนี", "German"],
-  ["AUS", "ออสเตรเลีย", "Australian"], ["RUS", "รัสเซีย", "Russian"], ["NLD", "เนเธอร์แลนด์", "Dutch"], ["ITA", "อิตาลี", "Italian"],
-];
+const NAT = NATIONALITIES;
 const blank = (): Guest => ({ first_name: "", middle_name: "", last_name: "", nationality: "", other_nat: "", gender: "", birth_date: "", phone: "",
   id_no: "", entry_date: "", visa_type: "", point_of_entry: "", arrival_card_no: "", stay_permitted_until: "", photo: null });
 
@@ -32,6 +28,15 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
   const [privacy, setPrivacy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // original passport photos, kept on this phone only for reading the MRZ (the upload uses the shrunk copy)
+  const [scans, setScans] = useState<Record<number, File>>({});
+  const applyScan = (i: number, f: ScanFill) => setGuests((all) => all.map((x, j) => {
+    if (j !== i) return x;
+    const known = NAT.some(([c]) => c === f.nationality);
+    return { ...x, first_name: f.first_name || x.first_name, middle_name: f.middle_name, last_name: f.last_name || x.last_name,
+      gender: f.gender || x.gender, birth_date: f.birth_date || x.birth_date, id_no: f.id_no || x.id_no,
+      ...(f.nationality && f.nationality !== "THA" ? (known ? { nationality: f.nationality, other_nat: "" } : { nationality: "OTHER", other_nat: f.nationality }) : {}) };
+  }));
   const [done, setDone] = useState(false);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
   const set = (i: number, k: keyof Guest, v: Guest[keyof Guest]) => setGuests((g) => g.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
@@ -99,7 +104,7 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
             <legend className="sr-only">{t("ผู้เข้าพัก", "Guest")} {i + 1}</legend>
             <div className="flex items-center justify-between">
               <h2 className="font-semibold">{i === 0 ? t("ผู้เข้าพักหลัก", "Main guest") : `${t("ผู้เข้าพักคนที่", "Guest")} ${i + 1}`}</h2>
-              {i > 0 && <button type="button" className="text-sm text-bad" onClick={() => setGuests((x) => x.filter((_, j) => j !== i))}>{t("ลบ", "Remove")}</button>}
+              {i > 0 && <button type="button" className="text-sm text-bad" onClick={() => { setGuests((x) => x.filter((_, j) => j !== i)); setScans({}); }}>{t("ลบ", "Remove")}</button>}
             </div>
             <div>
               <label className="label" htmlFor={p + "nat"}>{t("สัญชาติ", "Nationality")}</label>
@@ -110,6 +115,13 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
               </select>
               {g.nationality === "OTHER" && <input className="field mt-2 uppercase" maxLength={3} placeholder="e.g. ESP" value={g.other_nat} onChange={(e) => set(i, "other_nat", e.target.value)} aria-label={t("รหัสสัญชาติ", "Nationality code")} required />}
             </div>
+                  {foreign && (<div>
+                    <label className="label" htmlFor={p + "photo"}>{t("รูปหน้าพาสปอร์ต (ไม่บังคับ) ช่วยกรอกข้อมูลให้อัตโนมัติ", "Passport photo page (optional): we can fill the form from it")}</label>
+                    <input id={p + "photo"} type="file" accept="image/*" className="field py-2 text-sm"
+                      onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setScans((m) => ({ ...m, [i]: f })); try { set(i, "photo", await fileToPayload(f)); } catch { setErr(t("อ่านรูปไม่ได้", "Could not read the photo")); } }} />
+                    {g.photo && <p className="mt-1 text-xs text-sage">✓ {t("แนบรูปแล้ว", "Photo attached")}</p>}
+                    <PassportScan file={scans[i] ?? null} lang={lang} onApply={(f) => applyScan(i, f)} />
+                  </div>)}
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2 sm:col-span-1"><label className="label" htmlFor={p + "fn"}>{thai ? t("ชื่อ", "First name") : t("ชื่อ (ตามพาสปอร์ต)", "First name (as in passport)")}</label><input id={p + "fn"} className="field" value={g.first_name} onChange={(e) => set(i, "first_name", e.target.value)} required autoComplete="off" /></div>
               {foreign && <div className="col-span-2 sm:col-span-1"><label className="label" htmlFor={p + "mn"}>{t("ชื่อกลาง (ถ้ามี)", "Middle name (if any)")}</label><input id={p + "mn"} className="field" value={g.middle_name} onChange={(e) => set(i, "middle_name", e.target.value)} autoComplete="off" /></div>}
@@ -131,12 +143,6 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
                   <div><label className="label" htmlFor={p + "visa"}>{t("ประเภทวีซ่า", "Visa type")}</label><input id={p + "visa"} className="field" placeholder="Exempt / TR / Non-B" value={g.visa_type} onChange={(e) => set(i, "visa_type", e.target.value)} /></div>
                   <div><label className="label" htmlFor={p + "poe"}>{t("ด่านที่เข้า", "Port of entry")}</label><input id={p + "poe"} className="field" placeholder="BKK / DMK" value={g.point_of_entry} onChange={(e) => set(i, "point_of_entry", e.target.value)} /></div>
                   <div className="col-span-2"><label className="label" htmlFor={p + "tdac"}>{t("เลข TDAC / ตม.6 (ถ้ามี)", "TDAC / arrival card no. (if any)")}</label><input id={p + "tdac"} className="field uppercase" value={g.arrival_card_no} onChange={(e) => set(i, "arrival_card_no", e.target.value)} /></div>
-                  <div className="col-span-2">
-                    <label className="label" htmlFor={p + "photo"}>{t("รูปหน้าพาสปอร์ต (ไม่บังคับ ช่วยให้ตรวจเร็วขึ้น)", "Passport photo page (optional, helps us check)")}</label>
-                    <input id={p + "photo"} type="file" accept="image/*" className="field py-2 text-sm"
-                      onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { set(i, "photo", await fileToPayload(f)); } catch { setErr(t("อ่านรูปไม่ได้", "Could not read the photo")); } }} />
-                    {g.photo && <p className="mt-1 text-xs text-sage">✓ {t("แนบรูปแล้ว", "Photo attached")}</p>}
-                  </div>
                 </>
               )}
             </div>

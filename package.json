@@ -9,16 +9,20 @@
     "lint": "eslint",
     "test:db": "bash scripts/test-db.sh",
     "test:e2e": "node tests/e2e/setup-flow.mjs && node tests/e2e/bookings-flow.mjs && node tests/e2e/operations-flow.mjs && node tests/e2e/money-flow.mjs && node tests/e2e/tm30-flow.mjs",
-    "test:unit": "node --experimental-strip-types --no-warnings --test tests/unit/*.test.ts"
+    "test:unit": "node --experimental-strip-types --no-warnings --test tests/unit/*.test.ts",
+    "predev": "node scripts/copy-ocr.mjs",
+    "prebuild": "node scripts/copy-ocr.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
+    "@tesseract.js-data/eng": "^1.0.0",
     "next": "16.5.3",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
