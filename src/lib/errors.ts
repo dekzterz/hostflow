@@ -34,7 +34,7 @@ const EXACT: Record<string, Pair> = {
   "nothing changed": ["ไม่มีอะไรเปลี่ยน", "Nothing changed"],
   "please name the contract file": ["กรุณาใส่ชื่อไฟล์สัญญา", "Please name the contract file"],
   "choose a file": ["กรุณาเลือกไฟล์", "Please choose a file"],
-  contract_file_invalid: ["ไฟล์สัญญาต้องเป็น PDF หรือรูป ขนาดไม่เกิน 10 MB", "The contract must be a PDF or image up to 10 MB"],
+  contract_file_invalid: ["ไฟล์สัญญาต้องเป็น PDF, Word หรือรูป ขนาดไม่เกิน 10 MB", "The contract must be a PDF, Word file or image up to 10 MB"],
   excel_file_invalid: ["ไฟล์ต้องเป็น Excel (.xlsx) ขนาดไม่เกิน 3 MB ต่อไฟล์", "Files must be Excel (.xlsx), up to 3 MB each"],
   "too many files": ["เลือกได้ไม่เกิน 24 ไฟล์ต่อครั้ง", "Up to 24 files at a time"],
   "there are issued bills before the new start date; void them first": ["มีบิลที่ออกแล้วก่อนวันเริ่มใหม่ ต้องยกเลิกบิลก่อน", "There are issued bills before the new start date; void them first"],
