@@ -10,6 +10,9 @@ alter table public.secure_files drop constraint if exists secure_files_mime_chec
 alter table public.secure_files add constraint secure_files_mime_check
   check (mime in ('image/jpeg','image/png','image/webp','application/pdf') or (kind in ('contract','restricted_doc') and mime in
          ('application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document')));
+alter table public.secure_files drop constraint if exists secure_files_size_bytes_check;
+alter table public.secure_files add constraint secure_files_size_bytes_check
+  check (size_bytes >= 1 and size_bytes <= case when kind in ('contract','restricted_doc') then 10485760 else 3145728 end);
 
 create or replace function private.store_file(p_property uuid, p_kind text, p_mime text, p_b64 text, p_purge date)
 returns uuid language plpgsql security definer set search_path = '' as $$
