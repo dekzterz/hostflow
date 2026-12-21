@@ -17,6 +17,8 @@ export default async function More() {
       { href: "/deposits", icon: "lock", th: "เงินประกัน", en: "Deposits", hint: ["ยอดที่ถือไว้ของผู้เช่าทุกห้อง", "Held for each tenant"], show: can(prop, "finance_view") },
     ] },
     { title: t("แขกและผู้เช่า", "Guests and tenants"), items: [
+      { href: "/monthly", icon: "building", th: "ห้องพักรายเดือน", en: "Monthly rooms", hint: ["ผู้เช่า สัญญา บิล ทุกห้อง", "Tenants, leases, bills for every room"], show: can(prop, "guests") || can(prop, "finance_view") },
+      { href: "/monthly/review", icon: "search", th: "ข้อมูลรอตรวจสอบ", en: "Data to check", hint: ["ยอดที่ไม่ตรงกัน ข้อมูลที่ยังไม่มีหลักฐาน", "Amounts that disagree, facts without proof"], show: prop.role === "owner" },
       { href: "/tm30", icon: "idcard", th: "ตม.30 และเช็กอินออนไลน์", en: "TM.30 and online check-in", hint: ["ตรวจข้อมูลที่แขกกรอก สถานะรายคน", "Review guest data, status per person"], show: can(prop, "tm30") },
     ] },
     { title: t("งานประจำวัน", "Daily work"), items: [

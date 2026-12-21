@@ -41,6 +41,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       : [L("/", "home", "ภาพรวม", "Overview")] },
     { title: t("การเข้าพัก", "Stays"), items: [
       L("/rooms", "folder", "ผังห้อง", "Room overview"),
+      ...show(monthly, L("/monthly", "building", "ห้องพักรายเดือน", "Monthly rooms")),
       ...show(can(prop, "bookings"), L("/bookings", "bed", "ห้องพักรายวัน", "Daily rooms")),
       L("/calendar", "calendar", "ปฏิทินการจอง", "Booking calendar"),
       ...show(can(prop, "tm30"), L("/tm30", "idcard", "ตม.30 และเช็กอินออนไลน์", "TM.30 and online check-in")),

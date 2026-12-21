@@ -509,6 +509,27 @@ try {
   await hp.goto(BASE + "/import");
   ok((await hp.locator("main").innerText()).includes("เฉพาะเจ้าของ"), "housekeeping is blocked from the import page");
 
+  // ---------- 12b. ข้อมูลรอตรวจสอบ (owner only; checking never changes data) ----------
+  {
+    const q = (sql) => execFileSync("docker", ["exec", process.env.DB_CONTAINER ?? "supabase_db_hf", "psql", "-U", "postgres", "-d", "postgres", "-tAc", sql]).toString().trim();
+    q(`insert into review_items(property_id, topic, room_code, period_month, title, detail, source)
+       values ('${propId}', 'amount', 'T01', '2026-09-01', 'ยอดทดสอบไม่ตรงกัน', 'Sheet A 100 · Sheet B 200', 'ไฟล์ทดสอบ.xlsx')`);
+    ok((await h.from("review_items").select("id").eq("property_id", propId)).data?.length === 0, "housekeeping cannot read the review list");
+    await page.goto(BASE + "/monthly/review");
+    tx = await text();
+    ok(tx.includes("ยอดทดสอบไม่ตรงกัน") && tx.includes("รอตรวจสอบ") && tx.includes("ไฟล์ทดสอบ.xlsx"), "review page lists the item with its source", tx.slice(0, 300));
+    await page.locator('[data-item] input[name="note"]').first().fill("ยอดจริง 200");
+    await page.locator('[data-item] button', { hasText: "ตรวจแล้ว" }).first().click();
+    await okUrl();
+    tx = await text();
+    ok(!tx.includes("ยอดทดสอบไม่ตรงกัน"), "checked item leaves the 'not checked' list");
+    await page.goto(BASE + "/monthly/review?show=all");
+    tx = await text();
+    ok(tx.includes("ยอดจริง 200") && tx.includes("ตรวจแล้ว"), "checked item keeps the owner's note");
+    await shot("p2b-review");
+    ok(!!(await h.rpc("review_item_set", { p_item: q(`select id from review_items where property_id='${propId}' limit 1`), p_checked: false, p_note: null })).error, "housekeeping cannot change a review item");
+  }
+
   // ---------- 13. tenant account (single-property mode on just for this part; local DB only) ----------
   const psql = (q) => execFileSync("docker", ["exec", process.env.DB_CONTAINER ?? "supabase_db_hf", "psql", "-U", "postgres", "-d", "postgres", "-tAc", q]).toString().trim();
   const settingsBefore = psql("select single_property::text || ',' || coalesce(primary_property::text,'') from app_settings");
