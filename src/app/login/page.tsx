@@ -3,9 +3,11 @@ import { LangSwitch } from "@/components/LangThemeSwitch";
 import { BrandName, RiversideScene } from "@/components/Brand";
 import { LoginForm } from "./LoginForm";
 import { ProductFooter } from "@/components/ProductFooter";
+import { lineLoginOn } from "@/lib/line-login";
 
 /** Product login: HostFlow branding only. A property's own logo appears after sign-in. */
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  const sp = await searchParams;
   const lang = await getLang();
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const sceneLabel = t("ภาพวาดบ้านริมน้ำ (ภาพประกอบ ไม่ใช่ภาพถ่ายสถานที่จริง)", "Drawing of a riverside house (illustration, not a photo of a real place)");
@@ -36,7 +38,7 @@ export default async function LoginPage() {
           <h1 className="text-2xl font-semibold">{t("ยินดีต้อนรับกลับมา", "Welcome back")}</h1>
           <p className="text-mute">{t("เข้าสู่ระบบเพื่อจัดการที่พักของคุณ", "Sign in to manage your property")}</p>
         </div>
-        <LoginForm lang={lang} />
+        <LoginForm lang={lang} line={lineLoginOn} lineError={sp.line === "error"} />
         <RiversideScene id="scene-m" label={sceneLabel} className="aspect-[16/7] w-full rounded-xl lg:hidden" />
         <p className="text-center text-xs text-mute">{t("ภาพประกอบวาดขึ้นใหม่ ไม่ใช่ภาพถ่ายสถานที่จริง", "Illustration only, not a photo of a real place")}</p>
         <ProductFooter className="text-center" />
