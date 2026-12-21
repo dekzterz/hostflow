@@ -49,4 +49,8 @@ echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
 OUT=$($P -f supabase/tests/46_property_images_tests.sql)
 echo "$OUT"
 echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
+# Notification centre states reuse the fixtures above
+OUT=$($P -f supabase/tests/47_notification_states_tests.sql)
+echo "$OUT"
+echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
 echo "ALL DATABASE TESTS PASSED"

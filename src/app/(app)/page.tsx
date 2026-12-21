@@ -2,8 +2,10 @@ import Link from "next/link";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
-import { addDays, fmtMoney } from "@/lib/booking";
-import { billingReady, cycleStep, normalizeRound } from "@/lib/meter";
+import { fmtMoney } from "@/lib/booking";
+import { normalizeRound } from "@/lib/meter";
+import { loadAlerts } from "@/lib/alerts-load";
+import { dueState, fmtDue } from "@/lib/alerts";
 import { Icon, type IconName } from "@/components/Icon";
 import { getPropertyImages } from "@/lib/images";
 
@@ -27,28 +29,22 @@ export default async function Home() {
   const prop = properties[0];
   const today = todayInBangkok();
 
-  const [imgs, { data: board }, { data: levels }, { data: items }, { data: opening }] = await Promise.all([
+  const [imgs, alerts, { data: board }, { data: levels }, { data: items }] = await Promise.all([
     getPropertyImages(supabase, prop.property_id),
+    loadAlerts(),
     supabase.rpc("housekeeping_board", { p_property: prop.property_id, p_from: today, p_to: today }),
     supabase.from("inventory_levels").select("item_id,on_hand,reserved").eq("property_id", prop.property_id),
     supabase.from("inventory_items").select("id,name_th,name_en,unit_th,unit_en").eq("property_id", prop.property_id).eq("active", true),
-    supabase.from("stock_counts").select("id").eq("property_id", prop.property_id).eq("is_opening", true).eq("status", "confirmed").limit(1),
   ]);
+  const banners = alerts.items.filter((a) => a.banner && !a.done);
 
   const { data: ov } = can(prop, "finance_view")
     ? await supabase.rpc("building_overview", { p_property: prop.property_id, p_month: today })
     : { data: null };
   const o = ov as Overview | null;
-  const { data: tm } = can(prop, "tm30")
-    ? await supabase.rpc("tm30_people", { p_property: prop.property_id, p_from: addDays(today, -1) })
-    : { data: [] };
-  const tmOpen = ((tm ?? []) as { status: string; check_in: string; arrived_at: string | null }[])
-    .filter((x) => x.status !== "reported" && (x.arrived_at !== null || x.check_in <= addDays(today, 1)));
-  const tmLate = tmOpen.filter((x) => x.status === "overdue").length;
   // monthly cycle: read meters (day 24) → check and issue bills (25) → payment due (5)
   const { data: rd } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${today.slice(0, 7)}-01`, p_kind: "electric" });
   const round = rd ? normalizeRound(rd as Record<string, unknown>) : null;
-  const step = round && round.required > 0 ? cycleStep(Number(today.slice(8)), round) : null;
   const meterLeft = round ? round.required - round.done : 0;
   const rows = (board ?? []) as BoardRow[];
   const arrivals = rows.filter((r) => r.check_in_date === today && r.status !== "cancelled");
@@ -88,34 +84,16 @@ export default async function Home() {
         </div>
       </header>
 
-      {/* Visual alerts: colour + icon + words, never sound alone (the owner relies on what is on screen). */}
-      <section className="space-y-2" aria-label={t("เรื่องที่ต้องรู้ตอนนี้", "Needs attention now")} aria-live="polite">
-        {tmOpen.length > 0 && (
-          <Alert href="/tm30" tone={tmLate ? "bad" : "warn"} icon="idcard"
-            title={tmLate ? t(`ด่วน: ตม.30 เลยกำหนด 24 ชม. แล้ว ${tmLate} คน`, `Urgent: ${tmLate} TM.30 report(s) past 24 hours`) : t(`ตม.30 ต้องแจ้ง ${tmOpen.length} คน`, `${tmOpen.length} TM.30 report(s) to file`)}
-            detail={tmLate ? t("ต้องแจ้งภายใน 24 ชม. หลังแขกเข้าพัก", "Must be filed within 24 hours of arrival") : t("ภายในวันนี้–พรุ่งนี้", "Due today–tomorrow")} />
-        )}
-        {step && (step === "read" || step === "bill") && meterLeft > 0 && (
-          <Alert href="/monthly/meters/round" tone="warn" icon="bolt"
-            title={t("ถึงรอบจดมิเตอร์", "Meter reading is due")}
-            detail={t(`จดแล้ว ${round!.done} จาก ${round!.required} ห้อง เหลือ ${meterLeft} ห้อง`, `${round!.done} of ${round!.required} rooms read, ${meterLeft} to go`)} />
-        )}
-        {step === "bill" && round && billingReady(round) && round.bills && round.bills.draft > 0 && (
-          <Alert href={`/monthly/bills?month=${today.slice(0, 7)}`} tone="info" icon="bill"
-            title={t("ถึงรอบตรวจและออกบิล", "Time to check and issue bills")}
-            detail={t(`บิลร่าง ${round.bills.draft} ใบ รอตรวจ`, `${round.bills.draft} draft bill(s) to check`)} />
-        )}
-        {step === "due" && o && Number(o.receivable.monthly) > 0 && (
-          <Alert href="/monthly" tone="info" icon="money"
-            title={t(`ครบกำหนดชำระวันที่ ${round!.due_day}`, `Payment due on the ${round!.due_day}th`)}
-            detail={t(`ยังค้างรับ ฿${fmtMoney(o.receivable.monthly)}`, `฿${fmtMoney(o.receivable.monthly)} still to collect`)} />
-        )}
-        {!opening?.length && (
-          <Alert href="/stock/count" tone="warn" icon="box"
-            title={t("ยังไม่ได้ยืนยันยอดสต๊อกตั้งต้น", "Opening stock is not confirmed yet")}
-            detail={t("ตัวเลขสต๊อกจะเป็น 0 จนกว่าจะนับของจริงและยืนยัน", "Stock stays 0 until a real count is confirmed")} />
-        )}
-      </section>
+      {/* Visual alerts: colour + icon + words + due time, never sound alone (the owner relies on what is on screen). */}
+      {banners.length > 0 && (
+        <section className="space-y-2" aria-label={t("เรื่องที่ต้องรู้ตอนนี้", "Needs attention now")}>
+          {banners.map((a) => (
+            <Alert key={a.key} href={a.href} tone={a.tone} icon={a.icon} title={t(...a.title)}
+              detail={`${t(...a.detail)}${a.due ? ` · ${dueState(a.due, alerts.now) === "overdue" ? t("เลยกำหนด", "overdue since") : t("ครบกำหนด", "due")} ${fmtDue(a.due, lang)}` : ""}`} />
+          ))}
+          <Link href="/notifications" className="block text-right text-sm text-sage">{t("ดูการแจ้งเตือนทั้งหมด ›", "All notifications ›")}</Link>
+        </section>
+      )}
 
       {o && (
         <section className="space-y-3" aria-label={t("ภาพรวมอาคาร", "Building overview")}>

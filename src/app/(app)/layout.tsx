@@ -7,6 +7,7 @@ import { can } from "@/lib/perm";
 import { Icon, type IconName } from "@/components/Icon";
 import { getPropertyImages, logoFor } from "@/lib/images";
 import { BrandName } from "@/components/Brand";
+import { Bell } from "@/components/Bell";
 import { SideNav, BottomNav, type NavGroup, type NavLink } from "@/components/AppNav";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -91,9 +92,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             {!logo && <div className="truncate font-semibold">{prop.name}</div>}
             <div className="text-xs text-mute">{role}</div>
           </div>
-          <Link href="/settings" className="ml-auto grid size-11 place-items-center rounded-lg text-mute hover:bg-soft" aria-label={t("ตั้งค่า", "Settings")}><Icon name="settings" className="size-6" /></Link>
+          <Bell className="ml-auto" title={t("การแจ้งเตือน", "Notifications")} label={(n) => t(`ยังไม่อ่าน ${n} รายการ`, `${n} unread`)} />
+          <Link href="/settings" className="grid size-11 place-items-center rounded-lg text-mute hover:bg-soft" aria-label={t("ตั้งค่า", "Settings")}><Icon name="settings" className="size-6" /></Link>
         </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-10 lg:pt-6">{children}</main>
+        <div className="hidden justify-end px-8 pt-4 lg:flex">
+          <Bell title={t("การแจ้งเตือน", "Notifications")} label={(n) => t(`ยังไม่อ่าน ${n} รายการ`, `${n} unread`)} />
+        </div>
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-10 lg:pt-0">{children}</main>
       </div>
       <BottomNav items={bottom} centre={centre} />
     </div>
