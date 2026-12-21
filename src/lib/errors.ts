@@ -2,6 +2,14 @@
 type Pair = [string, string];
 
 const EXACT: Record<string, Pair> = {
+  // Phase C: repairs, parcels, announcements, door QR
+  "please describe the problem": ["กรุณาบอกว่าเสียอะไร", "Please say what is wrong"],
+  "repair cost already recorded": ["บันทึกค่าซ่อมของงานนี้ไปแล้ว ถ้าผิดให้ยกเลิกรายจ่ายเดิมก่อน", "The cost is already recorded. Void that expense first to change it"],
+  "too many reports, please try later": ["แจ้งจากห้องนี้หลายครั้งแล้ว กรุณาลองใหม่ภายหลัง หรือแจ้งผ่านลิงก์ส่วนตัว", "Too many reports from this room, please try later or use your private link"],
+  "too many open repair requests": ["มีงานซ่อมที่ยังไม่เสร็จหลายรายการแล้ว กรุณารอเจ้าของหอดำเนินการ", "You already have several open requests, please wait for the owner"],
+  "title and message are required": ["กรุณาใส่หัวข้อและข้อความ", "Title and message are required"],
+  "end date is before start date": ["วันสิ้นสุดต้องไม่ก่อนวันเริ่ม", "End date is before start date"],
+  "invalid status": ["สถานะไม่ถูกต้อง", "Invalid status"],
   // PromptPay (Phase B)
   "invalid promptpay": ["เลขพร้อมเพย์ไม่ถูกต้อง ใช้เบอร์มือถือ 10 หลัก (06/08/09) เลขบัตรประชาชน/ผู้เสียภาษี 13 หลัก หรือ e-Wallet 15 หลัก", "Invalid PromptPay: a 10-digit mobile (06/08/09), a 13-digit ID / tax ID or a 15-digit e-wallet"],
   "please enter the receiver name": ["กรุณาใส่ชื่อผู้รับเงินตามที่แอปธนาคารแสดง", "Please enter the receiver name your bank app shows"],

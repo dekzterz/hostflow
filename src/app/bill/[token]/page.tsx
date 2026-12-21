@@ -4,6 +4,7 @@ import { getLang } from "@/lib/i18n";
 import { promptPayQr, type PayQr } from "@/lib/promptpay-qr";
 import { maskPromptPayId } from "@/lib/promptpay";
 import { BillView, type BillData } from "./BillView";
+import { PortalView, type Portal } from "./PortalView";
 
 export const metadata: Metadata = { title: "My bill", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
@@ -17,6 +18,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
   const raw = data as (BillData & { ok: boolean; promptpay?: { id: string; name: string } | null }) | null;
   // The full PromptPay number stays on the server: the page gets only the QR pictures, the masked number and the name.
   const { promptpay, ...bill } = raw ?? { ok: false, promptpay: null };
+  const portal = raw?.ok ? ((await supabase.rpc("portal_open", { p_token: token })).data as (Portal & { ok: boolean }) | null) : null;
   const qr: { name: string; masked: string; bills: Record<string, PayQr>; all: PayQr | null } | null = await (async () => {
     if (!raw?.ok || !promptpay) return null;
     const open = (raw.bills ?? []).filter((b) => (b.status === "issued" || b.status === "partial") && Number(b.balance) > 0);
@@ -28,7 +30,10 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
   })().catch(() => null);
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">
-      {bill.ok ? <BillView token={token} data={bill as BillData} qr={qr} initialLang={lang} /> : (
+      {bill.ok ? <>
+        <BillView token={token} data={bill as BillData} qr={qr} initialLang={lang} />
+        {portal?.ok && <PortalView token={token} data={portal} lang={lang} />}
+      </> : (
         <div className="card space-y-2 text-center">
           <h1 className="text-xl font-semibold">ลิงก์นี้ใช้ไม่ได้ · This link can&apos;t be used</h1>
           <p className="text-sm text-mute">ลิงก์หมดอายุหรือถูกยกเลิก กรุณาขอลิงก์ใหม่จากเจ้าของหอ<br />The link has expired or was revoked. Please ask the owner for a new one.</p>
