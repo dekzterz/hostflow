@@ -158,6 +158,18 @@ try {
   await page.waitForURL(/error=/, { timeout: 15000 });
   ok(true, "paying more than owed is refused");
 
+  // ---------- 6a. tax / income documents (figures only, owner only) ----------
+  await page.goto(BASE + "/report");
+  await page.getByRole("link", { name: "สรุปรายได้ทั้งปี (ยื่นภาษี)" }).click();
+  await page.waitForURL(/\/doc\/tax-summary/, { timeout: 15000 });
+  const taxTotal = Number((await page.locator("[data-tax-total]").innerText()).replace(/,/g, ""));
+  ok(taxTotal === 1000, "tax summary counts the 1,000 rent really paid (deposit of 3,000 not counted)", String(taxTotal));
+  tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+  ok(tx.includes("ไม่ได้คำนวณภาษี") && tx.includes("ไม่รวมเงินประกัน"), "tax summary says it does not work out tax and leaves deposits out");
+  await page.goto(BASE + "/doc/income-letter?months=12&to=" + encodeURIComponent("ธนาคารทดสอบ <script>"));
+  tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+  ok(tx.includes("หนังสือรับรองรายได้") && tx.includes("เรียน ธนาคารทดสอบ script") && !tx.includes("<script>"), "income letter opens and cleans the 'to' text", tx.slice(0, 200));
+
   // ---------- 6b. Phase B gates: PromptPay QR (made-up number, never a real account) ----------
   const direct = await sb.from("properties").update({ promptpay_id: "0899999999" }).eq("id", propId);
   const still = (await sb.from("properties").select("promptpay_id").eq("id", propId).single()).data;
@@ -420,6 +432,7 @@ try {
   ok(!!(await h.rpc("announcement_save", { p_property: propId, p: { title: "x", body: "y" } })).error && !!(await h.rpc("door_codes", { p_property: propId })).error, "housekeeping cannot post announcements or change door codes");
   const hs = await h.rpc("import_stage", { p_property: propId, p_source: "rooms", p_file: "x.csv", p_rows: [{ code: "Z1", monthly_rent: "1" }], p_expected: {} });
   ok(!!hs.error, "housekeeping cannot import data", hs.error?.message);
+  ok(!!(await h.rpc("finance_range", { p_property: propId, p_from: "2026-01-01", p_to: "2026-12-31", p_group: "month" })).error, "housekeeping cannot read the income figures behind the tax documents");
   ok(!!(await h.rpc("set_promptpay", { p_property: propId, p_id: "0898888888", p_name: "x" })).error && !!(await h.rpc("confirm_promptpay", { p_property: propId, p_id: "0812345678" })).error, "housekeeping cannot change or confirm PromptPay");
   const hctx = await browser.newContext(mobile);
   const hp = await hctx.newPage();

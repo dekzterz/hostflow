@@ -35,6 +35,17 @@ export default async function Report({ searchParams }: PageProps<"/report">) {
       </div>
       <Link href="/report/electric" className="card flex items-center justify-between p-3 text-sm"><span><Icon name="bolt" className="inline size-[1.1em] align-[-0.15em]" /> {t("ค่าไฟทั้งอาคาร: ห้องเช่า, Airbnb, ห้องเก็บของ, บิลการไฟฟ้า", "Building electricity: rentals, Airbnb, storage, utility bill")}</span><span className="text-sage">›</span></Link>
       <Link href="/report/daily-rooms" className="card flex items-center justify-between p-3 text-sm"><span><Icon name="bed" className="inline size-[1.1em] align-[-0.15em]" /> {t("ต้นทุนและกำไรห้องรายวัน / Airbnb (เทียบรายห้อง)", "Daily / Airbnb rooms: cost and profit, room by room")}</span><span className="text-sage">›</span></Link>
+      {prop.role === "owner" && (
+        <section className="card space-y-2 p-3 text-sm" aria-label={t("เอกสารภาษีและรายได้", "Tax and income documents")}>
+          <h2 className="font-semibold">{t("เอกสารภาษีและรายได้", "Tax and income documents")}</h2>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <Link href={`/doc/tax-summary?year=${year}`} className="btn min-h-10 text-xs"><Icon name="printer" className="size-4" />{t("สรุปรายได้ทั้งปี (ยื่นภาษี)", "Yearly income summary")}</Link>
+            <Link href="/doc/income-letter?months=6" className="btn min-h-10 text-xs"><Icon name="printer" className="size-4" />{t("หนังสือรับรองรายได้", "Income letter")}</Link>
+            <Link href="/monthly" className="btn min-h-10 text-xs">{t("ใบเสร็จผู้เช่า (ในหน้าผู้เช่าแต่ละห้อง)", "Tenant receipts (on each lease)")}</Link>
+          </div>
+          <p className="text-xs text-mute">{t("สรุปตัวเลขเท่านั้น ไม่คำนวณภาษี ให้นักบัญชียืนยันก่อนยื่น", "Figures only, no tax worked out. Have an accountant check before filing.")}</p>
+        </section>
+      )}
       <Link href="/report/range" className="card flex items-center justify-between p-3 text-sm"><span><Icon name="calendar" className="inline size-[1.1em] align-[-0.15em]" /> {t("ดูตามช่วงวันที่ (รายวัน/สัปดาห์/เดือน/ปี) แยกเงินรับจริงกับรายได้ตามการจอง", "By date range (day / week / month / year), cash kept apart from booked income")}</span><span className="text-sage">›</span></Link>
       <div className="grid grid-cols-2 gap-2 text-sm">
         <div className="card p-3"><div className="text-xs text-mute">{t("รายได้สุทธิ (หลังค่าธรรมเนียม Airbnb)", "Net income (after Airbnb fees)")}</div><b className="text-lg">฿{fmtMoney(sum(inc))}</b>
