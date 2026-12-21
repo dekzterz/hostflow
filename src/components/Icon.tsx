@@ -20,6 +20,10 @@ const P = {
   card: "M3 6h18v12H3zM3 10h18M7 14.5h3",
   camera: "M4 8h3l1.5-2.5h7L17 8h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",
   logout: "M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
+  sparkle: "M12 3v4M12 17v4M3 12h4M17 12h4M6.5 6.5l2.5 2.5M15 15l2.5 2.5M17.5 6.5 15 9M9 15l-2.5 2.5",
+  wallet: "M4 7h15v12H4zM4 7l11-3v3M15 13h4",
+  users: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5a6 6 0 0 1 3 5.5",
 } satisfies Record<string, string>;
 
 export type IconName = keyof typeof P;

@@ -1,21 +1,31 @@
 @import "tailwindcss";
 
-/* HostFlow palette (same as the prototype): Sage Green, Cream, White, Charcoal */
+/* HostFlow "Modern Riverside SaaS" palette (approved 21 Dec 2026).
+   Token names are kept from v1 so every page picks up the new look:
+   --sage is the primary (Primary Dark #176B91), --sage2 its soft tint.
+   Every pair is checked to WCAG AA: text 4.5:1, icons / borders / focus 3:1. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f3f8fd, #121921);
-  --panel: light-dark(#ffffff, #1a232d);
-  --soft: light-dark(#e7f0f9, #222d39);
-  --ink: light-dark(#26323f, #e6eef6);
-  --mute: light-dark(#5f6e82, #9fb0c2);
-  --line: light-dark(#d6e4f2, #2e3b4a);
-  --sage: light-dark(#36699a, #8fc1ec);
-  --sage2: light-dark(#dcebf8, #203447);
-  --sage-ink: light-dark(#ffffff, #0f1a25);
-  --warn: light-dark(#b8661c, #e7a35f);
-  --warn-bg: light-dark(#f8e9d6, #3a2c1c);
-  --bad: light-dark(#b23a2a, #f08b7b);
-  --bad-bg: light-dark(#f7dfda, #3d211d);
+  --bg: light-dark(#f5f7f9, #0f141a);
+  --panel: light-dark(#ffffff, #171e25);
+  --soft: light-dark(#eef3f7, #1d2833);
+  --ink: light-dark(#18232d, #e6ecf1);
+  --mute: light-dark(#56636f, #9daab6);
+  --line: light-dark(#e1e6eb, #2a3541);
+  --field: light-dark(#7e8a96, #6f7d8a);
+  --focus: light-dark(#176b91, #7ccbf0);
+  --sage: light-dark(#176b91, #7ccbf0);
+  --sage2: light-dark(#e6f1f7, #1d2833);
+  --sage-ink: light-dark(#ffffff, #06202d);
+  --sky: light-dark(#3ba7d8, #5bbde8);
+  --chart1: light-dark(#2e82ad, #5bbde8);
+  --chart2: light-dark(#5e8b7c, #8fb8aa);
+  --ok: light-dark(#2b7651, #86d3ab);
+  --ok-bg: light-dark(#e4f1e8, #173326);
+  --warn: light-dark(#875200, #f3c26b);
+  --warn-bg: light-dark(#fbefd6, #33290f);
+  --bad: light-dark(#a8281f, #f59b93);
+  --bad-bg: light-dark(#fae7e4, #3a1b19);
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
@@ -30,22 +40,30 @@
   --color-sage: var(--sage);
   --color-sage2: var(--sage2);
   --color-sage-ink: var(--sage-ink);
+  --color-field: var(--field);
+  --color-focus: var(--focus);
+  --color-sky: var(--sky);
+  --color-chart1: var(--chart1);
+  --color-chart2: var(--chart2);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
   --color-warn: var(--warn);
   --color-warn-bg: var(--warn-bg);
   --color-bad: var(--bad);
   --color-bad-bg: var(--bad-bg);
-  --font-sans: var(--font-plex), system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-thai), system-ui, sans-serif;
 }
 
 html, body { background: var(--bg); color: var(--ink); }
-body { font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 
-@utility card { @apply rounded-2xl border border-line bg-panel p-4; }
-@utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-panel px-4 font-medium; }
-@utility btn-primary { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-sage bg-sage px-4 font-semibold text-sage-ink; }
-@utility field { @apply block w-full min-h-11 rounded-xl border border-line bg-panel px-3 text-base text-ink; }
+@utility card { @apply rounded-xl border border-line bg-panel p-4 shadow-[0_1px_2px_rgba(16,24,32,0.06)]; }
+@utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-[1.5px] border-field bg-panel px-4 font-medium text-ink; }
+@utility btn-primary { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-[1.5px] border-sage bg-sage px-4 font-semibold text-sage-ink; }
+@utility field { @apply block w-full min-h-11 rounded-lg border-[1.5px] border-field bg-panel px-3 text-base text-ink; }
 @utility label { @apply mb-1 block text-sm text-mute; }
-@utility err { @apply rounded-xl bg-bad-bg px-3 py-2 text-sm text-bad; }
+@utility err { @apply rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad; }
 
 @media print {
   @page { margin: 12mm; }

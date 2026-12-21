@@ -4,7 +4,7 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { addDays, fmtMoney } from "@/lib/booking";
 import { billingReady, cycleStep, normalizeRound } from "@/lib/meter";
-import { Icon } from "@/components/Icon";
+import { Icon, type IconName } from "@/components/Icon";
 import { getPropertyImages } from "@/lib/images";
 
 type Overview = {
@@ -56,112 +56,152 @@ export default async function Home() {
   const lv = new Map(((levels ?? []) as Level[]).map((l) => [l.item_id, l]));
   const dateLabel = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { dateStyle: "full", timeZone: "Asia/Bangkok" }).format(new Date());
 
+  const isEn = lang === "en";
+  const canImages = prop.role === "owner" || (prop.role === "admin" && !!prop.permissions?.settings);
+  const income = o ? Number(o.income.monthly) + Number(o.income.daily) + Number(o.income.other) : 0;
+  const owed = o ? Number(o.receivable.monthly) + Number(o.receivable.daily) : 0;
+  type Todo = { href: string; icon: IconName; tone: "warn" | "info"; text: string };
+  const todo: Todo[] = o
+    ? ([
+        o.todo.slips > 0 && { href: "/monthly/slips", icon: "card", tone: "warn", text: t(`สลิปรอตรวจ ${o.todo.slips} รายการ`, `${o.todo.slips} slip(s) to check`) },
+        o.todo.checkins > 0 && { href: "/tm30", icon: "idcard", tone: "warn", text: t(`ข้อมูลเช็กอินออนไลน์รอตรวจ ${o.todo.checkins} รายการ`, `${o.todo.checkins} online check-in(s) to review`) },
+        o.drafts > 0 && { href: `/monthly/bills?month=${today.slice(0, 7)}`, icon: "bill", tone: "info", text: t(`บิลร่างยังไม่ออก ${o.drafts} ใบ`, `${o.drafts} draft bill(s) not issued`) },
+        o.todo.leases_ending > 0 && { href: "/monthly", icon: "calendar", tone: "info", text: t(`สัญญาจะหมด/ย้ายออกใน 30 วัน ${o.todo.leases_ending} ห้อง`, `${o.todo.leases_ending} lease(s) ending within 30 days`) },
+      ] as (Todo | false)[]).filter((x): x is Todo => !!x)
+    : [];
+
   return (
-    <div className="space-y-4">
-      <header className="relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-sage2 via-panel to-soft">
+    <div className="space-y-5">
+      <header className="space-y-3">
         {imgs.cover && (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={imgs.cover} alt="" className="absolute inset-0 size-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/25 to-transparent" />
-          </>
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={imgs.cover} alt="" className="aspect-[16/6] w-full rounded-xl border border-line object-cover lg:aspect-[16/4]" />
         )}
-        <div className={`relative flex min-h-36 flex-col justify-end p-5 ${imgs.cover ? "min-h-48 text-white" : ""}`}>
-          <p className={`text-sm ${imgs.cover ? "text-white/85" : "text-mute"}`}>{dateLabel}</p>
-          <h1 className="text-2xl font-semibold">{t("วันนี้", "Today")} · {prop.name}</h1>
-          {!imgs.cover && (prop.role === "owner" || (prop.role === "admin" && !!prop.permissions?.settings)) && (
-            <Link href="/settings/images" className="mt-2 inline-flex items-center gap-1 self-start text-sm text-sage"><Icon name="image" className="size-4" />{t("ใส่รูปหน้าปกของที่พัก ›", "Add a cover photo ›")}</Link>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-semibold">{t("ภาพรวม", "Overview")}</h1>
+            <p className="text-sm text-mute">{dateLabel} · {prop.name}</p>
+          </div>
+          {!imgs.cover && canImages && (
+            <Link href="/settings/images" className="inline-flex items-center gap-1 text-sm text-sage"><Icon name="image" className="size-4" />{t("ใส่รูปหน้าปกของที่พัก", "Add a cover photo")} ›</Link>
           )}
         </div>
       </header>
 
+      {/* Visual alerts: colour + icon + words, never sound alone (the owner relies on what is on screen). */}
+      <section className="space-y-2" aria-label={t("เรื่องที่ต้องรู้ตอนนี้", "Needs attention now")} aria-live="polite">
+        {tmOpen.length > 0 && (
+          <Alert href="/tm30" tone={tmLate ? "bad" : "warn"} icon="idcard"
+            title={tmLate ? t(`ด่วน: ตม.30 เลยกำหนด 24 ชม. แล้ว ${tmLate} คน`, `Urgent: ${tmLate} TM.30 report(s) past 24 hours`) : t(`ตม.30 ต้องแจ้ง ${tmOpen.length} คน`, `${tmOpen.length} TM.30 report(s) to file`)}
+            detail={tmLate ? t("ต้องแจ้งภายใน 24 ชม. หลังแขกเข้าพัก", "Must be filed within 24 hours of arrival") : t("ภายในวันนี้–พรุ่งนี้", "Due today–tomorrow")} />
+        )}
+        {step && (step === "read" || step === "bill") && meterLeft > 0 && (
+          <Alert href="/monthly/meters/round" tone="warn" icon="bolt"
+            title={t("ถึงรอบจดมิเตอร์", "Meter reading is due")}
+            detail={t(`จดแล้ว ${round!.done} จาก ${round!.required} ห้อง เหลือ ${meterLeft} ห้อง`, `${round!.done} of ${round!.required} rooms read, ${meterLeft} to go`)} />
+        )}
+        {step === "bill" && round && billingReady(round) && round.bills && round.bills.draft > 0 && (
+          <Alert href={`/monthly/bills?month=${today.slice(0, 7)}`} tone="info" icon="bill"
+            title={t("ถึงรอบตรวจและออกบิล", "Time to check and issue bills")}
+            detail={t(`บิลร่าง ${round.bills.draft} ใบ รอตรวจ`, `${round.bills.draft} draft bill(s) to check`)} />
+        )}
+        {step === "due" && o && Number(o.receivable.monthly) > 0 && (
+          <Alert href="/monthly" tone="info" icon="money"
+            title={t(`ครบกำหนดชำระวันที่ ${round!.due_day}`, `Payment due on the ${round!.due_day}th`)}
+            detail={t(`ยังค้างรับ ฿${fmtMoney(o.receivable.monthly)}`, `฿${fmtMoney(o.receivable.monthly)} still to collect`)} />
+        )}
+        {!opening?.length && (
+          <Alert href="/stock/count" tone="warn" icon="box"
+            title={t("ยังไม่ได้ยืนยันยอดสต๊อกตั้งต้น", "Opening stock is not confirmed yet")}
+            detail={t("ตัวเลขสต๊อกจะเป็น 0 จนกว่าจะนับของจริงและยืนยัน", "Stock stays 0 until a real count is confirmed")} />
+        )}
+      </section>
+
       {o && (
         <section className="space-y-3" aria-label={t("ภาพรวมอาคาร", "Building overview")}>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            {([["home", t("มีคนพักวันนี้", "Occupied today"), o.rooms.occupied_today, o.rooms.total],
-               ["building", t("รายเดือน", "Monthly"), o.rooms.monthly_occupied, o.rooms.monthly],
-               ["bed", t("รายวัน", "Daily"), o.rooms.daily_occupied, o.rooms.daily]] as const).map(([ic, label, n, total]) => (
-              <div key={ic} className="card p-3">
-                <span className="mx-auto mb-1 grid size-9 place-items-center rounded-full bg-sage2 text-sage"><Icon name={ic} /></span>
-                <div className="text-xs text-mute">{label}</div>
-                <div className="text-2xl font-semibold">{n}<span className="text-base text-mute">/{total}</span></div>
-                <div className="mx-auto mt-2 h-1.5 w-full overflow-hidden rounded-full bg-soft"><div className="h-full rounded-full bg-sage" style={{ width: `${total ? Math.round((Number(n) / Number(total)) * 100) : 0}%` }} /></div>
-              </div>
-            ))}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Kpi label={t("รายได้เดือนนี้", "Income this month")} value={`฿${fmtMoney(income)}`}
+              note={`${t("รายเดือน", "Monthly")} ${fmtMoney(o.income.monthly)} · ${t("รายวัน", "Daily")} ${fmtMoney(o.income.daily)}`} />
+            <Kpi label={t("เงินที่รับจริง", "Cash received")} value={`฿${fmtMoney(Number(o.cash_in.monthly) + Number(o.cash_in.daily))}`}
+              note={t("ไม่รวมเงินประกัน", "Excl. deposits")} tone="ok" />
+            <Kpi href="/monthly" label={t("ค้างรับ", "Still to collect")} value={`฿${fmtMoney(owed)}`}
+              note={`${t("เลยกำหนด", "Overdue")} ฿${fmtMoney(o.receivable.monthly_overdue)} (${o.receivable.overdue_bills})`}
+              tone={Number(o.receivable.monthly_overdue) > 0 ? "bad" : "warn"} />
+            <Kpi label={t("ค่าใช้จ่าย", "Expenses")} value={`฿${fmtMoney(o.expenses)}`} />
           </div>
-          <div className="card space-y-2 text-sm">
-            <h2 className="font-semibold">{t("เดือนนี้ทั้งอาคาร", "This month, whole building")}</h2>
-            <dl className="grid grid-cols-2 gap-2">
-              <div className="rounded-xl bg-sage2 p-3"><dt className="text-xs">{t("รายได้ (ค่าเช่า+ห้องรายวัน)", "Income (rent + daily)")}</dt><dd className="text-lg font-semibold">฿{fmtMoney(Number(o.income.monthly) + Number(o.income.daily) + Number(o.income.other))}</dd>
-                <dd className="text-xs text-mute">{t("รายเดือน", "monthly")} {fmtMoney(o.income.monthly)} · {t("รายวัน", "daily")} {fmtMoney(o.income.daily)}</dd></div>
-              <div className="rounded-xl bg-soft p-3"><dt className="text-xs">{t("ค่าใช้จ่าย", "Expenses")}</dt><dd className="text-lg font-semibold">฿{fmtMoney(o.expenses)}</dd></div>
-              <div className="rounded-xl bg-soft p-3"><dt className="text-xs">{t("เงินที่รับจริง", "Cash received")}</dt><dd className="text-lg font-semibold">฿{fmtMoney(Number(o.cash_in.monthly) + Number(o.cash_in.daily))}</dd>
-                <dd className="text-xs text-mute">{t("ไม่รวมเงินประกัน", "excl. deposits")}</dd></div>
-              <Link href="/monthly" className={`rounded-xl p-3 ${Number(o.receivable.monthly_overdue) > 0 ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn"}`}><dt className="text-xs">{t("ค้างรับ", "Still to collect")}</dt><dd className="text-lg font-semibold">฿{fmtMoney(Number(o.receivable.monthly) + Number(o.receivable.daily))}</dd>
-                <dd className="text-xs">{t("เลยกำหนด", "overdue")} {fmtMoney(o.receivable.monthly_overdue)} ({o.receivable.overdue_bills})</dd></Link>
-            </dl>
-            <Link href="/deposits" className="flex justify-between rounded-xl border border-line p-3"><span>{t("เงินประกันที่ถืออยู่ (ไม่ใช่รายได้)", "Deposits held (not income)")}</span><b>฿{fmtMoney(o.deposits_held)}</b></Link>
-            {o.unconfirmed_import.bills > 0 && (
-              <p className="rounded-xl bg-warn-bg p-2 text-warn">{t(`บิลนำเข้าจากระบบเดิมที่ยังไม่ยืนยัน ${o.unconfirmed_import.bills} ใบ ฿${fmtMoney(o.unconfirmed_import.total)} (ยังไม่นับเป็นยอดค้างรับ)`, `${o.unconfirmed_import.bills} unconfirmed imported bill(s), ฿${fmtMoney(o.unconfirmed_import.total)} (not counted as owed)`)}</p>
-            )}
-            <span className="flex justify-end gap-3"><Link href="/report/range" className="text-sage">{t("ตามช่วงวันที่ ›", "By date range ›")}</Link><Link href="/report" className="text-sage">{t("รายงานการเงินทั้งปี ›", "Yearly report ›")}</Link></span>
-          </div>
-          {(o.todo.slips + o.todo.checkins + o.todo.leases_ending + o.drafts) > 0 && (
-            <ul className="card space-y-1 text-sm">
-              {o.todo.slips > 0 && <li><Link href="/monthly/slips" className="text-warn">💳 {t(`สลิปรอตรวจ ${o.todo.slips} รายการ ›`, `${o.todo.slips} slip(s) to check ›`)}</Link></li>}
-              {o.todo.checkins > 0 && <li><Link href="/tm30" className="text-warn">🪪 {t(`ข้อมูลเช็กอินออนไลน์รอตรวจ ${o.todo.checkins} รายการ ›`, `${o.todo.checkins} online check-in(s) to review ›`)}</Link></li>}
-              {o.drafts > 0 && <li><Link href={`/monthly/bills?month=${today.slice(0, 7)}`}>🧾 {t(`บิลร่างยังไม่ออก ${o.drafts} ใบ ›`, `${o.drafts} draft bill(s) not issued ›`)}</Link></li>}
-              {o.todo.leases_ending > 0 && <li><Link href="/monthly">📅 {t(`สัญญาจะหมด/ย้ายออกใน 30 วัน ${o.todo.leases_ending} ห้อง ›`, `${o.todo.leases_ending} lease(s) ending within 30 days ›`)}</Link></li>}
-            </ul>
+          {o.unconfirmed_import.bills > 0 && (
+            <p className="rounded-lg bg-warn-bg p-3 text-sm text-warn">{t(`บิลนำเข้าจากระบบเดิมที่ยังไม่ยืนยัน ${o.unconfirmed_import.bills} ใบ ฿${fmtMoney(o.unconfirmed_import.total)} (ยังไม่นับเป็นยอดค้างรับ)`, `${o.unconfirmed_import.bills} unconfirmed imported bill(s), ฿${fmtMoney(o.unconfirmed_import.total)} (not counted as owed)`)}</p>
           )}
         </section>
       )}
 
-      {!opening?.length && (
-        <Link href="/stock/count" className="block rounded-2xl bg-warn-bg p-4 text-sm text-warn">
-          {t(
-            "ยังไม่ได้ยืนยันยอดสต๊อกตั้งต้น ตัวเลขสต๊อกด้านล่างจะเป็น 0 จนกว่าจะนับของจริงและยืนยัน แตะที่นี่เพื่อนับสต๊อกตั้งต้น ›",
-            "Opening stock is not confirmed yet. Stock below stays 0 until a real count is confirmed. Tap here to count it ›",
-          )}
-        </Link>
-      )}
-
-      {step && (step === "read" || step === "bill") && meterLeft > 0 && (
-        <Link href="/monthly/meters/round" className="block rounded-2xl bg-warn-bg p-4 text-sm text-warn">
-          📸 <b>{t("ถึงรอบจดมิเตอร์", "Meter reading is due")}</b> · {t(`จดแล้ว ${round!.done} จาก ${round!.required} ห้อง เหลือ ${meterLeft} ห้อง แตะเพื่อจดต่อ ›`, `${round!.done} of ${round!.required} rooms read, ${meterLeft} to go. Tap to continue ›`)}
-        </Link>
-      )}
-      {step === "bill" && round && billingReady(round) && round.bills && round.bills.draft > 0 && (
-        <Link href={`/monthly/bills?month=${today.slice(0, 7)}`} className="block rounded-2xl bg-sage2 p-4 text-sm">
-          🧾 <b>{t("ถึงรอบตรวจและออกบิล", "Time to check and issue bills")}</b> · {t(`บิลร่าง ${round.bills.draft} ใบ รอตรวจ ›`, `${round.bills.draft} draft bill(s) to check ›`)}
-        </Link>
-      )}
-      {step === "due" && o && Number(o.receivable.monthly) > 0 && (
-        <Link href="/monthly" className="block rounded-2xl bg-soft p-4 text-sm">
-          💰 {t(`ครบกำหนดชำระวันที่ ${round!.due_day} · ยังค้างรับ ฿${fmtMoney(o.receivable.monthly)} ›`, `Payment due on the ${round!.due_day}th · ฿${fmtMoney(o.receivable.monthly)} still to collect ›`)}
-        </Link>
-      )}
-
-      {tmOpen.length > 0 && (
-        <Link href="/tm30" className={`block rounded-2xl p-4 text-sm ${tmLate ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn"}`}>
-          {tmLate
-            ? t(`ตม.30 เลยกำหนด 24 ชม. แล้ว ${tmLate} คน แตะเพื่อดู ›`, `${tmLate} TM.30 report(s) are past 24 hours. Tap to open ›`)
-            : t(`ตม.30 ต้องแจ้ง ${tmOpen.length} คน (วันนี้–พรุ่งนี้) แตะเพื่อดู ›`, `${tmOpen.length} TM.30 report(s) due today–tomorrow. Tap to open ›`)}
-        </Link>
-      )}
-
-      <div className="grid grid-cols-2 gap-3">
-        {([["download", t("เช็กอินวันนี้", "Check-ins today"), arrivals],
-           ["upload", t("เช็กเอาต์วันนี้", "Check-outs today"), departures]] as const).map(([ic, label, list]) => (
-          <div key={ic} className="card flex items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-sage2 text-sage"><Icon name={ic} className="size-6" /></span>
-            <div className="min-w-0">
-              <div className="text-sm text-mute">{label}</div>
-              <div className="text-3xl font-semibold leading-tight">{list.length}</div>
-              {list.length > 0 && <div className="truncate text-xs text-mute">{t("ห้อง", "Room")} {list.map((r) => r.room_code).join(", ")}</div>}
-            </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="card space-y-3">
+          <h2 className="font-semibold">{t("วันนี้", "Today")}</h2>
+          <div className="grid grid-cols-2 gap-2">
+            {([["download", t("เช็กอิน", "Check-ins"), arrivals],
+               ["upload", t("เช็กเอาต์", "Check-outs"), departures]] as const).map(([ic, label, list]) => (
+              <div key={ic} className="flex items-center gap-3 rounded-lg bg-soft p-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-panel text-sage"><Icon name={ic} /></span>
+                <div className="min-w-0">
+                  <div className="text-xs text-mute">{label} {ic === "download" ? "14:00" : "12:00"}</div>
+                  <div className="text-2xl font-semibold leading-tight">{list.length}</div>
+                  {list.length > 0 && <div className="truncate text-xs text-mute">{t("ห้อง", "Room")} {list.map((r) => r.room_code).join(", ")}</div>}
+                </div>
+              </div>
+            ))}
           </div>
-        ))}
+          {todo.length > 0 && (
+            <ul className="divide-y divide-line">
+              {todo.map((x) => (
+                <li key={x.href + x.icon}>
+                  <Link href={x.href} className="flex min-h-12 items-center gap-3 py-2 text-sm">
+                    <Icon name={x.icon} className={`size-5 shrink-0 ${x.tone === "warn" ? "text-warn" : "text-sage"}`} />
+                    <span className="flex-1">{x.text}</span>
+                    <span aria-hidden className="text-mute">›</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {todo.length === 0 && arrivals.length + departures.length === 0 && <p className="text-sm text-mute">{t("วันนี้ยังไม่มีงานค้าง", "Nothing waiting today")}</p>}
+        </section>
+
+        <div className="space-y-4">
+          {round && round.required > 0 && (
+            <section className="card">
+              <div className="flex items-center gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-sage2 text-sage"><Icon name="bolt" /></span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-semibold">{t("จดมิเตอร์ไฟเดือนนี้", "Meter reading this month")}</h2>
+                  <p className="text-sm text-mute">{t(`จดแล้ว ${round.done} / ${round.required} ห้อง`, `${round.done} / ${round.required} rooms read`)}</p>
+                </div>
+                <Link href="/monthly/meters/round" className="btn-primary">{meterLeft > 0 ? t("จดต่อ", "Continue") : t("ดู", "Open")}</Link>
+              </div>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuemin={0} aria-valuemax={round.required} aria-valuenow={round.done}>
+                <div className="h-full rounded-full bg-chart1" style={{ width: `${Math.round((round.done / round.required) * 100)}%` }} />
+              </div>
+            </section>
+          )}
+          {o && (
+            <section className="card">
+              <h2 className="mb-3 font-semibold">{t("สถานะห้องพัก", "Room status")}</h2>
+              <div className="grid grid-cols-3 gap-2">
+                {([[t("มีคนพักวันนี้", "Occupied today"), o.rooms.occupied_today, o.rooms.total],
+                   [t("รายเดือน", "Monthly"), o.rooms.monthly_occupied, o.rooms.monthly],
+                   [t("รายวัน", "Daily"), o.rooms.daily_occupied, o.rooms.daily]] as const).map(([label, n, total]) => (
+                  <div key={label} className="rounded-lg bg-soft p-3">
+                    <div className="text-xs text-mute">{label}</div>
+                    <div className="text-xl font-semibold">{n}<span className="text-sm font-normal text-mute"> / {total}</span></div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-panel"><div className="h-full rounded-full bg-chart1" style={{ width: `${total ? Math.round((Number(n) / Number(total)) * 100) : 0}%` }} /></div>
+                  </div>
+                ))}
+              </div>
+              <Link href="/deposits" className="mt-3 flex justify-between rounded-lg border border-line p-3 text-sm"><span>{t("เงินประกันที่ถืออยู่ (ไม่ใช่รายได้)", "Deposits held (not income)")}</span><b>฿{fmtMoney(o.deposits_held)}</b></Link>
+              <span className="mt-2 flex justify-end gap-4 text-sm"><Link href="/report/range" className="text-sage">{t("ตามช่วงวันที่ ›", "By date range ›")}</Link><Link href="/report" className="text-sage">{t("รายงานทั้งปี ›", "Yearly report ›")}</Link></span>
+            </section>
+          )}
+        </div>
       </div>
 
       <section className="card">
@@ -174,7 +214,7 @@ export default async function Home() {
               const reserved = Number(l?.reserved ?? 0);
               return (
                 <li key={i.id} className="flex items-center justify-between py-2 text-sm">
-                  <span>{lang === "en" ? i.name_en || i.name_th : i.name_th}</span>
+                  <span>{isEn ? i.name_en || i.name_th : i.name_th}</span>
                   <span className="text-right">
                     <b>{onHand - reserved}</b> {t("พร้อมใช้", "available")}
                     <span className="block text-xs text-mute">
@@ -189,13 +229,38 @@ export default async function Home() {
           <p className="text-sm text-mute">{t("ยังไม่มีรายการของ", "No items yet")}</p>
         )}
       </section>
-
-      <p className="text-xs text-mute">
-        {t(
-          "เวอร์ชัน Phase 2A (ทดลอง): ห้องรายวัน + รายเดือน บิล เงินประกัน เช็กอินออนไลน์ ตม.30 และนำเข้าข้อมูล",
-          "Phase 2A build (test): daily + monthly rooms, bills, deposits, online check-in, TM.30 and import.",
-        )}
-      </p>
     </div>
   );
+}
+
+const TONE = {
+  bad: "border-bad bg-bad-bg text-bad",
+  warn: "border-warn/40 bg-warn-bg text-warn",
+  info: "border-line bg-sage2 text-sage",
+} as const;
+
+/** A tappable alert: colour, icon and words together, so it never relies on colour or sound alone. */
+function Alert({ href, tone, icon, title, detail }: { href: string; tone: keyof typeof TONE; icon: IconName; title: string; detail: string }) {
+  return (
+    <Link href={href} role={tone === "bad" ? "alert" : undefined} className={`flex items-center gap-3 rounded-xl border-[1.5px] p-3.5 ${TONE[tone]}`}>
+      <Icon name={icon} className="size-6 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <b className="block text-sm">{title}</b>
+        <span className="block text-sm opacity-95">{detail}</span>
+      </span>
+      <span aria-hidden>›</span>
+    </Link>
+  );
+}
+
+function Kpi({ label, value, note, tone, href }: { label: string; value: string; note?: string; tone?: "ok" | "warn" | "bad"; href?: string }) {
+  const color = tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : tone === "bad" ? "text-bad" : "text-ink";
+  const body = (
+    <>
+      <div className="text-xs text-mute">{label}</div>
+      <div className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>{value}</div>
+      {note && <div className="mt-1 text-xs text-mute">{note}</div>}
+    </>
+  );
+  return href ? <Link href={href} className="card block">{body}</Link> : <div className="card">{body}</div>;
 }
