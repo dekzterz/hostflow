@@ -80,6 +80,7 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
             <Link href={`/monthly/meters?month=${month}`} className="btn"><Icon name="bolt" className="inline size-[1.1em] align-[-0.15em]" /> {t("จดมิเตอร์", "Meters")}</Link>
             <form action={generateBillsAction}><input type="hidden" name="month" value={month} /><button className="btn-primary w-full">{t("สร้างบิลร่างทั้งหมด", "Make all drafts")}</button></form>
           </div>
+          {drafts.length > 0 && <Link href={`/monthly/bills/review?month=${month}`} className="btn w-full">{t(`ตรวจร่างทั้งหอ (${drafts.length} ใบ) ก่อนออกจริง`, `Check all ${drafts.length} drafts before issuing`)}</Link>}
           {ready.length > 0 && (
             <form action={issueAllAction}><input type="hidden" name="month" value={month} />
               <button className="btn w-full">{t(`ออกบิลที่พร้อม ${ready.length} ใบ (ไม่มีคำเตือน)`, `Issue ${ready.length} ready bill(s)`)}</button></form>
