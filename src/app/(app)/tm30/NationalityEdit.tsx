@@ -10,7 +10,7 @@ export function NationalityEdit({ guestId, current, back, lang }: { guestId: str
       <summary className="cursor-pointer text-sage">{t("แก้สัญชาติ", "Change nationality")}</summary>
       <form action={setNationalityAction} className="mt-1 grid grid-cols-2 gap-2">
         <input type="hidden" name="g" value={guestId} /><input type="hidden" name="back" value={back} />
-        <select name="nat" className="field min-h-9" defaultValue={known ? current! : current ? "other" : "THA"} aria-label={t("สัญชาติ", "Nationality")}>
+        <select name="nat" className="field min-h-9" defaultValue={known ? current! : current ? "other" : "THA"} aria-label={t("สัญชาติใหม่", "New nationality")}>
           {NATIONALITIES.map(([code, th, en]) => <option key={code} value={code}>{lang === "en" ? en : th} ({code})</option>)}
           <option value="other">{t("อื่น ๆ (พิมพ์รหัส 3 ตัว)", "Other (3-letter code)")}</option>
         </select>

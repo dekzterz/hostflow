@@ -67,7 +67,7 @@ ok(detail.includes("฿1,500.50") && detail.includes("12:00") && detail.includes
 
 // 3. Co-guest
 await page.getByLabel("ชื่อผู้เข้าพักเพิ่ม").fill("Mock Guest B (ทดสอบ)");
-await page.getByLabel("สัญชาติ").fill("deu");
+await page.getByLabel("สัญชาติ", { exact: true }).fill("deu");
 await page.getByRole("button", { name: "+ เพิ่มผู้เข้าพัก" }).click();
 await page.getByText("Mock Guest B (ทดสอบ)").waitFor();
 ok(await page.getByText("ผู้เข้าพัก (2)").isVisible(), "second guest added to the same booking");
