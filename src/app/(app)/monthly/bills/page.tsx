@@ -90,7 +90,7 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
           `LINE (${lineRes[1]}): sent ${lineRes[2]} · simulated ${lineRes[3]} · failed ${lineRes[4]} · skipped ${lineRes[5]} (not linked, paid, or already sent today)`)}</p>
       )}
       {lineOn && openBills.length > 0 && (
-        <section className="card space-y-2 text-sm" aria-label="LINE">
+        <section id="send" className="card scroll-mt-20 space-y-2 text-sm" aria-label="LINE">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-semibold">{t("ส่งทาง LINE", "Send on LINE")}</h2>
             <span className={`rounded-full px-2 py-0.5 text-xs ${lineLive() ? "bg-sage2" : "bg-warn-bg text-warn"}`}>{lineLive() ? t("ส่งจริง", "Live") : t("โหมดทดสอบ: ไม่ส่งจริง", "Test mode: nothing is sent")}</span>
@@ -176,7 +176,7 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
         </section>
       )}
       {edit && !before && (
-        <div className="card space-y-2 text-sm">
+        <div id="make" className="card scroll-mt-20 space-y-2 text-sm">
           <p>{t("ขั้นตอน: 1) จดมิเตอร์ 2) สร้างบิลร่าง 3) ตรวจ 4) ออกบิล (ได้เลขที่) 5) ส่งลิงก์ให้ผู้เช่า", "Steps: 1) meters 2) make drafts 3) check 4) issue (gets a number) 5) send the tenant link")}</p>
           <div className="grid grid-cols-2 gap-2">
             <Link href={`/monthly/meters?month=${month}`} className="btn"><Icon name="bolt" className="inline size-[1.1em] align-[-0.15em]" /> {t("จดมิเตอร์", "Meters")}</Link>

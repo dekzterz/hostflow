@@ -1,20 +1,20 @@
 // Room board (ผังห้อง): one status per room for the current month, used for the badge, the colour bar and the filters.
 export type BoardState = "vacant" | "inactive" | "notice" | "late" | "slip" | "partial" | "unpaid" | "paid" | "draft" | "meter" | "nobill" | "occupied";
 
-/** [Thai, English, badge classes, left border class] */
+/** [Thai, English, badge classes, card border class] */
 export const BOARD_STATE: Record<BoardState, [string, string, string, string]> = {
-  late: ["เลยกำหนด", "Late", "bg-bad-bg text-bad", "border-l-bad"],
-  slip: ["สลิปรอตรวจ", "Slip to check", "bg-sage2 text-ink", "border-l-sky"],
-  partial: ["จ่ายบางส่วน", "Part paid", "bg-warn-bg text-warn", "border-l-warn"],
-  unpaid: ["รอชำระ", "Unpaid", "bg-warn-bg text-warn", "border-l-warn"],
-  paid: ["จ่ายแล้ว", "Paid", "bg-ok-bg text-ok", "border-l-ok"],
-  draft: ["รอออกบิล", "Bill not issued", "bg-soft text-mute", "border-l-line"],
-  meter: ["รอจดมิเตอร์", "Meter to read", "bg-warn-bg text-warn", "border-l-warn"],
-  nobill: ["ยังไม่มีบิล", "No bill yet", "bg-soft text-mute", "border-l-line"],
-  notice: ["แจ้งย้ายออก", "Leaving", "bg-warn-bg text-warn", "border-l-warn"],
-  vacant: ["ห้องว่าง", "Vacant", "bg-soft text-mute", "border-l-line"],
-  occupied: ["มีผู้เช่า", "Occupied", "bg-sage2 text-ink", "border-l-sage"],
-  inactive: ["ปิดใช้งาน", "Inactive", "bg-soft text-mute", "border-l-line"],
+  late: ["เลยกำหนด", "Late", "bg-bad-bg text-bad", "border-bad/70"],
+  slip: ["สลิปรอตรวจ", "Slip to check", "bg-sage2 text-ink", "border-sky/60"],
+  partial: ["จ่ายบางส่วน", "Part paid", "bg-warn-bg text-warn", "border-warn/40"],
+  unpaid: ["รอชำระ", "Unpaid", "bg-warn-bg text-warn", "border-warn/40"],
+  paid: ["จ่ายแล้ว", "Paid", "bg-ok-bg text-ok", "border-ok/40"],
+  draft: ["รอออกบิล", "Bill not issued", "bg-soft text-mute", "border-line"],
+  meter: ["รอจดมิเตอร์", "Meter to read", "bg-warn-bg text-warn", "border-warn/40"],
+  nobill: ["ยังไม่มีบิล", "No bill yet", "bg-soft text-mute", "border-line"],
+  notice: ["แจ้งย้ายออก", "Leaving", "bg-warn-bg text-warn", "border-warn/40"],
+  vacant: ["ห้องว่าง", "Vacant", "bg-soft text-mute", "border-line"],
+  occupied: ["มีผู้เช่า", "Occupied", "bg-sage2 text-ink", "border-sage/40"],
+  inactive: ["ปิดใช้งาน", "Inactive", "bg-soft text-mute", "border-line"],
 };
 
 export type BoardInput = {

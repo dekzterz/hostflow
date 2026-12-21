@@ -169,6 +169,11 @@ try {
   ok(await page.locator("li[data-room]").count() === 1, "room board: search by room code finds one room");
   await page.goto(BASE + "/monthly?f=vacant");
   ok(await page.locator('li[data-room="T01"]').count() === 0, "room board: the vacant filter hides an occupied room");
+  await page.goto(BASE + "/");
+  ok(await page.locator("li[data-room]").count() === cards && await page.locator('[data-stat="collected"]').count() === 1, "home: the first screen is the room board with the money summary");
+  ok(await page.locator('[data-actions] a[href^="/doc/invoices"]').count() === 1, "home: print-all-bills button is there");
+  await page.goto(BASE + "/overview");
+  ok((await page.locator("h1").innerText()).includes("ภาพรวม"), "home: the old overview still opens at /overview");
 
   // ---------- 6a. tax / income documents (figures only, owner only) ----------
   await page.goto(BASE + "/report");
