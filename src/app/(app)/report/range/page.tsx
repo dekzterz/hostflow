@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
@@ -67,7 +68,7 @@ export default async function RangeReportPage({ searchParams }: PageProps<"/repo
           <p className="text-sm text-mute">{fmtDate(from, lang, { day: "numeric", month: "short", year: "numeric" })} – {fmtDate(to, lang, { day: "numeric", month: "short", year: "numeric" })} · {GROUP_LABEL[group][lang === "en" ? 1 : 0]}</p>
 
           <section className="card space-y-2 text-sm">
-            <h2 className="font-semibold">💵 {t("เงินที่ได้รับจริง", "Cash actually received")}</h2>
+            <h2 className="font-semibold"><Icon name="money" className="inline size-[1.1em] align-[-0.15em]" /> {t("เงินที่ได้รับจริง", "Cash actually received")}</h2>
             <dl className="divide-y divide-line">
               <Row k={t("Airbnb (เงินโอนเข้า)", "Airbnb (paid out)")} v={v(T, "cash_airbnb")} />
               <Row k={t("ห้องรายวัน จองตรง/อื่น ๆ", "Daily rooms, direct / other")} v={v(T, "cash_direct")} />
@@ -85,7 +86,7 @@ export default async function RangeReportPage({ searchParams }: PageProps<"/repo
           </section>
 
           <section className="card space-y-2 text-sm">
-            <h2 className="font-semibold">📒 {t("รายได้ตามการจอง และยอดเรียกเก็บ (ยังไม่ใช่เงินที่ได้รับ)", "Booked income and amounts billed (not cash yet)")}</h2>
+            <h2 className="font-semibold"><Icon name="bill" className="inline size-[1.1em] align-[-0.15em]" /> {t("รายได้ตามการจอง และยอดเรียกเก็บ (ยังไม่ใช่เงินที่ได้รับ)", "Booked income and amounts billed (not cash yet)")}</h2>
             <dl className="divide-y divide-line">
               <Row k={t("Airbnb ราคาที่แขกจ่าย", "Airbnb guest price")} v={v(T, "airbnb_gross")} />
               <Row k={t("ค่าธรรมเนียม Airbnb", "Airbnb fees")} v={-v(T, "airbnb_fee")} />

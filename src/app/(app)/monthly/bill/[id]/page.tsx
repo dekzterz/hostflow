@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { notFound } from "next/navigation";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
@@ -88,8 +89,8 @@ export default async function Bill({ params, searchParams }: PageProps<"/monthly
 
       {!draft && (
         <div className="grid grid-cols-2 gap-2">
-          <Link href={`/doc/invoice/${b.id}?lang=th`} className="btn">🖨 {t("ใบแจ้งหนี้ (ไทย)", "Bill (Thai)")}</Link>
-          <Link href={`/doc/invoice/${b.id}?lang=en`} className="btn">🖨 {t("ใบแจ้งหนี้ (EN)", "Bill (English)")}</Link>
+          <Link href={`/doc/invoice/${b.id}?lang=th`} className="btn"><Icon name="printer" className="inline size-[1.1em] align-[-0.15em]" /> {t("ใบแจ้งหนี้ (ไทย)", "Bill (Thai)")}</Link>
+          <Link href={`/doc/invoice/${b.id}?lang=en`} className="btn"><Icon name="printer" className="inline size-[1.1em] align-[-0.15em]" /> {t("ใบแจ้งหนี้ (EN)", "Bill (English)")}</Link>
         </div>
       )}
 

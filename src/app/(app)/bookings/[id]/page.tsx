@@ -55,7 +55,7 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
       <Notice sp={sp} lang={lang} />
       <NewLink lang={lang} />
       {warn.length > 0 && (
-        <div className="rounded-2xl bg-warn-bg p-3 text-sm text-warn">
+        <div className="rounded-xl bg-warn-bg p-3 text-sm text-warn">
           ⚠ {warn.join(" · ")}
           {b.channel === "airbnb" && <div className="text-xs">{t("ปฏิทิน Airbnb (iCal) ไม่ส่งชื่อ ราคา และจำนวนแขกมา ให้กรอกจากแอป Airbnb ที่ปุ่ม แก้ไข", "Airbnb iCal has no name, price or guest count. Fill them in from the Airbnb app via Edit.")}</div>}
         </div>

@@ -29,7 +29,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/import">)
       <Link href="/more" className="text-sm text-sage">← {t("เมนู", "Menu")}</Link>
       <h1 className="text-2xl font-semibold">{t("นำเข้าข้อมูลจากระบบเดิม", "Import from the old system")}</h1>
       <Notice sp={sp} lang={lang} />
-      <div className="rounded-2xl bg-soft p-3 text-sm">
+      <div className="rounded-xl bg-soft p-3 text-sm">
         {t("อัปโหลดไฟล์ CSV แล้วระบบจะแสดงตัวอย่างและกระทบยอดก่อน ยังไม่บันทึกอะไรจนกว่าคุณจะกดยืนยัน นำเข้าตามลำดับ 1 → 4",
           "Upload a CSV. You get a preview and reconciliation first; nothing is saved until you confirm. Import in order 1 → 4.")}
       </div>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { notFound } from "next/navigation";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
@@ -33,7 +34,7 @@ export default async function MeterRoom({ params, searchParams }: PageProps<"/mo
       <Notice sp={sp} lang={lang} />
       <div className="flex items-end justify-between">
         <div>
-          <p className="text-sm text-mute">⚡ {t("มิเตอร์ไฟ", "Electric meter")} · {monthName(month, lang)}</p>
+          <p className="text-sm text-mute"><Icon name="bolt" className="inline size-[1.1em] align-[-0.15em]" /> {t("มิเตอร์ไฟ", "Electric meter")} · {monthName(month, lang)}</p>
           <h1 className="text-3xl font-semibold">{t("ห้อง", "Room")} {r.code}</h1>
           <p className="text-xs text-mute">{(() => { const g = GROUPS.find((x) => x.key === groupOf(r.mode))!; return lang === "en" ? g.en : g.th; })()}
             {" · "}{r.billable ? t("ออกบิลผู้เช่า", "billed to tenant") : t("ไม่ออกบิล (เก็บเป็นต้นทุน)", "not billed (cost only)")}</p>

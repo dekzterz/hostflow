@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
@@ -52,7 +53,7 @@ export default async function Calendar({ searchParams }: PageProps<"/calendar">)
         <h1 className="text-xl font-semibold">{fmtDate(first, lang, { month: "long", year: "numeric" })}</h1>
         <Link href={`/calendar?m=${next.slice(0, 7)}`} className="btn" aria-label={t("เดือนถัดไป", "Next month")}>›</Link>
       </div>
-      <div className="overflow-x-auto rounded-2xl border border-line bg-panel">
+      <div className="overflow-x-auto rounded-xl border border-line bg-panel">
         <table className="border-separate border-spacing-0 text-xs">
           <thead>
             <tr>
@@ -72,14 +73,14 @@ export default async function Calendar({ searchParams }: PageProps<"/calendar">)
                   const ls = leaseAt(r.id, d);
                   if (ls) {
                     const title = `${r.code} ${t("รายเดือน", "Monthly")} ${ls.start} → ${ls.end === "9999-12-31" ? "…" : ls.end}`;
-                    const inner = <span className={`flex h-9 items-center justify-center bg-soft text-mute ${ls.start === d ? "rounded-l-lg" : ""}`}>{ls.start === d || d === first ? "🏠" : ""}</span>;
+                    const inner = <span className={`flex h-9 items-center justify-center bg-soft text-mute ${ls.start === d ? "rounded-l-lg" : ""}`}>{ls.start === d || d === first ? <Icon name="home" className="size-4" /> : null}</span>;
                     return <td key={d} className="border-t border-line p-0" title={title}>{canLease ? <Link href={`/monthly/lease/${ls.lease_id}`} aria-label={title}>{inner}</Link> : inner}</td>;
                   }
                   const s = at(r.code, d);
                   const start = s && s.check_in_date === d;
                   const turnover = start && outOn(r.code, d);
                   const cls = s ? (s.status === "checked_in" ? "bg-sage text-sage-ink" : "bg-sage2") : "";
-                  const label = start ? `${s.guests_count}👤` : "";
+                  const label = start ? <span className="inline-flex items-center gap-0.5">{s.guests_count}<Icon name="users" className="size-3.5" /></span> : null;
                   const title = s ? `${r.code} ${s.check_in_date} → ${s.check_out_date}` : `${r.code} ${d}`;
                   const inner = <span className={`flex h-9 items-center justify-center ${cls} ${start ? "rounded-l-lg" : ""} ${turnover ? "border-l-2 border-warn" : ""}`}>{label}</span>;
                   const href = s ? (link.get(s.reservation_room_id) ? `/bookings/${link.get(s.reservation_room_id)}` : null)
@@ -99,7 +100,7 @@ export default async function Calendar({ searchParams }: PageProps<"/calendar">)
       <ul className="flex flex-wrap gap-3 text-xs text-mute">
         <li><span className="mr-1 inline-block size-3 rounded bg-sage2 align-middle" />{t("จองแล้ว", "Booked")}</li>
         <li><span className="mr-1 inline-block size-3 rounded bg-sage align-middle" />{t("เข้าพักอยู่", "In-house")}</li>
-        <li><span className="mr-1 inline-block size-3 rounded bg-soft align-middle" />🏠 {t("ผู้เช่ารายเดือน", "Monthly tenant")}</li>
+        <li><span className="mr-1 inline-block size-3 rounded bg-soft align-middle" /><Icon name="home" className="inline size-4 align-[-3px]" /> {t("ผู้เช่ารายเดือน", "Monthly tenant")}</li>
         <li><span className="mr-1 inline-block h-3 border-l-2 border-warn align-middle" />{t("วันเปลี่ยนแขก (เช็กเอาต์-เช็กอินวันเดียวกัน)", "Same-day turnover")}</li>
         {canBook && <li>{t("แตะช่องว่างเพื่อเพิ่มการจอง", "Tap an empty day to add a booking")}</li>}
       </ul>

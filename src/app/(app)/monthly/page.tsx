@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
@@ -47,7 +48,7 @@ export default async function Monthly({ searchParams }: PageProps<"/monthly">) {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">{t("ห้องรายเดือน", "Monthly rooms")}</h1>
-        {can(prop, "settings") && <Link href="/monthly/settings" className="btn min-h-9 text-sm">⚙ {t("ตั้งค่าบิล", "Billing settings")}</Link>}
+        {can(prop, "settings") && <Link href="/monthly/settings" className="btn min-h-9 text-sm"><Icon name="settings" className="inline size-[1.1em] align-[-0.15em]" /> {t("ตั้งค่าบิล", "Billing settings")}</Link>}
       </div>
       <Notice sp={sp} lang={lang} />
 
@@ -67,17 +68,17 @@ export default async function Monthly({ searchParams }: PageProps<"/monthly">) {
 
       {money && (
         <nav className="grid grid-cols-3 gap-2 text-sm">
-          <Link href={`/monthly/meters/round?month=${month}`} className="btn flex-col gap-0 py-2">📸<span>{t("จดมิเตอร์", "Meters")}</span></Link>
-          <Link href={`/monthly/bills?month=${month}`} className="btn flex-col gap-0 py-2">🧾<span>{t("ออกบิล", "Bills")}</span></Link>
-          <Link href="/monthly/slips" className="btn relative flex-col gap-0 py-2">💳<span>{t("สลิปรอตรวจ", "Slips")}</span>
+          <Link href={`/monthly/meters/round?month=${month}`} className="btn flex-col gap-0 py-2"><Icon name="camera" className="size-5" /><span>{t("จดมิเตอร์", "Meters")}</span></Link>
+          <Link href={`/monthly/bills?month=${month}`} className="btn flex-col gap-0 py-2"><Icon name="bill" className="size-5" /><span>{t("ออกบิล", "Bills")}</span></Link>
+          <Link href="/monthly/slips" className="btn relative flex-col gap-0 py-2"><Icon name="card" className="size-5" /><span>{t("สลิปรอตรวจ", "Slips")}</span>
             {(slips ?? []).length > 0 && <span className="absolute right-2 top-1 rounded-full bg-bad px-1.5 text-xs text-white">{(slips ?? []).length}</span>}
           </Link>
         </nav>
       )}
       {prop.role === "owner" && (
         <nav className="grid grid-cols-2 gap-2 text-sm">
-          <Link href="/monthly/reconcile" className="btn">🔎 {t("ตรวจทานข้อมูลรายห้อง", "Check data by room")}</Link>
-          <Link href="/monthly/history" className="btn">🗂 {t("ประวัติบิลจาก Excel", "Excel bill history")}</Link>
+          <Link href="/monthly/reconcile" className="btn"><Icon name="search" className="inline size-[1.1em] align-[-0.15em]" /> {t("ตรวจทานข้อมูลรายห้อง", "Check data by room")}</Link>
+          <Link href="/monthly/history" className="btn"><Icon name="folder" className="inline size-[1.1em] align-[-0.15em]" /> {t("ประวัติบิลจาก Excel", "Excel bill history")}</Link>
         </nav>
       )}
 

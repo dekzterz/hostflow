@@ -22,7 +22,7 @@ export default async function ExportPage() {
     <div className="space-y-4">
       <Link href="/more" className="text-sm text-sage">← {t("เมนู", "Menu")}</Link>
       <h1 className="text-2xl font-semibold">{t("ส่งออกและสำรองข้อมูล", "Export and backup")}</h1>
-      <p className="rounded-2xl bg-soft p-3 text-sm">{t("ไฟล์ CSV เปิดด้วย Excel หรือ Google Sheets ได้ มีแค่ตัวเลข วันที่ และเลขห้อง ไม่มีชื่อ เบอร์โทร หรือเลขบัตรของแขก/ผู้เช่า",
+      <p className="rounded-xl bg-soft p-3 text-sm">{t("ไฟล์ CSV เปิดด้วย Excel หรือ Google Sheets ได้ มีแค่ตัวเลข วันที่ และเลขห้อง ไม่มีชื่อ เบอร์โทร หรือเลขบัตรของแขก/ผู้เช่า",
         "CSV files open in Excel or Google Sheets. Numbers, dates and room codes only; no names, phones or ID numbers.")}</p>
       <ul className="card divide-y divide-line p-0 text-sm">
         {files.map(([href, name, hint]) => (

@@ -42,7 +42,7 @@ export default async function DepositDoc({ params, searchParams }: PageProps<"/d
         </div>
         {draft && <p className="w-full rounded-xl bg-warn-bg p-2 text-xs text-warn">{t("ยังไม่ได้บันทึกการคืนเงิน เอกสารนี้เป็นฉบับร่างสำหรับตรวจยอด", "No refund recorded yet: this is a draft for checking")}</p>}
       </div>
-      <article className="relative overflow-hidden rounded-2xl bg-white p-6 text-sm text-[#222] shadow-sm print:rounded-none print:p-8 print:shadow-none">
+      <article className="relative overflow-hidden rounded-xl bg-white p-6 text-sm text-[#222] shadow-sm print:rounded-none print:p-8 print:shadow-none">
         {(appEnv === "demo" || draft) && <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="-rotate-12 text-5xl font-bold text-red-600/20">{draft ? t("ฉบับร่าง", "DRAFT") : t("ตัวอย่าง (ทดลอง)", "SAMPLE (DEMO)")}</span></div>}
         <header className="border-b border-[#ddd] pb-3 text-center">
           <div className="text-lg font-semibold">{d.property.legal_name ?? d.property.name}</div>

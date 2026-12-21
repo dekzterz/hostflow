@@ -26,7 +26,7 @@ export default async function Tm30Export({ searchParams }: PageProps<"/tm30/expo
     <div className="space-y-4">
       <Link href="/tm30" className="text-sm text-sage">← {t("ตม.30", "TM.30")}</Link>
       <h1 className="text-2xl font-semibold">{t("ข้อมูลสำหรับกรอกในระบบ ตม.30", "Details for the TM.30 form")}</h1>
-      <p className="rounded-2xl bg-warn-bg p-3 text-sm text-warn">{t("หน้านี้แสดงเลขพาสปอร์ตเต็ม ระบบบันทึกว่าใครเปิดดู อย่าแคปหน้าจอส่งต่อ เมื่อแจ้งเสร็จให้กลับไปบันทึกเลขอ้างอิงของแต่ละคน",
+      <p className="rounded-xl bg-warn-bg p-3 text-sm text-warn">{t("หน้านี้แสดงเลขพาสปอร์ตเต็ม ระบบบันทึกว่าใครเปิดดู อย่าแคปหน้าจอส่งต่อ เมื่อแจ้งเสร็จให้กลับไปบันทึกเลขอ้างอิงของแต่ละคน",
         "This page shows full passport numbers and is logged. Don't share screenshots. After reporting, record each person's reference number.")}</p>
       {rows.length === 0 && <p className="card text-sm text-mute">{t("คนที่เลือกยังไม่มีข้อมูลพาสปอร์ต", "The selected people have no passport details yet")}</p>}
       {rows.map((r, i) => (

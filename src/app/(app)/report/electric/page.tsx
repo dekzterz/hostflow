@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
@@ -47,9 +48,9 @@ export default async function ElectricPage({ searchParams }: PageProps<"/report/
   return (
     <div className="space-y-4">
       <Link href="/report" className="text-sm text-sage">← {t("รายงาน", "Reports")}</Link>
-      <h1 className="text-2xl font-semibold">⚡ {t("ภาพรวมค่าไฟทั้งอาคาร", "Building electricity")}</h1>
+      <h1 className="text-2xl font-semibold"><Icon name="bolt" className="inline size-[1.1em] align-[-0.15em]" /> {t("ภาพรวมค่าไฟทั้งอาคาร", "Building electricity")}</h1>
       <Notice sp={sp} lang={lang} />
-      <nav className="flex items-center justify-between rounded-2xl bg-soft p-1">
+      <nav className="flex items-center justify-between rounded-xl bg-soft p-1">
         <Link href={`/report/electric?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
         <span className="font-semibold">{monthName(month, lang)}</span>
         {month < today.slice(0, 7) ? <Link href={`/report/electric?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
@@ -105,7 +106,7 @@ export default async function ElectricPage({ searchParams }: PageProps<"/report/
 
       {edit && (
         <form action={saveUtilityBillAction} className="card space-y-3 text-sm">
-          <h2 className="font-semibold">🧾 {live ? t("แก้บิลการไฟฟ้าเดือนนี้", "Replace this month's utility bill") : t("บันทึกบิลการไฟฟ้าเดือนนี้", "Record this month's utility bill")}</h2>
+          <h2 className="font-semibold"><Icon name="bill" className="inline size-[1.1em] align-[-0.15em]" /> {live ? t("แก้บิลการไฟฟ้าเดือนนี้", "Replace this month's utility bill") : t("บันทึกบิลการไฟฟ้าเดือนนี้", "Record this month's utility bill")}</h2>
           <p className="text-xs text-mute">{t("ใช้คำนวณต้นทุนจริงเท่านั้น การจ่ายเงินค่าไฟให้บันทึกที่ การเงิน › ค่าใช้จ่าย ตามเดิม (ไม่นับซ้ำ)", "Used only to work out real cost. Record paying it in Money › Expenses as before (not counted twice).")}</p>
           <input type="hidden" name="month" value={month} />
           <div className="grid grid-cols-2 gap-2">
@@ -142,7 +143,7 @@ export default async function ElectricPage({ searchParams }: PageProps<"/report/
         </form>
       )}
       <Link href={`/report/daily-rooms`} className="block text-center text-sm text-sage">{t("ต้นทุนและกำไรห้องรายวัน / Airbnb ›", "Daily / Airbnb room cost and profit ›")}</Link>
-      <Link href={`/monthly/meters/round?month=${month}`} className="block text-center text-sm text-sage">📸 {t("จดมิเตอร์ ›", "Meter round ›")}</Link>
+      <Link href={`/monthly/meters/round?month=${month}`} className="block text-center text-sm text-sage"><Icon name="camera" className="inline size-[1.1em] align-[-0.15em]" /> {t("จดมิเตอร์ ›", "Meter round ›")}</Link>
     </div>
   );
 }

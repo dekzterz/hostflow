@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
@@ -71,7 +72,7 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
           <div className="col-span-2"><label className="label" htmlFor="monthly_billing_from">{t("เริ่มออกบิลรายเดือนใน HostFlow ตั้งแต่เดือน (เดือนก่อนหน้าออกบิลในระบบเดิมแล้ว)", "HostFlow bills monthly tenants from (earlier months were billed in the old system)")}</label>
             <input id="monthly_billing_from" name="monthly_billing_from" type="month" className="field" defaultValue={p?.monthly_billing_from?.slice(0, 7) ?? ""} /></div>
         </div>
-        <h3 className="pt-2 font-semibold">📸 {t("รอบจดมิเตอร์", "Meter round")}</h3>
+        <h3 className="pt-2 font-semibold"><Icon name="camera" className="inline size-[1.1em] align-[-0.15em]" /> {t("รอบจดมิเตอร์", "Meter round")}</h3>
         <p className="text-xs text-mute">{t("วันออกบิลใช้ช่อง \"แจ้งค่าน้ำไฟภายในวันที่\" (ว่าง = 25) วันครบกำหนดใช้ช่องด้านบน คำเตือนเป็นแค่การเตือน ไม่บล็อกการบันทึก", "Bill day uses \"Utilities notified by day\" (empty = 25); due day is above. Warnings never block saving.")}</p>
         <div className="grid grid-cols-2 gap-3">
           <div><label className="label" htmlFor="meter_read_day">{t("จดมิเตอร์ทุกวันที่", "Read meters on day")}</label><input id="meter_read_day" name="meter_read_day" type="number" min={1} max={28} className="field" defaultValue={p?.meter_read_day ?? 24} /></div>

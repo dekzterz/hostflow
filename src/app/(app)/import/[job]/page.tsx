@@ -51,8 +51,8 @@ export default async function ImportJob({ params, searchParams }: PageProps<"/im
       <h1 className="text-xl font-semibold">{t("ตัวอย่างและกระทบยอด", "Preview and reconciliation")}</h1>
       <p className="text-sm text-mute">{j.file_name}</p>
       <Notice sp={sp} lang={lang} />
-      {j.status === "committed" && <p className="rounded-2xl bg-sage2 p-3 text-sm">✓ {t("นำเข้าแล้ว", "Imported")} {s.create + s.update} {t("แถว", "rows")}</p>}
-      {j.status === "discarded" && <p className="rounded-2xl bg-soft p-3 text-sm">{t("ยกเลิกแล้ว ข้อมูลในไฟล์ถูกลบออกจากระบบ", "Discarded; the file's rows were deleted")}</p>}
+      {j.status === "committed" && <p className="rounded-xl bg-sage2 p-3 text-sm">✓ {t("นำเข้าแล้ว", "Imported")} {s.create + s.update} {t("แถว", "rows")}</p>}
+      {j.status === "discarded" && <p className="rounded-xl bg-soft p-3 text-sm">{t("ยกเลิกแล้ว ข้อมูลในไฟล์ถูกลบออกจากระบบ", "Discarded; the file's rows were deleted")}</p>}
 
       <section className="card space-y-1 text-sm">
         <h2 className="font-semibold">{t("กระทบยอด", "Reconciliation")}</h2>

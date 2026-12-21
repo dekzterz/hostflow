@@ -39,7 +39,7 @@ export default async function InvoiceDoc({ params, searchParams }: PageProps<"/d
         </div>
         <p className="w-full text-xs text-mute">{t("กดพิมพ์ แล้วเลือก \"บันทึกเป็น PDF\" (iPhone: แชร์ → บันทึกไปยังไฟล์)", "Press Print, then choose \"Save as PDF\".")}</p>
       </div>
-      <article className="relative overflow-hidden rounded-2xl bg-white p-6 text-[#222] shadow-sm print:rounded-none print:p-8 print:shadow-none">
+      <article className="relative overflow-hidden rounded-xl bg-white p-6 text-[#222] shadow-sm print:rounded-none print:p-8 print:shadow-none">
         {(inv.voided_at || appEnv === "demo") && (
           <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
             <span className="-rotate-12 text-5xl font-bold text-red-600/25">{inv.voided_at ? t("ยกเลิกแล้ว", "VOID") : t("ตัวอย่าง (ทดลอง)", "SAMPLE (DEMO)")}</span>
