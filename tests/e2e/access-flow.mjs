@@ -98,6 +98,7 @@ try {
   ok(!!dec.error, "a non-owner cannot approve requests");
   await shot("ac2-pending-form", sp);
   await sp.fill("#full_name", "แม่บ้าน ทดสอบ"); await sp.fill("#phone", "0000000000");
+  await sp.locator('input[name="wanted"][value="housekeeping"]').check();
   await sp.getByRole("button", { name: "ส่งคำขอ" }).click();
   await sp.locator('[data-request="pending"]').waitFor();
   ok(true, "staff request sent and shows as waiting");
@@ -115,9 +116,14 @@ try {
   await register(xp, stranger);
   await xp.waitForURL("**/pending");
   await xp.fill("#full_name", "คนแปลกหน้า ทดสอบ");
+  await xp.locator('input[name="wanted"][value="housekeeping"]').check();
   await xp.getByRole("button", { name: "ส่งคำขอ" }).click();
+  ok(await xp.getByText("ผู้เช่ากรุณาใส่เลขห้อง").count() === 0, "staff request needs no room number");
   await xp.locator('[data-request="pending"]').waitFor();
+  ok(true, "stranger request sent");
   const xsb = client(); await xsb.auth.signInWithPassword(stranger);
+  const noRoom = await xsb.rpc("request_access", { p_full_name: "x", p_phone: null, p_wanted: "tenant", p_note: null, p_room: null });
+  ok(!!noRoom.error && /room is required/.test(noRoom.error.message), "a tenant request needs a room number", noRoom.error?.message);
   ok(((await xsb.from("access_requests").select("full_name")).data ?? []).length === 1, "an applicant sees only their own request");
 
   // 4. Owner approves staff as housekeeping, admin as admin without money, turns down the stranger

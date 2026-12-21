@@ -4,6 +4,7 @@
 import { chromium } from "playwright-core";
 import { createClient } from "@supabase/supabase-js";
 import { writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const SB_URL = process.env.SUPABASE_URL, SB_KEY = process.env.SUPABASE_KEY;
@@ -512,6 +513,97 @@ try {
   ok(await hp.locator(`a[href="/work"]`).count() > 0 && await hp.locator(`nav a[href="/monthly"]`).count() === 0, "housekeeping menu shows Work, not Monthly");
   await hp.goto(BASE + "/import");
   ok((await hp.locator("main").innerText()).includes("เฉพาะเจ้าของ"), "housekeeping is blocked from the import page");
+
+  // ---------- 13. tenant account (single-property mode on just for this part; local DB only) ----------
+  const psql = (q) => execFileSync("docker", ["exec", process.env.DB_CONTAINER ?? "supabase_db_hf", "psql", "-U", "postgres", "-d", "postgres", "-tAc", q]).toString().trim();
+  const settingsBefore = psql("select single_property::text || ',' || coalesce(primary_property::text,'') from app_settings");
+  psql(`update app_settings set single_property=true, primary_property='${propId}'`);
+  try {
+    const tenant = { email: `mf-tenant-${run}@example.com`, password: "test-password-555" };
+    const tctx = await browser.newContext(mobile);
+    const tq = await tctx.newPage();
+    tq.on("pageerror", (e) => errors.push(e.message));
+    await tq.goto(BASE + "/login?mode=up");
+    await tq.fill("#email", tenant.email); await tq.fill("#password", tenant.password);
+    await tq.click("button.btn-primary");
+    await tq.waitForURL("**/pending", { timeout: 15000 });
+    await tq.goto(BASE + "/tenant"); await tq.waitForURL("**/pending");
+    ok(true, "tenant page is closed before approval");
+    await tq.fill("#full_name", "ผู้เช่า ทดสอบบัญชี");
+    await tq.locator('input[name="wanted"][value="tenant"]').check();
+    await tq.fill("#room", "t01");
+    await tq.getByRole("button", { name: "ส่งคำขอ" }).click();
+    await tq.locator('[data-request="pending"]').waitFor();
+    const tsb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+    await tsb.auth.signInWithPassword(tenant);
+    ok(((await tsb.rpc("tenant_home")).data ?? {}).ok === false, "tenant_home gives nothing before approval");
+    ok(!((await tsb.from("invoices").select("id").eq("lease_id", leaseId)).data ?? []).length, "unapproved tenant reads no bills");
+
+    await page.goto(BASE + "/settings/team");
+    const treq = page.locator("[data-tenant-request]");
+    ok(await treq.locator("select").inputValue() === leaseId, "owner's form pre-selects the lease of room T01");
+    await shot("p13-owner-tenant-request");
+    await treq.locator('button[value="approve"]').click();
+    await page.locator("[data-tenant-accounts]").waitFor({ timeout: 15000 });
+    ok((await page.locator("[data-tenant-accounts]").innerText()).includes("T01"), "owner sees the tenant account for T01");
+
+    await tq.goto(BASE + "/pending"); await tq.waitForURL("**/tenant", { timeout: 15000 });
+    ok(true, "approved tenant lands on their own page");
+    const ttx = (await tq.locator("main").innerText()).replace(/\s+/g, " ");
+    ok(ttx.includes("T01") && ttx.includes("ชำระแล้ว"), "tenant page shows room T01 and the paid bill");
+    const leasePay = (await sb.from("payments").select("id").eq("lease_id", leaseId).is("voided_at", null).limit(1)).data ?? [];
+    const haveRc = (await sb.from("receipts").select("id,payments!inner(lease_id)").eq("payments.lease_id", leaseId)).data ?? [];
+    if (leasePay.length && !haveRc.length) {
+      const ir = await sb.rpc("issue_receipt", { p_payment: leasePay[0].id, p_lang: "th" });
+      ok(!ir.error, "owner issues a receipt for the tenant's payment", ir.error?.message);
+    }
+    await tq.reload();
+    await shot("p13-tenant-home", tq);
+    const home = (await tsb.rpc("tenant_home")).data;
+    const ownBills = (await sb.from("invoices").select("id").eq("lease_id", leaseId).in("status", ["issued", "partial", "paid"])).data;
+    ok(home?.ok && home.bill.bills.length === ownBills.length, "tenant sees exactly their lease's bills", `${home?.bill?.bills?.length} vs ${ownBills?.length}`);
+    ok(!((await tsb.from("invoices").select("id")).data ?? []).length && !((await tsb.from("leases").select("id")).data ?? []).length && !((await tsb.from("guests").select("id")).data ?? []).length,
+      "tenant still cannot read the tables directly");
+    ok(!!(await tsb.rpc("create_property", { p_name: "x", p_province: "x" })).error, "tenant cannot create a property");
+    ok(((await tsb.rpc("bill_open", { p_token: "x".repeat(43) })).data ?? {}).ok !== true, "tenant gets nothing from a made-up bill link");
+
+    // slip and repair from the account
+    const tinyPng = "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGPkOiHHwMDAwMDAxAADABEIAPSNR5i4AAAAAElFTkSuQmCC";
+    const sl = await tsb.rpc("tenant_submit_slip", { p: { amount: "123", transfer_date: today, file_b64: tinyPng, file_mime: "image/png" } });
+    ok(sl.data?.ok, "tenant account can send a slip", sl.error?.message);
+    const tslips = (await sb.from("payment_slips").select("id,status,link_id").eq("lease_id", leaseId).eq("amount", 123)).data;
+    ok(tslips?.length === 1 && tslips[0].status === "pending" && tslips[0].link_id === null, "the slip waits for the owner's review", JSON.stringify(tslips));
+    const rp = await tsb.rpc("tenant_repair", { p: { title: "ก๊อกน้ำรั่ว (ทดสอบ)" } });
+    ok(rp.data?.ok, "tenant account can report a repair", rp.error?.message);
+    ok(((await sb.from("maintenance_requests").select("id").eq("lease_id", leaseId).eq("title", "ก๊อกน้ำรั่ว (ทดสอบ)")).data ?? []).length === 1, "the repair reaches the owner");
+
+    // receipts: own ones open, others don't
+    const ownRc = (await sb.from("receipts").select("id,payments!inner(lease_id)").eq("payments.lease_id", leaseId).is("voided_at", null)).data ?? [];
+    ok(ownRc.length > 0 && home.receipts.length === ownRc.length, "tenant sees their receipts", `${home.receipts.length} vs ${ownRc.length}`);
+    ok(!(await tsb.rpc("tenant_receipt", { p_id: "00000000-0000-0000-0000-000000000000" })).data, "a made-up receipt id opens nothing");
+    {
+      await tq.goto(BASE + `/receipt/${ownRc[0].id}`);
+      ok((await tq.locator("main").innerText()).includes("ใบเสร็จรับเงิน"), "tenant can open and print their own receipt");
+    }
+    const otherRc = (await sb.from("receipts").select("id,payments!inner(lease_id,reservation_id)").not("payments.reservation_id", "is", null).limit(1)).data ?? [];
+    if (otherRc.length) {
+      ok(!(await tsb.rpc("tenant_receipt", { p_id: otherRc[0].id })).data, "tenant cannot open a receipt of someone else");
+      const r404 = await tq.goto(BASE + `/receipt/${otherRc[0].id}`);
+      ok(r404?.status() === 404, "someone else's receipt page is not found for the tenant", String(r404?.status()));
+    }
+
+    // owner revokes
+    await page.goto(BASE + "/settings/team");
+    await page.locator("[data-tenant-accounts]").getByRole("button", { name: "ยกเลิกสิทธิ์" }).click();
+    await page.locator("[data-tenant-accounts]").waitFor({ state: "detached", timeout: 15000 });
+    ok(((await tsb.rpc("tenant_home")).data ?? {}).ok === false, "after revoke the tenant sees nothing");
+    await tq.goto(BASE + "/tenant"); await tq.waitForURL("**/pending");
+    ok(true, "after revoke the tenant page sends them back to pending");
+    ok(psql(`select count(*) from audit_logs where property_id='${propId}' and action in ('approve_tenant','revoke_tenant')`) === "2", "approve and revoke are in the audit log");
+  } finally {
+    const [s0, p0] = settingsBefore.split(",");
+    psql(`update app_settings set single_property=${s0}${p0 ? `, primary_property='${p0}'` : ""}`);
+  }
 } catch (e) {
   ok(false, "test crashed", e.message.split("\n")[0]);
   await shot("p2a-crash").catch(() => {});

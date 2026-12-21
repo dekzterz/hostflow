@@ -21,7 +21,7 @@ export function LoginForm({ lang, line, lineError, initialMode = "in" }: { lang:
       ))}
     </div>
     {mode === "up" && (
-      <p className="rounded-xl bg-sage2 px-3 py-2 text-sm">{t("สำหรับพนักงาน แม่บ้าน และผู้ดูแล สมัครแล้วต้องรอเจ้าของอนุมัติก่อนใช้งาน · แขกรายวันใช้ลิงก์เช็กอินที่ได้รับ ไม่ต้องสมัคร", "For staff, housekeepers and admins. After registering, wait for the owner to approve you. Daily guests use their check-in link; no account needed.")}</p>
+      <p className="rounded-xl bg-sage2 px-3 py-2 text-sm">{t("สำหรับผู้เช่ารายเดือน พนักงาน แม่บ้าน และผู้ดูแล สมัครแล้วต้องรอเจ้าของอนุมัติก่อนใช้งาน · แขกรายวันและ Airbnb ใช้ลิงก์เช็กอินที่ได้รับ ไม่ต้องสมัคร", "For monthly tenants, staff, housekeepers and admins. After registering, wait for the owner to approve you. Daily and Airbnb guests use their check-in link; no account needed.")}</p>
     )}
     {line && (
       <>

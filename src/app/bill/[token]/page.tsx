@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getLang } from "@/lib/i18n";
-import { promptPayQr, type PayQr } from "@/lib/promptpay-qr";
-import { maskPromptPayId } from "@/lib/promptpay";
+import { buildBillQr } from "@/lib/bill-qr";
 import { BillView, type BillData } from "./BillView";
 import { PortalView, type Portal } from "./PortalView";
 import { LineLink } from "./LineLink";
 import { lineConfigured } from "@/lib/line";
+import { portalRepair, submitSlip } from "./actions";
 
 export const metadata: Metadata = { title: "My bill", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
@@ -22,20 +22,12 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
   const { promptpay, ...bill } = raw ?? { ok: false, promptpay: null };
   const portal = raw?.ok ? ((await supabase.rpc("portal_open", { p_token: token })).data as (Portal & { ok: boolean }) | null) : null;
   const line = raw?.ok && lineConfigured() ? ((await supabase.rpc("line_status", { p_token: token })).data as { ok: boolean; linked: boolean } | null) : null;
-  const qr: { name: string; masked: string; bills: Record<string, PayQr>; all: PayQr | null } | null = await (async () => {
-    if (!raw?.ok || !promptpay) return null;
-    const open = (raw.bills ?? []).filter((b) => (b.status === "issued" || b.status === "partial") && Number(b.balance) > 0);
-    if (open.length === 0) return null;
-    const bills: Record<string, PayQr> = {};
-    for (const b of open) bills[b.id] = await promptPayQr(promptpay.id, Number(b.balance));
-    const sum = Math.round(open.reduce((a, b) => a + Number(b.balance) * 100, 0)) / 100;
-    return { name: promptpay.name, masked: maskPromptPayId(promptpay.id), bills, all: open.length > 1 ? await promptPayQr(promptpay.id, sum) : null };
-  })().catch(() => null);
+  const qr = raw?.ok ? await buildBillQr(promptpay, raw.bills).catch(() => null) : null;
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">
       {bill.ok ? <>
-        <BillView token={token} data={bill as BillData} qr={qr} initialLang={lang} />
-        {portal?.ok && <PortalView token={token} data={portal} lang={lang} />}
+        <BillView submit={submitSlip.bind(null, token)} data={bill as BillData} qr={qr} initialLang={lang} />
+        {portal?.ok && <PortalView repair={portalRepair.bind(null, token)} data={portal} lang={lang} />}
         {line?.ok && <LineLink token={token} linked={line.linked} lang={lang} />}
       </> : (
         <div className="card space-y-2 text-center">

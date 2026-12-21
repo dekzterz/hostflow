@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { Notice } from "@/components/Notice";
-import { addMemberAction, decideAccessAction, removeMemberAction, updateMemberAction } from "../actions";
+import { addMemberAction, decideAccessAction, decideTenantAction, removeMemberAction, revokeTenantAction, updateMemberAction } from "../actions";
 
 const PERMS: [string, string, string][] = [
   ["bookings", "การจอง", "Bookings"],
@@ -25,12 +25,23 @@ export default async function Team({ searchParams }: PageProps<"/settings/team">
   if (prop.role !== "owner") {
     return <p className="card">{t("เฉพาะเจ้าของที่พักจัดการทีมได้", "Only the Owner can manage the team")}</p>;
   }
-  const [{ data }, { data: reqs }] = await Promise.all([
+  const [{ data }, { data: reqs }, { data: choiceData }, { data: tenantRows }] = await Promise.all([
     supabase.rpc("list_members", { p_property: prop.property_id }),
-    supabase.from("access_requests").select("id,full_name,phone,wanted,note,created_at").eq("property_id", prop.property_id).eq("status", "pending").order("created_at"),
+    supabase.from("access_requests").select("id,user_id,full_name,phone,wanted,note,room_code,status,created_at").eq("property_id", prop.property_id).in("status", ["pending", "approved"]).order("created_at"),
+    supabase.rpc("tenant_lease_choices", { p_property: prop.property_id }),
+    supabase.from("tenant_accounts").select("user_id,lease_id,created_at").eq("property_id", prop.property_id).is("revoked_at", null).order("created_at"),
   ]);
   const members = (data ?? []) as Member[];
-  const pending = (reqs ?? []) as { id: string; full_name: string; phone: string | null; wanted: "admin" | "housekeeping"; note: string | null; created_at: string }[];
+  type Req = { id: string; user_id: string; full_name: string; phone: string | null; wanted: "admin" | "housekeeping" | "tenant"; note: string | null; room_code: string | null; status: string; created_at: string };
+  const allReqs = (reqs ?? []) as Req[];
+  const pending = allReqs.filter((r) => r.status === "pending");
+  const choices = (choiceData ?? []) as { lease_id: string; room: string; name: string | null }[];
+  const tenantIds = ((tenantRows ?? []) as { lease_id: string }[]).map((x) => x.lease_id);
+  const { data: tenantLeases } = tenantIds.length ? await supabase.from("leases").select("id,rooms(code)").in("id", tenantIds) : { data: [] };
+  const roomOf = new Map(((tenantLeases ?? []) as unknown as { id: string; rooms: { code: string } | null }[]).map((l) => [l.id, l.rooms?.code ?? "-"]));
+  const nameOf = new Map(allReqs.filter((r) => r.wanted === "tenant" && r.status === "approved").map((r) => [r.user_id, r.full_name]));
+  const tenants = ((tenantRows ?? []) as { user_id: string; lease_id: string; created_at: string }[]).map((x) => ({ ...x, room: roomOf.get(x.lease_id) ?? "-", name: nameOf.get(x.user_id) ?? "-" }));
+  const norm = (v: string | null) => (v ?? "").replace(/\s+/g, "").toLowerCase();
 
   const roleFields = (m?: Pick<Member, "role" | "permissions">) => (
     <>
@@ -67,19 +78,55 @@ export default async function Team({ searchParams }: PageProps<"/settings/team">
             <div key={r.id} className="card space-y-3 border-warn/40" data-access-request={r.id}>
               <div>
                 <b>{r.full_name}</b>
-                <p className="text-sm text-mute">{r.phone ? `${r.phone} · ` : ""}{t("ขอเป็น", "Asks to be")} {r.wanted === "admin" ? t("ผู้ดูแล (Admin)", "Admin") : t("พนักงาน / แม่บ้าน", "Staff / housekeeper")}</p>
+                <p className="text-sm text-mute">{r.phone ? `${r.phone} · ` : ""}{t("ขอเป็น", "Asks to be")} {r.wanted === "admin" ? t("ผู้ดูแล (Admin)", "Admin") : r.wanted === "tenant" ? t(`ผู้เช่ารายเดือน ห้อง ${r.room_code ?? "-"}`, `Monthly tenant, room ${r.room_code ?? "-"}`) : t("พนักงาน / แม่บ้าน", "Staff / housekeeper")}</p>
                 {r.note && <p className="text-sm">“{r.note}”</p>}
               </div>
-              <form action={decideAccessAction} className="space-y-3">
-                <input type="hidden" name="request_id" value={r.id} />
-                {roleFields({ role: r.wanted, permissions: {} })}
-                <div className="grid grid-cols-2 gap-2">
-                  <button name="decision" value="reject" className="btn text-bad">{t("ไม่อนุมัติ", "Turn down")}</button>
-                  <button name="decision" value="approve" className="btn-primary">{t("อนุมัติ", "Approve")}</button>
-                </div>
-              </form>
+              {r.wanted === "tenant" ? (
+                <form action={decideTenantAction} className="space-y-3" data-tenant-request>
+                  <input type="hidden" name="request_id" value={r.id} />
+                  <div>
+                    <label className="label" htmlFor={`lease-${r.id}`}>{t("ตรงกับสัญญาเช่าห้องไหน", "Which lease is theirs")}</label>
+                    <select id={`lease-${r.id}`} name="lease_id" className="field" defaultValue={choices.find((c) => norm(c.room) === norm(r.room_code))?.lease_id ?? ""}>
+                      <option value="">{t("— เลือกห้อง —", "— choose a room —")}</option>
+                      {choices.map((c) => <option key={c.lease_id} value={c.lease_id}>{t("ห้อง", "Room")} {c.room}{c.name ? ` · ${c.name}` : ""}</option>)}
+                    </select>
+                    <p className="mt-1 text-xs text-mute">{t("ตรวจชื่อให้ตรงกับผู้เช่าจริงก่อนอนุมัติ ผู้เช่าจะเห็นเฉพาะบิล สลิป ใบเสร็จ สัญญา และงานซ่อมของห้องนี้", "Check the name matches the real tenant first. They will see only this lease's bills, slips, receipts, contract and repairs.")}</p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button name="decision" value="reject" className="btn text-bad">{t("ไม่อนุมัติ", "Turn down")}</button>
+                    <button name="decision" value="approve" className="btn-primary">{t("อนุมัติ", "Approve")}</button>
+                  </div>
+                </form>
+              ) : (
+                <form action={decideAccessAction} className="space-y-3">
+                  <input type="hidden" name="request_id" value={r.id} />
+                  {roleFields({ role: r.wanted, permissions: {} })}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button name="decision" value="reject" className="btn text-bad">{t("ไม่อนุมัติ", "Turn down")}</button>
+                    <button name="decision" value="approve" className="btn-primary">{t("อนุมัติ", "Approve")}</button>
+                  </div>
+                </form>
+              )}
             </div>
           ))}
+        </section>
+      )}
+
+      {tenants.length > 0 && (
+        <section className="card space-y-2" data-tenant-accounts>
+          <h2 className="font-semibold">{t("บัญชีผู้เช่า", "Tenant accounts")}</h2>
+          <ul className="divide-y divide-line">
+            {tenants.map((x) => (
+              <li key={x.user_id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                <span>{t("ห้อง", "Room")} <b>{x.room}</b> · {x.name}</span>
+                <form action={revokeTenantAction}>
+                  <input type="hidden" name="user_id" value={x.user_id} />
+                  <button className="btn min-h-9 px-3 text-bad">{t("ยกเลิกสิทธิ์", "Revoke")}</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-mute">{t("เมื่อผู้เช่าย้ายออก กดยกเลิกสิทธิ์ เขาจะเข้าดูข้อมูลห้องไม่ได้อีก", "When a tenant moves out, revoke their account so they can no longer see the room.")}</p>
         </section>
       )}
 

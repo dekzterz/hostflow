@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { errorText } from "@/lib/errors";
 import { fileToPayload } from "@/lib/shrink";
 import type { PayQr } from "@/lib/promptpay";
-import { submitSlip } from "./actions";
 
 type Line = { kind: string; description: string; amount: number; prev: number | null; curr: number | null; quantity: number };
 type Bill = { id: string; number: string; period_month: string | null; issue_date: string; due_date: string; status: string; total: number; paid: number; balance: number; lines: Line[] | null };
@@ -16,7 +15,10 @@ const money = (v: number) => Number(v).toLocaleString("en-US", { minimumFraction
 
 export type BillQr = { name: string; masked: string; bills: Record<string, PayQr>; all: PayQr | null } | null;
 
-export function BillView({ token, data, qr, initialLang }: { token: string; data: BillData; qr: BillQr; initialLang: "th" | "en" }) {
+export type SlipSender = (payload: unknown) => Promise<{ ok: boolean; error?: string; flags?: string[] }>;
+
+/** `submit` is a server action: the bill link page binds it to the token, the tenant account page uses the signed-in lease. */
+export function BillView({ submit, data, qr, initialLang }: { submit: SlipSender; data: BillData; qr: BillQr; initialLang: "th" | "en" }) {
   const router = useRouter();
   const [lang, setLang] = useState<"th" | "en">(initialLang);
   const t = (th: string, en: string) => (lang === "en" ? en : th);
@@ -44,7 +46,7 @@ export function BillView({ token, data, qr, initialLang }: { token: string; data
     e.preventDefault();
     if (!file) { setMsg({ ok: false, text: errorText("please attach the slip", lang) }); return; }
     setBusy(true); setMsg(null);
-    const r = await submitSlip(token, { invoice_id: inv || null, amount: amount.replace(/,/g, ""), transfer_date: date, note, file_b64: file.b64, file_mime: file.mime })
+    const r = await submit({ invoice_id: inv || null, amount: amount.replace(/,/g, ""), transfer_date: date, note, file_b64: file.b64, file_mime: file.mime })
       .catch(() => ({ ok: false, error: "network" } as { ok: boolean; error?: string; flags?: string[] }));
     setBusy(false);
     if (r.ok) {
