@@ -57,6 +57,9 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
         <div className="card p-2"><div className="text-xs text-mute">{t("รับแล้ว", "Paid")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.paid)))}</b></div>
         <div className="card p-2 text-warn"><div className="text-xs text-mute">{t("ค้าง", "Owed")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.total) - Number(b.paid)))}</b></div>
       </div>
+      {issued.length > 0 && (
+        <Link href={`/doc/invoices?month=${month}`} className="btn w-full gap-2"><Icon name="printer" className="size-4" />{t(`พิมพ์บิลทั้งหอ (${issued.length} ใบ)`, `Print all bills (${issued.length})`)}</Link>
+      )}
 
       {before && (
         <p className="rounded-xl bg-soft p-3 text-sm">{t(`เดือนนี้ออกบิลในระบบเดิมแล้ว HostFlow เริ่มออกบิลตั้งแต่ ${monthName(pr!.monthly_billing_from!.slice(0, 7), lang)} (ดูประวัติได้ที่ ประวัติบิลจาก Excel)`,

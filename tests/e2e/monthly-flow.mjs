@@ -131,6 +131,20 @@ try {
   tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");
   ok(tx.includes(issued.invoice_no) && tx.includes("3,500.00"), "printable invoice shows number and total", tx.slice(0, 200));
   await shot("p2a-05-invoice-doc");
+  // whole-building print: only issued bills, one per page, each with its room
+  await page.goto(BASE + "/monthly/bills");
+  await page.getByRole("link", { name: /พิมพ์บิลทั้งหอ/ }).click();
+  await page.waitForURL(/\/doc\/invoices\?month=/, { timeout: 15000 });
+  const sheets = page.locator("[data-bill-room]");
+  const nIssued = (await sb.from("invoices").select("id", { count: "exact", head: true }).eq("property_id", propId).eq("kind", "monthly")
+    .eq("period_month", `${(await page.url()).match(/month=(\d{4}-\d{2})/)[1]}-01`).in("status", ["issued", "partial", "paid"])).count;
+  ok(await sheets.count() === nIssued && nIssued >= 1, "print-all shows every issued bill of the month and nothing else", `${await sheets.count()} vs ${nIssued}`);
+  tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+  ok(tx.includes(issued.invoice_no) && !tx.includes("ร่าง ยังไม่ออก"), "print-all includes the issued bill number, no drafts", tx.slice(0, 200));
+  await page.getByRole("link", { name: "สลิป 58 มม." }).click();
+  await page.waitForURL(/size=58/, { timeout: 15000 });
+  ok(await page.locator("[data-bill-room]").count() === nIssued, "print-all keeps the same bills on 58 mm paper");
+  await shot("p2a-05b-print-all");
 
   // ---------- 6. partial payment ----------
   await page.goto(BASE + `/monthly/lease/${leaseId}`);
