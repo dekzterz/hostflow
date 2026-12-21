@@ -3,14 +3,14 @@ import { useState } from "react";
 import { useFormStatus } from "react-dom";
 
 type Props = {
-  lang: "th" | "en"; slot: "logo" | "cover" | "room"; room?: string; label: string; current: string | null;
+  lang: "th" | "en"; slot: "logo" | "logo_en" | "cover" | "room"; room?: string; label: string; current: string | null;
   canEdit: boolean; save: (f: FormData) => Promise<void>; remove: (f: FormData) => Promise<void>;
 };
 
-/** Shrink on the phone before sending: photos to 1600 px JPEG, the logo to 512 px PNG (keeps a clear background). */
+/** Shrink on the phone before sending: photos to 1600 px JPEG, logos to 1000 px PNG (keeps their shape and a clear background). */
 async function shrink(file: File, logo: boolean): Promise<{ b64: string; url: string; mime: string }> {
   const bmp = await createImageBitmap(file);
-  const max = logo ? 512 : 1600;
+  const max = logo ? 1000 : 1600;
   const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
   c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
@@ -31,16 +31,18 @@ export function ImagePicker(p: Props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const shown = pic?.url ?? p.current;
-  const aspect = p.slot === "logo" ? "aspect-square w-28" : "aspect-video w-full";
+  const isLogo = p.slot === "logo" || p.slot === "logo_en";
+  const aspect = isLogo ? "h-24 w-auto max-w-full bg-white object-contain p-2" : "aspect-video w-full object-cover";
+  const empty = isLogo ? "h-24 w-full" : "aspect-video w-full";
 
   return (
     <div className="space-y-2">
       <div className="font-medium">{p.label}</div>
       {shown ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={shown} alt={p.label} className={`${aspect} rounded-xl border border-line bg-soft object-cover`} />
+        <img src={shown} alt={p.label} className={`${aspect} rounded-xl border border-line`} />
       ) : (
-        <div className={`${aspect} grid place-items-center rounded-xl border border-dashed border-line bg-soft text-sm text-mute`}>{t("ยังไม่มีรูป", "No picture yet")}</div>
+        <div className={`${empty} grid place-items-center rounded-xl border border-dashed border-line bg-soft text-sm text-mute`}>{t("ยังไม่มีรูป", "No picture yet")}</div>
       )}
       {p.canEdit && (
         <>
@@ -55,7 +57,7 @@ export function ImagePicker(p: Props) {
                 const f = e.currentTarget.files?.[0];
                 if (!f) return;
                 setBusy(true); setErr(null);
-                try { setPic(await shrink(f, p.slot === "logo")); }
+                try { setPic(await shrink(f, isLogo)); }
                 catch { setErr(t("เปิดรูปนี้ไม่ได้ ลองรูป JPG หรือ PNG", "Could not open this picture. Try a JPG or PNG")); }
                 finally { setBusy(false); }
               }} />

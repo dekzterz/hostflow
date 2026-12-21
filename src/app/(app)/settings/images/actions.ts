@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 
 const PATH = "/settings/images";
-const SLOTS = new Set(["logo", "cover", "room"]);
+const SLOTS = new Set(["logo", "logo_en", "cover", "room"]);
 const MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 async function ctx() {

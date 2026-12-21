@@ -5,11 +5,11 @@ import { appEnv } from "@/lib/env";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Icon, type IconName } from "@/components/Icon";
-import { getPropertyImages } from "@/lib/images";
+import { getPropertyImages, logoFor } from "@/lib/images";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { supabase, properties } = await requireUser();
-  const { t } = await getT();
+  const { t, lang } = await getT();
   const prop = properties[0];
   if (!prop || !prop.setup_completed_at) redirect("/setup");
 
@@ -23,6 +23,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   }
 
   const imgs = await getPropertyImages(supabase, prop.property_id);
+  const logo = logoFor(imgs, lang);
   type NavItem = { href: string; th: string; en: string; icon: IconName; show: boolean };
   const allNav: NavItem[] = [
     { href: "/", th: "หน้าหลัก", en: "Home", icon: "home", show: true },
@@ -37,16 +38,23 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex flex-1 flex-col">
       <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-bg/90 px-4 py-3 backdrop-blur">
-        {imgs.logo
-          // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={imgs.logo} alt="" className="size-10 rounded-xl border border-line bg-panel object-contain" />
-          : <div className="grid size-10 place-items-center rounded-xl bg-sage font-bold text-sage-ink">{prop.name.trim().replace(/^[เแโใไ]+/, "").charAt(0) || "H"}</div>}
-        <div className="min-w-0">
-          <div className="truncate font-semibold">{prop.name}</div>
-          <div className="text-xs text-mute">
-            {prop.role === "owner" ? "Owner" : prop.role === "admin" ? "Admin" : "Housekeeping"}
-          </div>
-        </div>
+        {logo ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={logo} alt={prop.name} className="h-12 w-auto max-w-[60vw] rounded-xl bg-white object-contain px-2 py-1 shadow-sm ring-1 ring-line sm:max-w-72" />
+            <div className="min-w-0 text-xs text-mute">{prop.role === "owner" ? "Owner" : prop.role === "admin" ? "Admin" : "Housekeeping"}</div>
+          </>
+        ) : (
+          <>
+            <div className="grid size-10 place-items-center rounded-xl bg-sage font-bold text-sage-ink">{prop.name.trim().replace(/^[เแโใไ]+/, "").charAt(0) || "H"}</div>
+            <div className="min-w-0">
+              <div className="truncate font-semibold">{prop.name}</div>
+              <div className="text-xs text-mute">
+                {prop.role === "owner" ? "Owner" : prop.role === "admin" ? "Admin" : "Housekeeping"}
+              </div>
+            </div>
+          </>
+        )}
         <Link href="/settings" className="ml-auto grid size-11 place-items-center rounded-xl text-mute hover:bg-soft" aria-label={t("ตั้งค่า", "Settings")}><Icon name="settings" className="size-6" /></Link>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-4">{children}</main>

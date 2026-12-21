@@ -83,3 +83,13 @@ cd "$(dirname "$0")/.."
   echo "commit;"
   echo "select 'HostFlow property pictures upgrade OK' as result;"
 } > supabase/install/upgrade-property-images.sql
+
+# Upgrade for a database that already has property pictures (migrations up to 0018): Thai / English logo.
+{
+  echo "-- HostFlow โลโก้ภาษาไทย/อังกฤษ: อัปเกรดฐานข้อมูลที่ติดตั้งรูปและโลโก้แล้ว (วางใน Supabase SQL Editor แล้วกด Run ครั้งเดียว)"
+  echo "-- สร้างจาก supabase/migrations/*0019* ด้วย scripts/build-install-sql.sh ห้ามแก้ไฟล์นี้ด้วยมือ"
+  echo "begin;"
+  for f in supabase/migrations/20261229000019_*.sql; do echo; echo "-- ===== $(basename "$f") ====="; cat "$f"; done
+  echo "commit;"
+  echo "select 'HostFlow logo languages upgrade OK' as result;"
+} > supabase/install/upgrade-logo-languages.sql

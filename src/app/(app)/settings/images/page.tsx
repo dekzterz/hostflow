@@ -19,7 +19,7 @@ export default async function ImageSettings({ searchParams }: PageProps<"/settin
   const all = (rooms ?? []) as { id: string; code: string; rental_mode: string }[];
   const daily = all.filter((r) => r.rental_mode === "daily");
   const others = all.filter((r) => r.rental_mode !== "daily");
-  const pick = (slot: "logo" | "cover" | "room", label: string, current: string | null, room?: string) => (
+  const pick = (slot: "logo" | "logo_en" | "cover" | "room", label: string, current: string | null, room?: string) => (
     <ImagePicker key={`${slot}-${room ?? ""}`} lang={lang} slot={slot} room={room} label={label} current={current}
       canEdit={canEdit} save={saveImageAction} remove={removeImageAction} />
   );
@@ -35,7 +35,8 @@ export default async function ImageSettings({ searchParams }: PageProps<"/settin
       {!canEdit && <p className="rounded-xl bg-soft p-3 text-sm">{t("ดูได้อย่างเดียว เฉพาะเจ้าของหรือผู้ดูแลที่มีสิทธิ์ตั้งค่าเท่านั้นที่เปลี่ยนรูปได้", "View only. Only the owner or an admin with settings permission can change pictures.")}</p>}
 
       <section className="card space-y-4">
-        {pick("logo", t("โลโก้ (สี่เหลี่ยมจัตุรัส ไฟล์ PNG พื้นใสดีที่สุด)", "Logo (square; a PNG with a clear background is best)"), imgs.logo)}
+        {pick("logo", t("โลโก้ภาษาไทย (ใช้เมื่อเลือกภาษาไทย แนวนอนหรือจัตุรัสก็ได้)", "Thai logo (shown in Thai; wide or square)"), imgs.logo)}
+        {pick("logo_en", t("โลโก้ภาษาอังกฤษ (ใช้เมื่อเลือกภาษาอังกฤษ ไม่ใส่ก็ได้ จะใช้โลโก้ไทยแทน)", "English logo (shown in English; optional, the Thai logo is used if empty)"), imgs.logoEn)}
         {pick("cover", t("รูปหน้าปก (แนวนอน ใช้บนหน้าแรก)", "Cover photo (landscape, shown on the home page)"), imgs.cover)}
       </section>
 
