@@ -58,16 +58,14 @@ export default async function Home() {
 
   return (
     <div className="space-y-4">
-      <header className="relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-sage2 via-panel to-soft">
+      <header className="overflow-hidden rounded-3xl border border-line bg-panel">
+        {/* the cover photo is shown on its own: owners' photos often carry their own text, so nothing is printed over it */}
         {imgs.cover && (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={imgs.cover} alt="" className="absolute inset-0 size-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/25 to-transparent" />
-          </>
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={imgs.cover} alt="" className="aspect-[16/7] w-full object-cover sm:aspect-[16/5]" />
         )}
-        <div className={`relative flex min-h-36 flex-col justify-end p-5 ${imgs.cover ? "min-h-48 text-white" : ""}`}>
-          <p className={`text-sm ${imgs.cover ? "text-white/85" : "text-mute"}`}>{dateLabel}</p>
+        <div className={`flex flex-col justify-end p-5 ${imgs.cover ? "" : "min-h-36 bg-gradient-to-br from-sage2 via-panel to-soft"}`}>
+          <p className="text-sm text-mute">{dateLabel}</p>
           <h1 className="text-2xl font-semibold">{t("วันนี้", "Today")} · {prop.name}</h1>
           {!imgs.cover && (prop.role === "owner" || (prop.role === "admin" && !!prop.permissions?.settings)) && (
             <Link href="/settings/images" className="mt-2 inline-flex items-center gap-1 self-start text-sm text-sage"><Icon name="image" className="size-4" />{t("ใส่รูปหน้าปกของที่พัก ›", "Add a cover photo ›")}</Link>
