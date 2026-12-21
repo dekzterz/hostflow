@@ -20,14 +20,3 @@ export async function portalRepair(token: string, payload: { title: string; deta
   return (data as { ok: boolean }).ok ? { ok: true } : { ok: false, error: "link_invalid" };
 }
 
-/** Tenant asks for a one-time code to link their LINE (30 minutes). Returns the code and the OA link. */
-export async function lineCode(token: string): Promise<{ ok: boolean; code?: string; url?: string; error?: string }> {
-  const { lineAddUrl, lineConfigured } = await import("@/lib/line");
-  if (!lineConfigured()) return { ok: false, error: "line_off" };
-  if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return { ok: false, error: "link_invalid" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("line_link_code", { p_token: token });
-  if (error) return { ok: false, error: error.message };
-  const r = data as { ok: boolean; code?: string };
-  return r.ok && r.code ? { ok: true, code: r.code, url: lineAddUrl(r.code) } : { ok: false, error: "link_invalid" };
-}

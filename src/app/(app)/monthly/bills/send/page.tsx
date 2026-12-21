@@ -6,7 +6,7 @@ import { fmtMoney } from "@/lib/booking";
 import { monthName } from "@/lib/rent";
 import { BillPicture } from "@/components/BillPicture";
 
-/** Send every unpaid bill of the month as a picture, room after room, from the owner's own LINE. Nothing is sent by HostFlow. */
+/** Send every unpaid bill of the month as a picture, room after room, from the owner's own chat app. Nothing is sent by HostFlow. */
 export default async function SendBills({ searchParams }: PageProps<"/monthly/bills/send">) {
   const sp = await searchParams;
   const { supabase, properties } = await requireUser();
@@ -27,13 +27,13 @@ export default async function SendBills({ searchParams }: PageProps<"/monthly/bi
     <div className="space-y-4">
       <Link href={`/monthly/bills?month=${month}`} className="text-sm text-sage">← {t("บิลรายเดือน", "Monthly bills")}</Link>
       <div>
-        <h1 className="text-2xl font-semibold">{t("ส่งบิลเป็นรูปทาง LINE", "Send bills as pictures on LINE")}</h1>
+        <h1 className="text-2xl font-semibold">{t("ส่งบิลเป็นรูป", "Send bills as pictures")}</h1>
         <p className="text-sm text-mute">{monthName(month, lang)} · {t(`ค้างจ่าย ${list.length} ห้อง`, `${list.length} unpaid`)}</p>
       </div>
       <ol className="card list-decimal space-y-1 pl-8 text-sm">
         <li>{t("กด สร้างรูปบิล ของห้องนั้น แล้วตรวจรูป", "Press Make bill picture for a room and check it")}</li>
-        <li>{t("กด แชร์รูปเข้า LINE แล้วเลือกแชตของผู้เช่าห้องนั้น (บนคอมพิวเตอร์: บันทึกรูป แล้วแนบในแชต)", "Press Share to LINE and pick that tenant's chat (on a computer: save it, then attach it)")}</li>
-        <li>{t("ทำต่อห้องถัดไป ผู้เช่าไม่ต้องแอด LINE ของหอ", "Go on to the next room. Tenants don't need to add the building's LINE.")}</li>
+        <li>{t("กด แชร์รูปบิล แล้วเลือกแชตของผู้เช่าห้องนั้น (บนคอมพิวเตอร์: บันทึกรูป แล้วแนบในแชต)", "Press Share picture and pick that tenant's chat (on a computer: save it, then attach it)")}</li>
+        <li>{t("ทำต่อห้องถัดไป", "Go on to the next room.")}</li>
       </ol>
       {list.length === 0 && <p className="card text-sm text-mute">{t("ไม่มีบิลค้างจ่ายที่ออกแล้วในเดือนนี้ (ต้องออกบิลก่อน)", "No issued unpaid bills this month (issue them first)")}</p>}
       <ul className="space-y-3">

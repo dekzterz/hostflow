@@ -19,7 +19,7 @@ const NAT = NATIONALITIES;
 const blank = (): Guest => ({ first_name: "", middle_name: "", last_name: "", nationality: "", other_nat: "", gender: "", birth_date: "", phone: "",
   id_no: "", entry_date: "", visa_type: "", point_of_entry: "", arrival_card_no: "", stay_permitted_until: "", photo: null });
 
-export function CheckinForm({ token, stay, initialLang, contactUrl = null }: { token: string; stay: Stay; initialLang: "th" | "en"; contactUrl?: string | null }) {
+export function CheckinForm({ token, stay, initialLang }: { token: string; stay: Stay; initialLang: "th" | "en" }) {
   const [lang, setLang] = useState<"th" | "en">(initialLang);
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const [guests, setGuests] = useState<Guest[]>(() => Array.from({ length: Math.min(stay.expected_guests, 4) }, blank));
@@ -44,14 +44,10 @@ export function CheckinForm({ token, stay, initialLang, contactUrl = null }: { t
   const d = (v: string | null) => v ? new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${v}T00:00:00Z`)) : "-";
   const houseRules = (lang === "en" ? stay.house_rules_en : stay.house_rules_th) ?? stay.house_rules_th ?? stay.house_rules_en;
   const guideText = (lang === "en" ? stay.guide_en : stay.guide_th) || stay.guide_th || stay.guide_en;
-  const guide = (guideText || contactUrl) ? (
+  const guide = guideText ? (
     <section className="card space-y-2 text-left" data-guest-guide>
-      {guideText && <>
-        <h2 className="font-semibold">📖 {t("คู่มือที่พัก", "Guest guide")}</h2>
+      <h2 className="font-semibold">📖 {t("คู่มือที่พัก", "Guest guide")}</h2>
         <p className="whitespace-pre-line text-sm">{guideText}</p>
-      </>}
-      {contactUrl && <a href={contactUrl} target="_blank" rel="noopener noreferrer" className="btn w-full" data-contact-admin>
-        💬 {t("ติดต่อเจ้าของที่พัก (LINE)", "Contact the host (LINE)")}</a>}
     </section>
   ) : null;
 

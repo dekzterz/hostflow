@@ -2,7 +2,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { LINE_PROVIDER, lineLoginOn } from "@/lib/line-login";
 
 export type AuthState = { error?: string; info?: string };
 
@@ -68,16 +67,3 @@ export async function resetPassword(_: AuthState, formData: FormData): Promise<A
   redirect("/");
 }
 
-/** Sign in (or sign up) with LINE: Supabase sends the person to LINE and back to /auth/callback. */
-export async function lineSignIn() {
-  if (!lineLoginOn) redirect("/login");
-  const supabase = await createClient();
-  const h = await headers();
-  const origin = h.get("origin") ?? `https://${h.get("host")}`;
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: LINE_PROVIDER,
-    options: { redirectTo: `${origin}/auth/callback?next=/`, scopes: "profile openid" },
-  });
-  if (error || !data.url) redirect("/login?line=error");
-  redirect(data.url);
-}

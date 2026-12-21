@@ -219,7 +219,7 @@ try {
   ok(/2,500\.00$/.test(qrLabel ?? ""), "bill QR carries the remaining balance after a part payment (2,500)", qrLabel);
   await shot("pb-01-bill-qr");
 
-  // ---------- 6b. bill as a picture for the owner's own LINE (nothing is sent by HostFlow) ----------
+  // ---------- 6b. bill as a picture for the owner's own chat app (nothing is sent by HostFlow) ----------
   await page.locator("[data-make-picture]").click();
   await page.locator("[data-picture-preview]").waitFor({ timeout: 20000 });
   const pic = await page.locator("[data-picture-preview]").evaluate((img) => ({ src: img.src, w: img.naturalWidth, h: img.naturalHeight }));
@@ -254,40 +254,12 @@ try {
   const afterView = (await sb.from("invoices").select("status,paid").eq("id", billId).single()).data;
   ok(afterView.status === "partial" && Number(afterView.paid) === 1000, "showing the QR does not mark the bill paid", JSON.stringify(afterView));
 
-  // ---------- 7a. LINE (test mode: needs LINE_* test values in the dev server env; nothing is really sent) ----------
-  if (process.env.LINE_CHANNEL_SECRET) {
-    const { createHmac } = await import("node:crypto");
-    const hook = (body, sig) => fetch(BASE + "/api/line/webhook", { method: "POST", headers: { "content-type": "application/json", "x-line-signature": sig ?? createHmac("sha256", process.env.LINE_CHANNEL_SECRET).update(body).digest("base64") }, body });
-    await tp.getByRole("button", { name: "ขอรหัสผูก LINE" }).click();
-    const code = (await tp.locator("[data-line-code]").innerText()).trim();
-    ok(/^HF-[0-9A-F]{8}$/.test(code), "tenant gets a one-time LINE code from their bill page", code);
-    const lineUser = "U" + "a1".repeat(16);
-    const ev = (c, u = lineUser) => JSON.stringify({ events: [{ type: "message", replyToken: "r".repeat(32), source: { type: "user", userId: u }, message: { type: "text", text: `รหัส ${c}` } }] });
-    ok((await hook(ev(code), "bad-signature")).status === 401, "webhook refuses a call without LINE's signature");
-    ok((await sb.from("line_contacts").select("id").eq("lease_id", leaseId)).data.length === 0, "nothing is linked by an unsigned call");
-    ok((await hook(ev(code))).status === 200, "signed webhook call is accepted");
-    let lc = (await sb.from("line_contacts").select("line_user_id,unlinked_at").eq("lease_id", leaseId)).data;
-    ok(lc.length === 1 && lc[0].line_user_id === lineUser && !lc[0].unlinked_at, "the code links this lease to the LINE user", JSON.stringify(lc));
-    await hook(ev(code, "U" + "b2".repeat(16)));
-    lc = (await sb.from("line_contacts").select("line_user_id").eq("lease_id", leaseId).is("unlinked_at", null)).data;
-    ok(lc.length === 1 && lc[0].line_user_id === lineUser, "a used code cannot be claimed again by someone else");
-    const linksBefore = (await sb.from("bill_links").select("id").eq("lease_id", leaseId).is("revoked_at", null)).data.length;
-    await page.goto(BASE + `/monthly/bills?month=${today.slice(0, 7)}`);
-    ok((await text()).includes("โหมดทดสอบ: ไม่ส่งจริง"), "bills page says LINE is in test mode");
-    await page.getByRole("button", { name: "ส่งบิล", exact: true }).click();
-    await page.waitForURL(/line=bill\./, { timeout: 15000 });
-    ok(/line=bill\.0\.1\.0\.\d+/.test(page.url()), "send bills: 1 simulated, 0 really sent", page.url());
-    let lm = (await sb.from("line_messages").select("status,kind").eq("invoice_id", billId)).data;
-    ok(lm.length === 1 && lm[0].status === "simulated", "the send is logged as simulated", JSON.stringify(lm));
-    await page.getByRole("button", { name: "ส่งบิล", exact: true }).click();
-    await page.waitForURL(/line=bill\.0\.0\.0\.[1-9]/, { timeout: 15000 });
-    ok((await sb.from("line_messages").select("id").eq("invoice_id", billId)).data.length === 1, "the same bill is not sent twice on one day");
-    ok((await sb.from("bill_links").select("id").eq("lease_id", leaseId).is("revoked_at", null)).data.length === linksBefore, "test mode does not touch the tenant's bill link");
-    await tp.reload();
-    ok((await tp.locator("body").innerText()).includes("ห้องนี้ผูก LINE แล้ว"), "tenant page shows LINE is linked");
-    await hook(JSON.stringify({ events: [{ type: "unfollow", source: { type: "user", userId: lineUser } }] }));
-    ok((await sb.from("line_contacts").select("id").eq("lease_id", leaseId).is("unlinked_at", null)).data.length === 0, "unfollow on LINE unlinks the tenant");
-  }
+  // ---------- 7a. LINE was removed: no OA send, no tenant linking, no webhook ----------
+  ok((await fetch(BASE + "/api/line/webhook", { method: "POST", body: "{}" })).status === 404, "the LINE webhook is gone");
+  ok(!(await tp.locator("body").innerText()).includes("LINE"), "tenant bill page says nothing about LINE");
+  await page.goto(BASE + `/monthly/bills?month=${today.slice(0, 7)}`);
+  await page.waitForLoadState("networkidle");
+  ok(!(await text()).includes("LINE") && !(await page.getByRole("button", { name: "ส่งบิล", exact: true }).count()), "bills page has no LINE send buttons");
   await page.screenshot({ path: "/tmp/mf-slip.png" });
   await tp.fill("#amt", "2500");
   await tp.locator("#slip").setInputFiles("/tmp/mf-slip.png");
@@ -331,7 +303,7 @@ try {
   ok(!gErr, "owner can save the guest guide", gErr?.message);
   await gp.goto(ciUrl);
   ok(await gp.locator("[data-guest-guide]").getByText("ทางเข้าอยู่ด้านข้างตึก (ทดสอบ)").isVisible(), "check-in link shows the guest guide");
-  ok(process.env.LINE_OA_BASIC_ID ? await gp.locator("[data-guest-guide] [data-contact-admin]").isVisible() : true, "check-in link has a contact-the-host button");
+  ok(!(await gp.locator("[data-contact-admin]").count()), "check-in link has no LINE contact button");
   await gp.getByRole("button", { name: "English" }).click();
   ok(await gp.locator("[data-guest-guide]").getByText("Entrance is at the side of the building (test)").isVisible(), "the guide follows the chosen language");
   await gp.selectOption("#g0_nat", "MMR");
@@ -487,8 +459,7 @@ try {
   await page.fill('textarea[name="body"]', "ทดสอบประกาศ");
   await page.getByRole("button", { name: "ประกาศ", exact: true }).click();
   await okUrl();
-  const share = await page.locator('a[href^="https://line.me/R/share?text="]').first().getAttribute("href");
-  ok(share && decodeURIComponent(share).includes("Mock: ปิดน้ำ 10 นาที"), "announcement has a share-to-LINE-group link with its text (nothing sent by HostFlow)");
+  ok(await page.locator("[data-copy]").first().isVisible() && !(await page.locator('a[href*="line.me"]').count()), "announcement has a copy button and no LINE link (nothing sent by HostFlow)");
   // tenant page (private link) shows them; tenant reports a repair
   await tp.reload();
   tx = (await tp.locator("body").innerText()).replace(/\s+/g, " ");

@@ -52,10 +52,10 @@ export default async function Pending({ searchParams }: PageProps<"/pending">) {
         </form>
       )}
       <section className="card space-y-1 text-sm text-mute">
-        <p>{t("ผู้เช่ารายเดือน: เลือก \"ผู้เช่ารายเดือน\" และใส่เลขห้อง เจ้าของจะตรวจกับสัญญาเช่าก่อนอนุมัติ ระหว่างนี้ใช้ลิงก์บิลที่ได้รับทาง LINE ได้", "Monthly tenants: choose \"Monthly tenant\" and give your room. The owner checks it against your lease first. Meanwhile your LINE bill link still works.")}</p>
+        <p>{t("ผู้เช่ารายเดือน: เลือก \"ผู้เช่ารายเดือน\" และใส่เลขห้อง เจ้าของจะตรวจกับสัญญาเช่าก่อนอนุมัติ ระหว่างนี้ใช้ลิงก์บิลที่ได้รับจากเจ้าของหอได้", "Monthly tenants: choose \"Monthly tenant\" and give your room. The owner checks it against your lease first. Meanwhile the bill link the owner sent you still works.")}</p>
         <p>{t("แขกรายวัน / Airbnb: ใช้ลิงก์เช็กอินที่ได้รับ ไม่ต้องสมัคร", "Daily / Airbnb guests: use your check-in link, no account needed.")}</p>
       </section>
-      <p className="text-center text-xs text-mute">{t("เข้าสู่ระบบด้วย", "Signed in as")} {email || "LINE"}</p>
+      <p className="text-center text-xs text-mute">{t("เข้าสู่ระบบด้วย", "Signed in as")} {email || "-"}</p>
       <form action="/auth/signout" method="post"><button className="btn w-full">{t("ออกจากระบบ", "Sign out")}</button></form>
       <ProductFooter className="text-center" lang={lang} />
     </main>

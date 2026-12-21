@@ -3,10 +3,8 @@ import { LangSwitch } from "@/components/LangThemeSwitch";
 import { RiversideScene } from "@/components/Brand";
 import { LoginForm } from "./LoginForm";
 import { ProductFooter } from "@/components/ProductFooter";
-import { lineLoginOn } from "@/lib/line-login";
 import { SITE } from "@/lib/product";
 import { getBrand, SiteBrand } from "@/components/SiteBrand";
-import { ContactAdmin } from "./ContactAdmin";
 
 /** Sign-in for Ban Rim Nam Apartment: the property's own name, logo and cover picture. */
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -36,8 +34,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <SiteBrand brand={brand} lang={lang} size="lg" />
           <p className="text-mute">{t(SITE.tagline.th, SITE.tagline.en)}</p>
         </div>
-        <LoginForm lang={lang} line={lineLoginOn} lineError={sp.line === "error"} initialMode={sp.mode === "up" ? "up" : "in"} />
-        <ContactAdmin lang={lang} />
+        <LoginForm lang={lang} initialMode={sp.mode === "up" ? "up" : "in"} />
         <ProductFooter className="text-center" lang={lang} />
       </section>
     </main>

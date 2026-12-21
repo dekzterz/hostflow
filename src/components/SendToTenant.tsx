@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 
 /**
- * LINE level 1: HostFlow never sends anything by itself. It prepares the text; the owner copies it,
- * opens LINE's share screen (picks the chat and presses send there), or uses the phone's share sheet.
+ * HostFlow never sends anything by itself. It prepares the text; the owner copies it
+ * or uses the phone's share sheet, then picks the chat and presses send.
  * A bill link is included only right after "create bill link" (its token arrives once in the URL fragment).
  */
 export type TenantMsg = { room: string; monthTh: string; monthEn: string; balance: string; dueTh: string; dueEn: string; overdue: boolean };
@@ -50,13 +50,12 @@ export function SendToTenant({ msg, uiLang }: { msg: TenantMsg; uiLang: "th" | "
       </div>
       <pre data-testid="tenant-message" className="whitespace-pre-wrap break-words rounded-xl bg-soft p-3 font-sans text-sm">{text}</pre>
       {link && <p role="status" className="text-xs text-ok">{t("ใส่ลิงก์บิลใหม่ในข้อความแล้ว (แสดงครั้งเดียว ถ้ารีเฟรชหน้าจะหายไป)", "The new bill link is in the message (shown once; it is gone after a refresh)")}</p>}
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2">
         <button type="button" className="btn-primary" onClick={async () => { await navigator.clipboard.writeText(text); setCopied(true); }}>
           {copied ? t("คัดลอกแล้ว ✓", "Copied ✓") : t("คัดลอกข้อความ", "Copy text")}</button>
-        <a className="btn" href={`https://line.me/R/share?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">{t("เปิด LINE เลือกแชต", "Open LINE, pick a chat")}</a>
         {canShare && <button type="button" className="btn" onClick={() => navigator.share({ text }).catch(() => {})}>{t("แชร์…", "Share…")}</button>}
       </div>
-      <p className="text-xs text-mute">{t("ระบบไม่ส่งข้อความเอง คุณเป็นคนเลือกแชตและกดส่งใน LINE เท่านั้น", "HostFlow never sends by itself: you pick the chat and press send in LINE.")}</p>
+      <p className="text-xs text-mute">{t("ระบบไม่ส่งข้อความเอง คุณเป็นคนเลือกแชตและกดส่งเท่านั้น", "HostFlow never sends by itself: you pick the chat and press send.")}</p>
     </div>
   );
 }

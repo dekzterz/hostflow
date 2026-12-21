@@ -43,8 +43,8 @@ export function DoorRepair({ code, property, room, initialLang }: { code: string
           <button className="btn-primary w-full" disabled={busy}>{busy ? t("กำลังส่ง…", "Sending…") : t("ส่งเรื่อง", "Send")}</button>
         </form>
       )}
-      <p className="rounded-xl bg-soft p-3 text-sm">{t("ผู้เช่า: ดูบิล สัญญา พัสดุ และประกาศ ได้จากลิงก์ส่วนตัวที่เจ้าของหอส่งให้ทาง LINE เท่านั้น หน้านี้ไม่แสดงข้อมูลส่วนตัว",
-        "Tenants: bills, contract, parcels and announcements open only from the private link the owner sent you on LINE. This page shows no personal data.")}</p>
+      <p className="rounded-xl bg-soft p-3 text-sm">{t("ผู้เช่า: ดูบิล สัญญา พัสดุ และประกาศ ได้จากลิงก์ส่วนตัวที่เจ้าของหอส่งให้เท่านั้น หน้านี้ไม่แสดงข้อมูลส่วนตัว",
+        "Tenants: bills, contract, parcels and announcements open only from the private link the owner sent you. This page shows no personal data.")}</p>
     </div>
   );
 }
