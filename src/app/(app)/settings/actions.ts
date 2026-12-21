@@ -82,3 +82,16 @@ export async function removeMemberAction(formData: FormData) {
   if (error) back(path, `error=${encodeURIComponent(error.message)}`);
   back(path, "ok=1");
 }
+
+/** Owner approves (as Admin or Staff/Housekeeping) or turns down someone who asked to join. */
+export async function decideAccessAction(formData: FormData) {
+  const path = "/settings/team";
+  const { supabase } = await ctx(path, true);
+  const approve = formData.get("decision") === "approve";
+  const { error } = await supabase.rpc("decide_access_request", {
+    p_id: String(formData.get("request_id") ?? ""), p_approve: approve,
+    p_role: approve ? readRole(formData) : null, p_permissions: approve ? readPerms(formData) : {},
+  });
+  if (error) back(path, `error=${encodeURIComponent(error.message)}`);
+  back(path, "ok=1");
+}

@@ -10,9 +10,9 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const thai = Noto_Sans_Thai({ variable: "--font-thai", subsets: ["thai"], weight: ["400", "500", "600", "700"] });
 
 export const metadata: Metadata = {
-  title: "HostFlow",
-  description: "HostFlow – Smart Property Management",
-  appleWebApp: { capable: true, title: "HostFlow", statusBarStyle: "default" },
+  title: "บ้านริมน้ำอพาร์ทเม้นท์ | Ban Rim Nam Apartment",
+  description: "ระบบบริหารจัดการที่พักและบริการผู้เข้าพัก · HostFlow",
+  appleWebApp: { capable: true, title: "บ้านริมน้ำ", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

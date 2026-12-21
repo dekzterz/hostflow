@@ -34,7 +34,7 @@ await page.getByText("อีเมลหรือรหัสผ่านไม�
 ok(true, "wrong password shows a clear error");
 
 // 2. Create owner account -> setup wizard
-await page.getByText("ยังไม่มีบัญชี?").click();
+await page.click('[data-mode="up"]');
 await page.fill("#email", owner.email); await page.fill("#password", owner.password);
 await page.click("button.btn-primary");
 await page.waitForURL("**/setup", { timeout: 15000 });

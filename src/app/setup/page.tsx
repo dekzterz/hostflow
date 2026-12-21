@@ -34,6 +34,11 @@ export default async function SetupPage({ searchParams }: PageProps<"/setup">) {
   const { t, lang } = await getT();
   const prop = properties[0];
   if (prop?.setup_completed_at) redirect("/");
+  // Single-property mode: a new account never creates a property; it asks to join instead.
+  if (!prop) {
+    const { data: canCreate } = await supabase.rpc("can_create_property");
+    if (!canCreate) redirect("/pending");
+  }
 
   const errCode = typeof sp.error === "string" ? sp.error : "";
   const err = errCode ? (ERRORS[errCode] ? t(...ERRORS[errCode]) : errCode) : "";
