@@ -308,6 +308,89 @@ try {
   const exText = await ex.text();
   ok(ex.status === 200 && exText.includes(issued.invoice_no) && !exText.includes("ผู้เช่าทดสอบ") && !exText.includes("Mock"), "invoice CSV export has numbers and no names", exText.slice(0, 200));
 
+  // ---------- 11b. Phase C: door QR, repairs, parcels, announcements, tenant page ----------
+  await page.goto(BASE + "/requests?tab=door");
+  await page.getByRole("button", { name: "สร้างรหัส QR ให้ห้องรายเดือนที่ยังไม่มี" }).click();
+  await okUrl();
+  const doorCode = (await sb.from("rooms").select("door_code").eq("id", R.T01).single()).data?.door_code;
+  ok(/^[0-9A-F]{12}$/.test(doorCode ?? ""), "monthly room gets a random door code", doorCode);
+  await page.goto(BASE + "/doc/door-qr");
+  ok(await page.getByTestId("door-sticker").count() >= 1, "sticker print page shows QR stickers");
+  await shot("pc-01-door-stickers");
+  // THE GATE: someone who is not the tenant scans the door QR (fresh browser, no cookies, no link)
+  const sctx = await browser.newContext(mobile);
+  const sp = await sctx.newPage(); watch(sp);
+  await sp.goto(BASE + `/r/${doorCode}`);
+  const doorHtml = await sp.content();
+  tx = (await sp.locator("body").innerText()).replace(/\s+/g, " ");
+  ok(tx.includes("ห้อง T01"), "door QR opens a page for the right room");
+  const leak = [...["ผู้เช่าทดสอบ", leaseId, "MA1234567", "0812345678", "TEST-TM30", "bill/"].filter((w) => doorHtml.includes(w)),
+    ...["3,000", "3,500", "2,500", "฿", "•••", "เงินประกัน", "สัญญาเช่า"].filter((w) => tx.includes(w))];
+  ok(leak.length === 0, "GATE: scanning the door QR without verifying shows no name, amount, contract or code", leak.join(","));
+  const { data: dOpen } = await anon.rpc("door_open", { p_code: doorCode });
+  ok(JSON.stringify(Object.keys(dOpen ?? {}).sort()) === JSON.stringify(["ok", "property", "room"]), "door_open returns only property name and room", JSON.stringify(dOpen));
+  const { data: dBad } = await anon.rpc("door_open", { p_code: "ABCDEF123456" });
+  ok(dBad?.ok === false, "a made-up door code opens nothing");
+  ok(!!(await anon.from("maintenance_requests").select("id")).error || ((await anon.from("maintenance_requests").select("id")).data ?? []).length === 0, "anyone without an account cannot read repairs");
+  await shot("pc-02-door-page", sp);
+  await sp.fill("#title", "Mock: หลอดไฟห้องน้ำไม่ติด");
+  await sp.getByRole("button", { name: "ส่งเรื่อง" }).click();
+  await sp.getByText("ส่งเรื่องแจ้งซ่อมแล้ว").waitFor({ timeout: 15000 });
+  await anon.rpc("door_repair", { p_code: doorCode, p: { title: "Mock 2" } });
+  await anon.rpc("door_repair", { p_code: doorCode, p: { title: "Mock 3" } });
+  const { error: rl } = await anon.rpc("door_repair", { p_code: doorCode, p: { title: "Mock 4" } });
+  ok(!!rl, "door reports are rate limited (3 per room per day)", rl?.message);
+  await page.goto(BASE + "/requests");
+  tx = await text();
+  ok(tx.includes("หลอดไฟห้องน้ำไม่ติด") && tx.includes("QR หน้าห้อง (ไม่ได้ยืนยันตัว)"), "owner sees the door report, marked as not verified");
+  // repair cost -> expense (category repair, same room), once only
+  const rep = (await sb.from("maintenance_requests").select("id").eq("property_id", propId).eq("title", "Mock: หลอดไฟห้องน้ำไม่ติด").single()).data;
+  const card = page.locator("li", { hasText: "หลอดไฟห้องน้ำไม่ติด" });
+  await card.locator('select[name="status"]').selectOption("done");
+  await card.getByRole("button", { name: "บันทึก", exact: true }).click();
+  await okUrl();
+  await page.goto(BASE + "/requests");
+  await page.locator("li", { hasText: "หลอดไฟห้องน้ำไม่ติด" }).getByText("บันทึกค่าซ่อม (เข้ารายจ่ายอัตโนมัติ)").click();
+  await page.locator("li", { hasText: "หลอดไฟห้องน้ำไม่ติด" }).locator('input[name="amount"]').fill("450");
+  await page.locator("li", { hasText: "หลอดไฟห้องน้ำไม่ติด" }).getByRole("button", { name: "บันทึกค่าซ่อม" }).click();
+  await okUrl();
+  const exp = (await sb.from("transactions").select("category,amount,room_id,type").eq("property_id", propId).eq("category", "repair")).data ?? [];
+  ok(exp.length === 1 && Number(exp[0].amount) === 450 && exp[0].room_id === R.T01 && exp[0].type === "expense", "repair cost 450 is recorded once as a repair expense for room T01", JSON.stringify(exp));
+  const { error: twice } = await sb.rpc("repair_cost", { p_id: rep.id, p_amount: 450, p_date: today });
+  ok(!!twice, "the same repair cost cannot be recorded twice");
+  const st = (await sb.from("maintenance_requests").select("status,resolved_at").eq("id", rep.id).single()).data;
+  ok(st.status === "done" && st.resolved_at, "repair marked done with a time");
+  await shot("pc-03-repairs");
+  // parcel + announcement
+  await page.goto(BASE + "/requests?tab=parcels");
+  await page.selectOption('select[name="room_id"]', R.T01);
+  await page.fill('input[name="carrier"]', "Mock Express");
+  await page.getByRole("button", { name: "บันทึกพัสดุ" }).click();
+  await okUrl();
+  await page.goto(BASE + "/requests?tab=news");
+  await page.fill('input[name="title"]', "Mock: ปิดน้ำ 10 นาที");
+  await page.fill('textarea[name="body"]', "ทดสอบประกาศ");
+  await page.getByRole("button", { name: "ประกาศ", exact: true }).click();
+  await okUrl();
+  // tenant page (private link) shows them; tenant reports a repair
+  await tp.reload();
+  tx = (await tp.locator("body").innerText()).replace(/\s+/g, " ");
+  ok(tx.includes("Mock: ปิดน้ำ 10 นาที") && tx.includes("มีพัสดุรอรับ") && tx.includes("Mock Express") && tx.includes("ค่าเช่า ฿3,000"), "tenant page shows announcement, waiting parcel and lease summary", tx.slice(-600));
+  await tp.fill("#p-title", "Mock: แอร์ไม่เย็น");
+  await tp.getByRole("button", { name: "ส่งเรื่องแจ้งซ่อม" }).click();
+  await tp.getByText("ส่งเรื่องแล้ว").waitFor({ timeout: 15000 });
+  const tr = (await sb.from("maintenance_requests").select("source,lease_id").eq("title", "Mock: แอร์ไม่เย็น").single()).data;
+  ok(tr?.source === "tenant" && tr.lease_id === leaseId, "repair from the private link is linked to the tenant's lease", JSON.stringify(tr));
+  await shot("pc-04-tenant-portal", tp);
+  await page.goto(BASE + "/requests?tab=parcels");
+  await page.getByRole("button", { name: "รับแล้ว", exact: true }).first().click();
+  await okUrl();
+  await tp.reload();
+  tx = await tp.locator("body").innerText();
+  ok(!tx.includes("Mock Express") && tx.includes("ไม่มีพัสดุรอรับ"), "picked-up parcel no longer shows to the tenant");
+  const { data: pBad } = await anon.rpc("portal_open", { p_token: "x".repeat(43) });
+  ok(pBad?.ok === false, "a made-up tenant link opens nothing");
+
   // ---------- 12. housekeeping cannot see money, import or tenants ----------
   const h = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
   await h.auth.signUp(helper);
@@ -316,6 +399,11 @@ try {
   const hl = await h.from("leases").select("id").eq("property_id", propId);
   const hi = await h.from("invoices").select("id").eq("property_id", propId);
   ok((hl.data ?? []).length === 0 && (hi.data ?? []).length === 0, "housekeeping cannot read leases or bills");
+  const hr = (await h.from("maintenance_requests").select("id,status").eq("property_id", propId)).data ?? [];
+  ok(hr.length >= 1, "housekeeping can see repairs (to fix them)");
+  ok(!(await h.rpc("repair_update", { p_id: hr[0].id, p: { status: "in_progress" } })).error, "housekeeping can update a repair status");
+  ok(!!(await h.rpc("repair_cost", { p_id: hr[0].id, p_amount: 10, p_date: today })).error, "housekeeping cannot record repair money");
+  ok(!!(await h.rpc("announcement_save", { p_property: propId, p: { title: "x", body: "y" } })).error && !!(await h.rpc("door_codes", { p_property: propId })).error, "housekeeping cannot post announcements or change door codes");
   const hs = await h.rpc("import_stage", { p_property: propId, p_source: "rooms", p_file: "x.csv", p_rows: [{ code: "Z1", monthly_rent: "1" }], p_expected: {} });
   ok(!!hs.error, "housekeeping cannot import data", hs.error?.message);
   ok(!!(await h.rpc("set_promptpay", { p_property: propId, p_id: "0898888888", p_name: "x" })).error && !!(await h.rpc("confirm_promptpay", { p_property: propId, p_id: "0812345678" })).error, "housekeeping cannot change or confirm PromptPay");

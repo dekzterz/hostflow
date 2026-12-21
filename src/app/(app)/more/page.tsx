@@ -20,6 +20,7 @@ export default async function More() {
       { href: "/tm30", icon: "idcard", th: "ตม.30 และเช็กอินออนไลน์", en: "TM.30 and online check-in", hint: ["ตรวจข้อมูลที่แขกกรอก สถานะรายคน", "Review guest data, status per person"], show: can(prop, "tm30") },
     ] },
     { title: t("งานประจำวัน", "Daily work"), items: [
+      { href: "/requests", icon: "bell", th: "แจ้งซ่อม พัสดุ ประกาศ", en: "Repairs, parcels, announcements", hint: ["ค่าซ่อมเข้ารายจ่ายอัตโนมัติ QR หน้าห้อง", "Repair cost to expenses, door QR"], show: true },
       { href: "/work", icon: "check", th: "งาน", en: "Work", hint: ["ทำความสะอาด เตรียม Welcome Set", "Cleaning, Welcome Set"], show: true },
       { href: "/stock", icon: "box", th: "สต๊อก", en: "Stock", hint: ["ของใช้ รับเข้า นับสต๊อก", "Supplies, purchases, counts"], show: true },
     ] },
