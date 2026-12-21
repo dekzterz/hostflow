@@ -61,11 +61,13 @@ ok(summary.includes("ของ Welcome Set: 5"), "summary shows 5 Welcome Set it
 await shot("05-step5");
 await page.click("button.btn-primary");
 await page.waitForURL(BASE + "/", { timeout: 15000 });
-await page.getByRole("heading", { name: "วันนี้" }).waitFor();
-ok(true, "go live -> home page");
+await page.getByRole("heading", { name: "ผังห้องพัก & บิล" }).waitFor();
+ok(true, "go live -> home page (room board)");
 ok(await page.getByText("ยังไม่ได้ยืนยันยอดสต๊อกตั้งต้น").isVisible(), "home warns that opening stock is not confirmed");
-ok(await page.locator("section li").count() === 5, "home lists 5 stock items (all 0, no fake numbers)");
 await shot("06-home");
+await page.goto(BASE + "/overview");
+await page.getByRole("heading", { name: "วันนี้" }).waitFor();
+ok(await page.locator("section li").count() === 5, "overview lists 5 stock items (all 0, no fake numbers)");
 
 // 3. Wizard cannot be re-run after go-live
 await page.goto(BASE + "/setup");
