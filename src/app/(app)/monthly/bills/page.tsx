@@ -6,7 +6,7 @@ import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { fmtMoney } from "@/lib/booking";
 import { BILL_STATUS, monthName, pick, shiftMonth } from "@/lib/rent";
-import { generateBillsAction, issueAllAction } from "../actions";
+import { addLineAction, generateBillsAction, issueAllAction } from "../actions";
 import { lineSendAction } from "../line-actions";
 import { lineConfigured, lineLive } from "@/lib/line";
 
@@ -34,7 +34,15 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
     supabase.rpc("late_fee_suggestions", { p_property: prop.property_id }),
     supabase.from("properties").select("monthly_billing_from").eq("id", prop.property_id).single(),
   ]);
-  const late = (lf ?? { mode: "off", rows: [] }) as { mode: string; rows: { invoice_id: string; invoice_no: string; room: string; due_date: string; days_late: number; balance: number; suggested: number }[] };
+  const late = (lf ?? { mode: "off", rows: [] }) as { mode: string; rows: { invoice_id: string; invoice_no: string; lease_id: string; room: string; due_date: string; days_late: number; balance: number; suggested: number }[] };
+  // One-click late fee: the owner adds the suggestion to that tenant's next draft bill (never added by itself).
+  const lateLeases = late.mode === "suggest" ? [...new Set(late.rows.map((r) => r.lease_id))] : [];
+  const { data: lateDrafts } = edit && lateLeases.length
+    ? await supabase.from("invoices").select("id,lease_id,period_month,invoice_lines(kind,description)").eq("property_id", prop.property_id)
+      .eq("kind", "monthly").eq("status", "draft").eq("source", "hostflow").in("lease_id", lateLeases).order("period_month", { ascending: false })
+    : { data: [] as { id: string; lease_id: string; period_month: string; invoice_lines: { kind: string; description: string }[] }[] };
+  const draftFor = (leaseId: string) => (lateDrafts ?? []).find((d) => d.lease_id === leaseId);
+  const lateText = (no: string, days: number) => `ค่าปรับชำระล่าช้า บิล ${no} (${days} วัน)`;
   const before = pr?.monthly_billing_from && `${month}-01` < pr.monthly_billing_from;
   const lineOn = edit && lineConfigured();
   const openBills = live.filter((b) => (b.status === "issued" || b.status === "partial") && Number(b.total) - Number(b.paid) > 0);
@@ -143,11 +151,28 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
             {late.rows.map((r) => (
               <li key={r.invoice_id} className="flex justify-between gap-2 py-1">
                 <Link className="underline" href={`/monthly/bill/${r.invoice_id}`}>{r.room} · {r.invoice_no}</Link>
-                <span>{t("เลย", "late")} {r.days_late} {t("วัน", "days")} · ฿{fmtMoney(r.suggested)}</span>
+                <span className="flex flex-wrap items-center justify-end gap-2">
+                  <span>{t("เลย", "late")} {r.days_late} {t("วัน", "days")} · ฿{fmtMoney(r.suggested)}</span>
+                  {edit && Number(r.suggested) > 0 && (() => {
+                    const d = draftFor(r.lease_id);
+                    if (!d) return <span className="text-xs text-mute">{t("ยังไม่มีบิลร่างเดือนถัดไป", "No next draft bill yet")}</span>;
+                    if (d.invoice_lines.some((x) => x.kind === "late_fee" && x.description.includes(r.invoice_no)))
+                      return <span className="rounded-full bg-ok-bg px-2 text-xs text-ok" data-late-added={r.invoice_no}>{t(`ใส่ในบิล ${monthName(d.period_month.slice(0, 7), lang)} แล้ว`, `Added to ${monthName(d.period_month.slice(0, 7), lang)} bill`)}</span>;
+                    return (
+                      <form action={addLineAction}>
+                        <input type="hidden" name="back" value={`/monthly/bills?month=${month}`} />
+                        <input type="hidden" name="invoice" value={d.id} /><input type="hidden" name="kind" value="late_fee" />
+                        <input type="hidden" name="description" value={lateText(r.invoice_no, r.days_late)} />
+                        <input type="hidden" name="amount" value={String(r.suggested)} />
+                        <button className="btn min-h-9 text-xs" data-late-add={r.invoice_no}>{t(`เพิ่มลงบิล ${monthName(d.period_month.slice(0, 7), lang)}`, `Add to ${monthName(d.period_month.slice(0, 7), lang)} bill`)}</button>
+                      </form>
+                    );
+                  })()}
+                </span>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-mute">{t("ถ้าจะเก็บ ให้เพิ่มรายการ ค่าปรับ เองในบิลร่างเดือนถัดไปของห้องนั้น", "To charge it, add a late-fee line yourself on that room's next draft bill.")}</p>
+          <p className="text-xs text-mute">{t("ระบบไม่คิดค่าปรับเอง ถ้าจะเก็บ กดปุ่ม เพิ่มลงบิล เพื่อใส่ในบิลร่างเดือนถัดไปของห้องนั้น (ลบออกได้ก่อนออกบิล)", "Never charged by itself. To charge it, press Add to put it on that room's next draft bill (removable before issue).")}</p>
         </section>
       )}
       {edit && !before && (
