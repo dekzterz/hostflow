@@ -6,7 +6,7 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Icon, type IconName } from "@/components/Icon";
 import { getPropertyImages, logoFor } from "@/lib/images";
-import { BrandName } from "@/components/Brand";
+import { getBrand, SiteBrand } from "@/components/SiteBrand";
 import { ProductFooter } from "@/components/ProductFooter";
 import { Bell } from "@/components/Bell";
 import { SideNav, BottomNav, type NavGroup, type NavLink } from "@/components/AppNav";
@@ -26,9 +26,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     );
   }
 
-  const imgs = await getPropertyImages(supabase, prop.property_id);
+  const [imgs, brand] = await Promise.all([getPropertyImages(supabase, prop.property_id), getBrand()]);
   const logo = logoFor(imgs, lang);
-  const role = prop.role === "owner" ? t("เจ้าของที่พัก", "Owner") : prop.role === "admin" ? t("ผู้ดูแลระบบ", "Admin") : t("แม่บ้าน", "Housekeeping");
+  const role = prop.role === "owner" ? t("เจ้าของที่พัก", "Owner") : prop.role === "admin" ? t("ผู้ดูแลระบบ", "Admin") : t("พนักงาน / แม่บ้าน", "Staff / housekeeper");
   const show = <T,>(cond: boolean, v: T) => (cond ? [v] : []);
   const monthly = can(prop, "guests") || can(prop, "finance_view");
   const finance = can(prop, "finance_view");
@@ -79,14 +79,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <div className="flex flex-1">
       {/* The sidebar always uses the dark (Midnight Navy) set of colours, in light and dark mode alike. */}
       <aside className="scheme-dark sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[#0b1830] text-ink lg:flex">
-        <div className="px-5 pb-3 pt-5"><BrandName /></div>
-        <div className="mx-3 mb-4 flex items-center gap-3 rounded-xl border border-line bg-soft p-2.5">
-          {propBadge}
-          <div className="min-w-0 text-sm">
-            <div className="truncate font-semibold">{prop.name}</div>
-            <div className="text-xs text-mute">{role}</div>
-          </div>
-        </div>
+        <div className="px-5 pb-3 pt-5"><SiteBrand brand={brand} lang={lang} /></div>
+        <div className="mx-3 mb-4 rounded-xl border border-line bg-soft px-3 py-2 text-xs text-mute">{role}</div>
         <SideNav groups={groups} footer={footer} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -107,7 +101,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </div>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-5 lg:px-8 lg:pb-8 lg:pt-6">{children}</main>
-        <ProductFooter className="mx-auto hidden w-full max-w-7xl border-t border-line px-8 py-4 lg:block" />
+        <ProductFooter className="mx-auto hidden w-full max-w-7xl border-t border-line px-8 py-4 lg:block" lang={lang} />
       </div>
       <BottomNav items={bottom} centre={centre} />
     </div>

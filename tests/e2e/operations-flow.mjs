@@ -32,7 +32,7 @@ const stockOf = async (name) => {
 
 // owner + wizard
 await page.goto(BASE + "/login");
-await page.getByText("ยังไม่มีบัญชี?").click();
+await page.click('[data-mode="up"]');
 await page.fill("#email", owner.email); await page.fill("#password", owner.password);
 await page.click("button.btn-primary");
 await page.waitForURL("**/setup", { timeout: 15000 });
