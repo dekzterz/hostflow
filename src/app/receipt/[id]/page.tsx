@@ -24,8 +24,14 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   const sp = await searchParams;
   const lang = sp.lang === "en" ? "en" : "th";
   const t = (th: string, en: string) => (lang === "en" ? en : th);
-  const { supabase } = await requireUser();
-  const { data: rc } = await supabase.from("receipts").select("id,number,snapshot,voided_at,void_reason,payment_id,backdate_reason,payments(reservation_id,lease_id)").eq("id", id).maybeSingle();
+  const { supabase, properties } = await requireUser();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  // Team members read the receipt directly; a tenant account gets only receipts of its own lease.
+  const { data: staffRc } = properties.length
+    ? await supabase.from("receipts").select("id,number,snapshot,voided_at,void_reason,payment_id,backdate_reason,payments(reservation_id,lease_id)").eq("id", id).maybeSingle()
+    : { data: null };
+  const tenantRc = staffRc ? null : ((await supabase.rpc("tenant_receipt", { p_id: id })).data as { id: string; number: string; snapshot: unknown; voided_at: string | null; void_reason: string | null } | null);
+  const rc = staffRc ?? (tenantRc ? { ...tenantRc, payments: null } : null);
   if (!rc) notFound();
   const s = rc.snapshot as Snap;
   const pay = rc.payments as unknown as { reservation_id: string | null; lease_id: string | null } | null;
@@ -46,6 +52,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
     <main className="mx-auto w-full max-w-2xl flex-1 p-4 print:max-w-none print:p-0">
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
         {resId && <Link href={`/bookings/${resId}`} className="text-sm text-sage">← {t("กลับไปที่การจอง", "Back to booking")}</Link>}
+        {tenantRc && <Link href="/tenant" className="text-sm text-sage">← {t("กลับไปหน้าห้องของฉัน", "Back to my room")}</Link>}
         {leaseId && <Link href={`/monthly/lease/${leaseId}`} className="text-sm text-sage">← {t("กลับไปที่ผู้เช่า", "Back to tenant")}</Link>}
         <div className="ml-auto flex gap-2">
           <Link href={`/receipt/${rc.id}?lang=${lang === "en" ? "th" : "en"}`} className="btn">{lang === "en" ? "ภาษาไทย" : "English"}</Link>

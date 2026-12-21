@@ -3,7 +3,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { errorText } from "@/lib/errors";
 import { fileToPayload } from "@/lib/shrink";
-import { portalRepair } from "./actions";
 
 export type Portal = {
   contract: { start_date: string; end_date: string | null; move_out_date: string | null; monthly_rent: number | null; deposit: number | null; due_day: number | null; status: string };
@@ -13,8 +12,10 @@ export type Portal = {
 };
 const ST: Record<string, [string, string]> = { new: ["รับเรื่องแล้ว", "Received"], in_progress: ["กำลังซ่อม", "In progress"], done: ["เสร็จแล้ว", "Done"], cancelled: ["ยกเลิก", "Cancelled"] };
 
-/** Tenant page parts below the bills: announcements, parcels, contract summary, repairs. Opened only with the private link. */
-export function PortalView({ token, data, lang }: { token: string; data: Portal; lang: "th" | "en" }) {
+/** Tenant page parts below the bills: announcements, parcels, contract summary, repairs. Opened with the private link or the tenant account. */
+export type RepairSender = (payload: { title: string; detail: string; photo_b64?: string; photo_mime?: string }) => Promise<{ ok: boolean; error?: string }>;
+
+export function PortalView({ repair, data, lang }: { repair: RepairSender; data: Portal; lang: "th" | "en" }) {
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,7 @@ export function PortalView({ token, data, lang }: { token: string; data: Portal;
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setBusy(true); setErr("");
-    const r = await portalRepair(token, { title: String(f.get("title") ?? ""), detail: String(f.get("detail") ?? ""),
+    const r = await repair({ title: String(f.get("title") ?? ""), detail: String(f.get("detail") ?? ""),
       ...(photo ? { photo_b64: photo.b64, photo_mime: photo.mime } : {}) }).catch(() => ({ ok: false, error: "network" }));
     setBusy(false);
     if (!r.ok) return setErr(r.error === "network" ? t("ส่งไม่สำเร็จ กรุณาลองใหม่", "Could not send, try again") : errorText(r.error ?? "", lang));

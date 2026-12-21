@@ -95,3 +95,26 @@ export async function decideAccessAction(formData: FormData) {
   if (error) back(path, `error=${encodeURIComponent(error.message)}`);
   back(path, "ok=1");
 }
+
+/** Owner links a tenant's account to their existing lease (or turns the request down). */
+export async function decideTenantAction(formData: FormData) {
+  const path = "/settings/team";
+  const { supabase } = await ctx(path, true);
+  const approve = formData.get("decision") === "approve";
+  const lease = String(formData.get("lease_id") ?? "");
+  if (approve && !lease) back(path, `error=${encodeURIComponent("choose the tenant's current lease")}`);
+  const { error } = await supabase.rpc("decide_tenant_request", {
+    p_id: String(formData.get("request_id") ?? ""), p_approve: approve, p_lease: approve ? lease : null,
+  });
+  if (error) back(path, `error=${encodeURIComponent(error.message)}`);
+  back(path, "ok=1");
+}
+
+/** Owner ends a tenant account's access (for example after move-out). */
+export async function revokeTenantAction(formData: FormData) {
+  const path = "/settings/team";
+  const { supabase } = await ctx(path, true);
+  const { error } = await supabase.rpc("revoke_tenant_account", { p_user: String(formData.get("user_id") ?? "") });
+  if (error) back(path, `error=${encodeURIComponent(error.message)}`);
+  back(path, "ok=1");
+}
