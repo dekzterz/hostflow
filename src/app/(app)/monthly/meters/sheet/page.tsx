@@ -34,7 +34,7 @@ export default async function MeterSheetPage({ searchParams }: PageProps<"/month
       <MeterSheet key={month} month={month} lang={lang} rooms={r.rooms.map((x) => ({
         room_id: x.room_id, code: x.code, mode: x.mode, required: x.required, state: x.state, prev: x.prev, avg3: x.avg3,
         reading: x.reading, replaced: !!x.replaced,
-      }))} limits={{ high_factor: r.high_factor, low_factor: r.low_factor, max_units: r.max_units }} />
+      }))} aiOn={Boolean(process.env.ANTHROPIC_API_KEY) && (prop.role === "owner" || prop.role === "admin")} limits={{ high_factor: r.high_factor, low_factor: r.low_factor, max_units: r.max_units }} />
     </div>
   );
 }
