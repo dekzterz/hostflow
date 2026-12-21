@@ -38,6 +38,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const groups: NavGroup[] = [
     { title: null, items: [L("/", "home", "ภาพรวม", "Overview")] },
     { title: t("การเข้าพัก", "Stays"), items: [
+      L("/rooms", "folder", "ผังห้อง", "Room overview"),
       ...show(can(prop, "bookings"), L("/bookings", "bed", "ห้องพักรายวัน", "Daily rooms")),
       ...show(monthly, L("/monthly", "building", "ห้องพักรายเดือน", "Monthly rooms")),
       L("/calendar", "calendar", "ปฏิทินการจอง", "Booking calendar"),
@@ -59,7 +60,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   // Phone bottom bar: 5 buttons with "read meters" in the middle for people who look after monthly rooms.
   const bottom: NavLink[] = monthly
-    ? [L("/", "home", "ภาพรวม", "Overview"), L("/monthly", "building", "ห้องพัก", "Rooms"),
+    ? [L("/", "home", "ภาพรวม", "Overview"), L("/rooms", "building", "ห้องพัก", "Rooms"),
        finance ? L("/monthly/bills", "bill", "บิล", "Bills") : L("/calendar", "calendar", "ปฏิทิน", "Calendar"),
        L("/more", "menu", "เมนู", "Menu")]
     : [L("/", "home", "หน้าหลัก", "Home"), ...show(can(prop, "bookings"), L("/bookings", "bed", "รายวัน", "Daily")),
