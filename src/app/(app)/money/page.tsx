@@ -1,3 +1,4 @@
+import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
@@ -57,7 +58,10 @@ export default async function Money({ searchParams }: PageProps<"/money">) {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">{t("การเงิน", "Money")}</h1>
-        {edit && <Link href="/money/expense" className="btn-primary">+ {t("ค่าใช้จ่าย", "Expense")}</Link>}
+        <div className="flex gap-2">
+          <Link href={`/doc/pnl?month=${month}`} className="btn" data-pnl-link><Icon name="printer" className="inline size-[1.1em] align-[-0.15em]" /> {t("ใบสรุป P&L", "P&L sheet")}</Link>
+          {edit && <Link href="/money/expense" className="btn-primary">+ {t("ค่าใช้จ่าย", "Expense")}</Link>}
+        </div>
       </div>
       <Notice sp={sp} lang={lang} />
 
