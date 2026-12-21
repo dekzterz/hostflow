@@ -9,7 +9,7 @@
 UAT is built from this repo's `supabase/migrations`, fetched from GitHub at a fixed commit:
 
 ```sql
-select uat_tools.apply('<file name>.sql', '<commit sha>');
+select uat_tools.apply_at('<file name>.sql', '<commit sha>');
 ```
 
 The `uat_tools` schema exists only in UAT. Each file is applied once and recorded in `uat_tools.applied`.

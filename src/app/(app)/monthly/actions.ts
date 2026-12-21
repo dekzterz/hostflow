@@ -283,6 +283,7 @@ export async function saveBillingSettingsAction(f: FormData) {
     ...vals, bill_due_day: Math.min(28, Math.max(1, Number(s(f, "bill_due_day")) || 5)), bill_note: s(f, "bill_note") || null,
     invoice_prefix: (s(f, "invoice_prefix").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 8)) || "INV",
     house_rules_th: s(f, "house_rules_th") || null, house_rules_en: s(f, "house_rules_en") || null, pay_to,
+    guest_guide_th: s(f, "guest_guide_th").slice(0, 4000) || null, guest_guide_en: s(f, "guest_guide_en").slice(0, 4000) || null,
   }).eq("id", properties[0].property_id);
   done(back, error?.message);
 }

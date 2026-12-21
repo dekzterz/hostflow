@@ -8,7 +8,7 @@ import { PassportScan, type ScanFill } from "./PassportScan";
 
 export type Stay = {
   property: string; room: string | null; check_in: string | null; check_out: string | null; kind: "daily" | "monthly";
-  expected_guests: number; check_in_time: string; check_out_time: string; house_rules_th: string | null; house_rules_en: string | null;
+  expected_guests: number; check_in_time: string; check_out_time: string; house_rules_th: string | null; house_rules_en: string | null; guide_th?: string | null; guide_en?: string | null;
 };
 type Guest = {
   first_name: string; middle_name: string; last_name: string; nationality: string; other_nat: string; gender: string; birth_date: string;
@@ -19,7 +19,7 @@ const NAT = NATIONALITIES;
 const blank = (): Guest => ({ first_name: "", middle_name: "", last_name: "", nationality: "", other_nat: "", gender: "", birth_date: "", phone: "",
   id_no: "", entry_date: "", visa_type: "", point_of_entry: "", arrival_card_no: "", stay_permitted_until: "", photo: null });
 
-export function CheckinForm({ token, stay, initialLang }: { token: string; stay: Stay; initialLang: "th" | "en" }) {
+export function CheckinForm({ token, stay, initialLang, contactUrl = null }: { token: string; stay: Stay; initialLang: "th" | "en"; contactUrl?: string | null }) {
   const [lang, setLang] = useState<"th" | "en">(initialLang);
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const [guests, setGuests] = useState<Guest[]>(() => Array.from({ length: Math.min(stay.expected_guests, 4) }, blank));
@@ -43,6 +43,17 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
   const nat = (g: Guest) => (g.nationality === "OTHER" ? g.other_nat.toUpperCase() : g.nationality);
   const d = (v: string | null) => v ? new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${v}T00:00:00Z`)) : "-";
   const houseRules = (lang === "en" ? stay.house_rules_en : stay.house_rules_th) ?? stay.house_rules_th ?? stay.house_rules_en;
+  const guideText = (lang === "en" ? stay.guide_en : stay.guide_th) || stay.guide_th || stay.guide_en;
+  const guide = (guideText || contactUrl) ? (
+    <section className="card space-y-2 text-left" data-guest-guide>
+      {guideText && <>
+        <h2 className="font-semibold">📖 {t("คู่มือที่พัก", "Guest guide")}</h2>
+        <p className="whitespace-pre-line text-sm">{guideText}</p>
+      </>}
+      {contactUrl && <a href={contactUrl} target="_blank" rel="noopener noreferrer" className="btn w-full" data-contact-admin>
+        💬 {t("ติดต่อเจ้าของที่พัก (LINE)", "Contact the host (LINE)")}</a>}
+    </section>
+  ) : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -69,6 +80,7 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
       <div className="text-4xl">✓</div>
       <h1 className="text-xl font-semibold">{t("ส่งข้อมูลเรียบร้อย ขอบคุณค่ะ", "Thank you, your details were sent")}</h1>
       <p className="text-sm text-mute">{t("ที่พักจะตรวจข้อมูลและแจ้ง ตม. ตามกฎหมาย คุณปิดหน้านี้ได้เลย", "The property will check your details and report to Immigration as required. You can close this page.")}</p>
+      {guide}
     </div>
   );
 
@@ -87,6 +99,8 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
         <div><div className="text-xs text-mute">{stay.kind === "monthly" ? t("เริ่มเช่า", "Move in") : t("เช็กอิน", "Check-in")}</div><b>{d(stay.check_in)}</b>{stay.kind === "daily" && <div className="text-xs">{stay.check_in_time}</div>}</div>
         <div><div className="text-xs text-mute">{stay.kind === "monthly" ? t("สิ้นสุด", "Until") : t("เช็กเอาต์", "Check-out")}</div><b>{d(stay.check_out)}</b>{stay.kind === "daily" && <div className="text-xs">{stay.check_out_time}</div>}</div>
       </section>
+
+      {guide}
 
       {stay.kind === "daily" && (
         <div className="card">
