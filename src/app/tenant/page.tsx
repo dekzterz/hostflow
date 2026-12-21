@@ -51,7 +51,7 @@ export default async function TenantPage() {
         )}
       </section>
       <PortalView repair={tenantRepair} data={home.portal} lang={lang} />
-      <p className="text-center text-xs text-mute">{t("เข้าสู่ระบบด้วย", "Signed in as")} {email || "LINE"}</p>
+      <p className="text-center text-xs text-mute">{t("เข้าสู่ระบบด้วย", "Signed in as")} {email || "-"}</p>
       <form action="/auth/signout" method="post"><button className="btn w-full">{t("ออกจากระบบ", "Sign out")}</button></form>
       <ProductFooter className="text-center" lang={lang} />
     </main>

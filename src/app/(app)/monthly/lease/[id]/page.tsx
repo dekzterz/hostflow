@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { lineConfigured } from "@/lib/line";
-import { lineUnlinkAction } from "../../line-actions";
 import { Icon } from "@/components/Icon";
 import { notFound } from "next/navigation";
 import { requireUser, todayInBangkok } from "@/lib/session";
@@ -42,8 +40,6 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
     fin ? supabase.from("bill_links").select("id,expires_at,revoked_at,opened_at,created_at").eq("lease_id", id).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
     tm ? supabase.from("checkin_links").select("id,expires_at,revoked_at,submissions,max_submissions,created_at").eq("lease_id", id).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
   ]);
-  const lineLinked = fin && lineConfigured()
-    ? ((await supabase.from("line_contacts").select("id").eq("lease_id", id).is("unlinked_at", null)).data ?? []).length > 0 : false;
   const contracts = can(prop, "contracts");
   const [{ data: rules }, { data: terms }, { data: files }, { data: presets }, { data: propRow }] = await Promise.all([
     supabase.rpc("lease_rules", { p_lease: id }),
@@ -378,12 +374,6 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
               </form>
               <p className="text-xs text-mute">{t("สร้างใหม่แล้วลิงก์เก่าของห้องนี้จะถูกยกเลิกอัตโนมัติ ผู้เช่าเห็นเฉพาะบิลของห้องตัวเอง", "A new link revokes the old one. The tenant sees only this room's bills.")}</p>
               <LinkList now={now} rows={blinks ?? []} back={back} action={revokeBillLinkAction} t={t} lang={lang} />
-              {lineConfigured() && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-soft px-3 py-2" data-line-state={lineLinked ? "linked" : "none"}>
-                  <span>LINE: {lineLinked ? t("ผูกแล้ว (ส่งบิล/เตือนทาง LINE ได้)", "linked (bills and reminders can go to LINE)") : t("ยังไม่ผูก · ผู้เช่าผูกเองได้จากลิงก์ดูบิล", "not linked · the tenant links it from their bill link")}</span>
-                  {lineLinked && <form action={lineUnlinkAction}><input type="hidden" name="lease" value={id} /><button className="btn min-h-9 text-xs">{t("ยกเลิกการผูก", "Unlink")}</button></form>}
-                </div>
-              )}
             </div>
           )}
         </section>

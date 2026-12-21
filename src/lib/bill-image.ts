@@ -1,4 +1,4 @@
-// Browser-only: draw one bill as a picture (PNG) for the owner to share in their own LINE chat with the tenant.
+// Browser-only: draw one bill as a picture (PNG) for the owner to share in their own chat with the tenant.
 // The browser draws the text, so Thai vowels and tone marks come out right. Nothing is uploaded or stored.
 
 export type BillPic = {

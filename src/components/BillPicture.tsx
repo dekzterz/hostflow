@@ -4,8 +4,8 @@ import { drawBill } from "@/lib/bill-image";
 import { billPicAction } from "@/app/(app)/monthly/bill-image-actions";
 
 /**
- * The bill as a picture, for tenants who have not added the building's LINE account.
- * The owner makes the picture, checks it, then shares it into the tenant's chat in their own LINE (or saves it).
+ * The bill as a picture. The owner makes it, checks it, then shares it into the tenant's chat
+ * in whatever chat app they use (or saves it and attaches it there).
  * HostFlow never sends it by itself.
  */
 export function BillPicture({ invoiceId, room, uiLang, compact = false }: { invoiceId: string; room: string; uiLang: "th" | "en"; compact?: boolean }) {
@@ -59,13 +59,13 @@ export function BillPicture({ invoiceId, room, uiLang, compact = false }: { invo
           {/* eslint-disable-next-line @next/next/no-img-element -- a local picture made in the browser */}
           <img src={url} alt={t(`รูปบิลห้อง ${room}`, `Bill picture, room ${room}`)} className="mx-auto max-h-[70vh] w-auto rounded-xl border border-line shadow-sm" data-picture-preview />
           <div className="grid grid-cols-2 gap-2">
-            {canShareFile && <button type="button" className="btn-primary" onClick={share} data-share-picture>{t("แชร์รูปเข้า LINE", "Share to LINE")}</button>}
+            {canShareFile && <button type="button" className="btn-primary" onClick={share} data-share-picture>{t("แชร์รูปบิล", "Share picture")}</button>}
             <a className={canShareFile ? "btn" : "btn-primary col-span-2"} href={url} download={file?.name} onClick={() => setDone("saved")} data-save-picture>{t("บันทึกรูป", "Save picture")}</a>
           </div>
-          {done && <p role="status" className="text-xs text-ok">{done === "shared" ? t("ส่งต่อแล้ว ✓", "Shared ✓") : t("บันทึกรูปแล้ว ✓ เปิด LINE แล้วส่งรูปนี้ให้ผู้เช่า", "Saved ✓ Open LINE and send it to the tenant")}</p>}
+          {done && <p role="status" className="text-xs text-ok">{done === "shared" ? t("ส่งต่อแล้ว ✓", "Shared ✓") : t("บันทึกรูปแล้ว ✓ เปิดแชตของผู้เช่าแล้วส่งรูปนี้", "Saved ✓ Open the tenant's chat and send it")}</p>}
           <p className="text-xs text-mute">{canShareFile
-            ? t("กด แชร์รูปเข้า LINE แล้วเลือกแชตของผู้เช่า ระบบไม่ส่งเอง", "Press Share to LINE and pick the tenant's chat. HostFlow never sends by itself.")
-            : t("กด บันทึกรูป แล้วลากหรือแนบรูปในแชต LINE ของผู้เช่า", "Press Save picture, then attach it in the tenant's LINE chat.")}</p>
+            ? t("กด แชร์รูปบิล แล้วเลือกแอปแชตและผู้เช่า ระบบไม่ส่งเอง", "Press Share picture and pick the app and the tenant's chat. HostFlow never sends by itself.")
+            : t("กด บันทึกรูป แล้วแนบรูปในแชตของผู้เช่า", "Press Save picture, then attach it in the tenant's chat.")}</p>
         </>
       )}
     </div>

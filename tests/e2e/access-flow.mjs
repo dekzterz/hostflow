@@ -59,7 +59,7 @@ try {
   ok(await lp.locator("[data-site-brand]").getByText("ระบบบริหารจัดการที่พักและบริการผู้เข้าพัก").isVisible(), "login shows the tagline");
   ok(await lp.locator('[data-mode="in"]').isVisible() && await lp.locator('[data-mode="up"]').isVisible(), "sign in and register tabs");
   ok(await lp.getByRole("link", { name: "ลืมรหัสผ่าน" }).isVisible(), "forgot password link");
-  ok(await lp.locator("[data-contact-admin]").isVisible(), "contact admin link");
+  ok(!(await lp.locator("[data-contact-admin], [data-line-login]").count()) && !(await lp.locator("body").innerText()).includes("LINE"), "login has no LINE button or LINE contact link");
   ok(await lp.getByText("พัฒนาโดย นางสาวพิชชาภา ปั้นตระกูล").isVisible() && await lp.getByText("© 2026 HostFlow — Ban Rim Nam Apartment").isVisible(), "footer text");
   ok(!(await lp.getByText(/สร้างบัญชีเจ้าของ|สร้างที่พัก/).count()), "no create-owner or create-property option");
   await shot("ac1-login", lp);

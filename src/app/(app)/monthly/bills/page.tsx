@@ -7,8 +7,6 @@ import { Notice } from "@/components/Notice";
 import { fmtMoney } from "@/lib/booking";
 import { BILL_STATUS, monthName, pick, shiftMonth } from "@/lib/rent";
 import { addLineAction, generateBillsAction, issueAllAction } from "../actions";
-import { lineSendAction } from "../line-actions";
-import { lineConfigured, lineLive } from "@/lib/line";
 
 export default async function Bills({ searchParams }: PageProps<"/monthly/bills">) {
   const sp = await searchParams;
@@ -44,13 +42,7 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
   const draftFor = (leaseId: string) => (lateDrafts ?? []).find((d) => d.lease_id === leaseId);
   const lateText = (no: string, days: number) => `ค่าปรับชำระล่าช้า บิล ${no} (${days} วัน)`;
   const before = pr?.monthly_billing_from && `${month}-01` < pr.monthly_billing_from;
-  const lineOn = edit && lineConfigured();
   const openBills = live.filter((b) => (b.status === "issued" || b.status === "partial") && Number(b.total) - Number(b.paid) > 0);
-  const { data: linked } = lineOn && openBills.length
-    ? await supabase.from("line_contacts").select("lease_id").is("unlinked_at", null).in("lease_id", openBills.map((b) => b.lease_id).filter(Boolean) as string[])
-    : { data: [] as { lease_id: string }[] };
-  const lineCount = new Set((linked ?? []).map((r) => r.lease_id)).size;
-  const lineRes = typeof sp.line === "string" ? /^(bill|reminder)\.(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(sp.line) : null;
   // Old bills from Excel (owner only): shown read-only for the month, never income, never money owed, never re-billed.
   const owner = prop.role === "owner";
   const { data: oldRows } = owner
@@ -84,30 +76,8 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
         <div className="card p-2"><div className="text-xs text-mute">{t("รับแล้ว", "Paid")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.paid)))}</b></div>
         <div className="card p-2 text-warn"><div className="text-xs text-mute">{t("ค้าง", "Owed")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.total) - Number(b.paid)))}</b></div>
       </div>}
-      {lineRes && (
-        <p className="rounded-xl bg-sage2 px-3 py-2 text-sm" role="status">{t(
-          `LINE (${lineRes[1] === "bill" ? "ส่งบิล" : "เตือน"}): ส่งแล้ว ${lineRes[2]} · ทดสอบ (ไม่ได้ส่งจริง) ${lineRes[3]} · ไม่สำเร็จ ${lineRes[4]} · ข้าม ${lineRes[5]} (ยังไม่ผูก LINE, จ่ายแล้ว หรือส่งไปแล้ววันนี้)`,
-          `LINE (${lineRes[1]}): sent ${lineRes[2]} · simulated ${lineRes[3]} · failed ${lineRes[4]} · skipped ${lineRes[5]} (not linked, paid, or already sent today)`)}</p>
-      )}
-      {lineOn && openBills.length > 0 && (
-        <section id="send" className="card scroll-mt-20 space-y-2 text-sm" aria-label="LINE">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold">{t("ส่งทาง LINE", "Send on LINE")}</h2>
-            <span className={`rounded-full px-2 py-0.5 text-xs ${lineLive() ? "bg-sage2" : "bg-warn-bg text-warn"}`}>{lineLive() ? t("ส่งจริง", "Live") : t("โหมดทดสอบ: ไม่ส่งจริง", "Test mode: nothing is sent")}</span>
-          </div>
-          <p className="text-xs text-mute">{t(`บิลค้างจ่าย ${openBills.length} ใบ · ผูก LINE แล้ว ${lineCount} ห้อง (ห้องที่ยังไม่ผูกจะถูกข้าม) · ส่งซ้ำบิลเดิมในวันเดียวกันไม่ได้`,
-            `${openBills.length} open bills · ${lineCount} rooms linked (others are skipped) · the same bill is never sent twice in a day`)}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <form action={lineSendAction}><input type="hidden" name="month" value={month} /><input type="hidden" name="kind" value="bill" />
-              <button className="btn w-full" disabled={lineCount === 0}>{t("ส่งบิล", "Send bills")}</button></form>
-            <form action={lineSendAction}><input type="hidden" name="month" value={month} /><input type="hidden" name="kind" value="reminder" />
-              <button className="btn w-full" disabled={lineCount === 0}>{t("ส่งเตือนค้างชำระ", "Send reminders")}</button></form>
-          </div>
-          {lineLive() && <p className="text-xs text-mute">{t("ผู้เช่าจะได้ลิงก์บิลใหม่ทาง LINE (ลิงก์เก่าของห้องนั้นจะใช้ไม่ได้)", "Each tenant gets a new bill link on LINE (their old link stops working).")}</p>}
-        </section>
-      )}
       {openBills.length > 0 && (
-        <Link href={`/monthly/bills/send?month=${month}`} className="btn-primary w-full gap-2" data-send-pictures>🖼️ {t(`ส่งบิลเป็นรูปทาง LINE ส่วนตัว (${openBills.length} ห้อง)`, `Send bills as pictures on your LINE (${openBills.length})`)}</Link>
+        <Link href={`/monthly/bills/send?month=${month}`} className="btn-primary w-full gap-2" data-send-pictures>🖼️ {t(`ส่งบิลเป็นรูปให้ผู้เช่า (${openBills.length} ห้อง)`, `Send bills as pictures (${openBills.length})`)}</Link>
       )}
       {issued.length > 0 && (
         <Link href={`/doc/invoices?month=${month}`} className="btn w-full gap-2"><Icon name="printer" className="size-4" />{t(`พิมพ์บิลทั้งหอ (${issued.length} ใบ)`, `Print all bills (${issued.length})`)}</Link>
