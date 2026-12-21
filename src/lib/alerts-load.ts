@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { requireUser, todayInBangkok } from "./session";
+import { cycleMonth } from "./cycle";
 import { can } from "./perm";
 import { addDays } from "./booking";
 import { billingReady, normalizeRound } from "./meter";
@@ -14,10 +15,11 @@ export const loadAlerts = cache(async () => {
   const prop = properties[0];
   const today = todayInBangkok();
   const finance = can(prop, "finance_view");
+  const cycle = await cycleMonth(supabase, prop.property_id, today);
   const [ov, tm, rd, opening, states] = await Promise.all([
     finance ? supabase.rpc("building_overview", { p_property: prop.property_id, p_month: today }) : Promise.resolve({ data: null }),
     can(prop, "tm30") ? supabase.rpc("tm30_people", { p_property: prop.property_id, p_from: addDays(today, -1) }) : Promise.resolve({ data: [] }),
-    supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${today.slice(0, 7)}-01`, p_kind: "electric" }),
+    supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${cycle}-01`, p_kind: "electric" }),
     supabase.from("stock_counts").select("id").eq("property_id", prop.property_id).eq("is_opening", true).eq("status", "confirmed").limit(1),
     supabase.from("notification_states").select("user_id,key,read_at,done_at").eq("property_id", prop.property_id),
   ]);
@@ -31,7 +33,7 @@ export const loadAlerts = cache(async () => {
     today,
     tm30: tmOpen,
     nationalityUnknown,
-    round: r ? { required: r.required, done: r.done, read_day: r.read_day, bill_day: r.bill_day, due_day: r.due_day,
+    round: r ? { month: cycle, required: r.required, done: r.done, read_day: r.read_day, bill_day: r.bill_day, due_day: r.due_day,
       draft_bills: r.bills?.draft ?? 0, billing_ready: billingReady(r) } : null,
     overview: o ? { slips: o.todo.slips, checkins: o.todo.checkins, drafts: o.drafts, leases_ending: o.todo.leases_ending, receivable_monthly: Number(o.receivable.monthly) } : null,
     // without the stock table (e.g. housekeeping cannot read it) do not nag

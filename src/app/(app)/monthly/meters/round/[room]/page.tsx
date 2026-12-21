@@ -8,6 +8,7 @@ import { monthName } from "@/lib/rent";
 import { GROUPS, groupOf, nextRoom, normalizeRound } from "@/lib/meter";
 import { MeterForm } from "../MeterForm";
 import { saveMeterCheckAction } from "../actions";
+import { cycleMonth, pickMonth } from "@/lib/cycle";
 
 /** One room of the walk-round: photo, number, units and warnings, then on to the next room. */
 export default async function MeterRoom({ params, searchParams }: PageProps<"/monthly/meters/round/[room]">) {
@@ -17,7 +18,8 @@ export default async function MeterRoom({ params, searchParams }: PageProps<"/mo
   const { t, lang } = await getT();
   const prop = properties[0];
   const today = todayInBangkok();
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) && sp.month <= today.slice(0, 7) ? sp.month : today.slice(0, 7);
+  const cycle = await cycleMonth(supabase, prop.property_id, today);
+  const month = pickMonth(sp.month, cycle, cycle);
   const { data, error } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${month}-01`, p_kind: "electric" });
   if (error || !data) return <p className="err">{error?.message ?? "error"}</p>;
   const round = normalizeRound(data as Record<string, unknown>);

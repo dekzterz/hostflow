@@ -18,7 +18,7 @@ export type AlertInput = {
   tm30?: { check_in: string; arrived_at: string | null; status: string }[] | null;   // open people only
   /** People whose nationality is not known yet (TM.30 cannot be decided). Not counted as TM.30. */
   nationalityUnknown?: number;
-  round?: { required: number; done: number; read_day: number; bill_day: number; due_day: number; draft_bills: number; billing_ready: boolean } | null;
+  round?: { month?: string; required: number; done: number; read_day: number; bill_day: number; due_day: number; draft_bills: number; billing_ready: boolean } | null;
   overview?: { slips: number; checkins: number; drafts: number; leases_ending: number; receivable_monthly: number } | null;
   openingStockConfirmed: boolean;
 };
@@ -67,17 +67,19 @@ export function buildAlerts(i: AlertInput): Alert[] {
   const r = i.round;
   if (r && r.required > 0) {
     const left = r.required - r.done;
+    // Excel cycle: in late month M-1 we read meters and issue the bills for month M (the round month)
+    const rm = r.month ?? month;
     const inRound = day >= r.read_day;
     if (inRound && left > 0) {
       out.push({
-        key: `meter:${month}`, tone: "warn", icon: "bolt", href: "/monthly/meters/round", due: `${dayOf(month, r.read_day)}T23:59`, banner: true,
+        key: `meter:${rm}`, tone: "warn", icon: "bolt", href: "/monthly/meters/round", due: `${dayOf(month, r.read_day)}T23:59`, banner: true,
         title: ["ถึงรอบจดมิเตอร์", "Meter reading is due"],
         detail: [`จดแล้ว ${r.done} จาก ${r.required} ห้อง เหลือ ${left} ห้อง`, `${r.done} of ${r.required} rooms read, ${left} to go`],
       });
     }
     if (day >= r.bill_day && r.billing_ready && r.draft_bills > 0) {
       out.push({
-        key: `bills:${month}`, tone: "info", icon: "bill", href: `/monthly/bills?month=${month}`, due: `${dayOf(month, r.bill_day)}T23:59`, banner: true,
+        key: `bills:${rm}`, tone: "info", icon: "bill", href: `/monthly/bills?month=${rm}`, due: `${dayOf(month, r.bill_day)}T23:59`, banner: true,
         title: ["ถึงรอบตรวจและออกบิล", "Time to check and issue bills"],
         detail: [`บิลร่าง ${r.draft_bills} ใบ รอตรวจ`, `${r.draft_bills} draft bill(s) to check`],
       });

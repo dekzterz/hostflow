@@ -9,6 +9,7 @@ import { dueState, fmtDue } from "@/lib/alerts";
 import { Icon, type IconName } from "@/components/Icon";
 import { getPropertyImages } from "@/lib/images";
 import { AlertCard as Alert } from "@/components/AlertCard";
+import { cycleMonth } from "@/lib/cycle";
 
 type Overview = {
   rooms: { total: number; daily: number; monthly: number; occupied_today: number; monthly_occupied: number; daily_occupied: number };
@@ -29,6 +30,7 @@ export default async function Overview() {
   const { t, lang } = await getT();
   const prop = properties[0];
   const today = todayInBangkok();
+  const cycle = await cycleMonth(supabase, prop.property_id, today);
 
   const [imgs, alerts, { data: board }, { data: levels }, { data: items }] = await Promise.all([
     getPropertyImages(supabase, prop.property_id),
@@ -44,7 +46,7 @@ export default async function Overview() {
     : { data: null };
   const o = ov as Overview | null;
   // monthly cycle: read meters (day 24) → check and issue bills (25) → payment due (5)
-  const { data: rd } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${today.slice(0, 7)}-01`, p_kind: "electric" });
+  const { data: rd } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${cycle}-01`, p_kind: "electric" });
   const round = rd ? normalizeRound(rd as Record<string, unknown>) : null;
   const meterLeft = round ? round.required - round.done : 0;
   const rows = (board ?? []) as BoardRow[];
@@ -62,7 +64,7 @@ export default async function Overview() {
     ? ([
         o.todo.slips > 0 && { href: "/monthly/slips", icon: "card", tone: "warn", text: t(`สลิปรอตรวจ ${o.todo.slips} รายการ`, `${o.todo.slips} slip(s) to check`) },
         o.todo.checkins > 0 && { href: "/tm30", icon: "idcard", tone: "warn", text: t(`ข้อมูลเช็กอินออนไลน์รอตรวจ ${o.todo.checkins} รายการ`, `${o.todo.checkins} online check-in(s) to review`) },
-        o.drafts > 0 && { href: `/monthly/bills?month=${today.slice(0, 7)}`, icon: "bill", tone: "info", text: t(`บิลร่างยังไม่ออก ${o.drafts} ใบ`, `${o.drafts} draft bill(s) not issued`) },
+        o.drafts > 0 && { href: `/monthly/bills?month=${cycle}`, icon: "bill", tone: "info", text: t(`บิลร่างยังไม่ออก ${o.drafts} ใบ`, `${o.drafts} draft bill(s) not issued`) },
         o.todo.leases_ending > 0 && { href: "/monthly", icon: "calendar", tone: "info", text: t(`สัญญาจะหมด/ย้ายออกใน 30 วัน ${o.todo.leases_ending} ห้อง`, `${o.todo.leases_ending} lease(s) ending within 30 days`) },
       ] as (Todo | false)[]).filter((x): x is Todo => !!x)
     : [];

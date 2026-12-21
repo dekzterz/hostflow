@@ -125,8 +125,9 @@ try {
   ok(Number(bills[0].total) === 3500, "bill = rent 3,000 + electric 50 units × 8 + water 100 = 3,500", `${bills[0].total} | ${tx.slice(0, 300)}`);
   await page.getByRole("button", { name: "ออกบิล (ได้เลขที่ แก้ไม่ได้อีก)" }).click();
   await okUrl();
-  const issued = (await sb.from("invoices").select("invoice_no,status").eq("id", billId).single()).data;
+  const issued = (await sb.from("invoices").select("invoice_no,status,period_month,due_date").eq("id", billId).single()).data;
   ok(issued.status === "issued" && /^INV\d{4}-\d{4}$/.test(issued.invoice_no), "issued bill gets a number", JSON.stringify(issued));
+  ok(issued.due_date === issued.period_month.slice(0, 8) + "05", "Excel cycle: the bill for month M is due on the 5th of month M", JSON.stringify(issued));
   await shot("p2a-04-bill");
   await page.goto(BASE + `/doc/invoice/${billId}`);
   tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");

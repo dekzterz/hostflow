@@ -7,6 +7,7 @@ import { Notice } from "@/components/Notice";
 import { monthName, shiftMonth } from "@/lib/rent";
 import { FLAG_TEXT, GROUPS, STATE_TEXT, billingReady, groupOf, nextRoom, normalizeRound } from "@/lib/meter";
 import { generateBillsAction } from "../../actions";
+import { cycleMonth, pickMonth } from "@/lib/cycle";
 
 /** Monthly walk-round on the phone: progress, rooms still to read, then the draft bills. */
 export default async function MeterRound({ searchParams }: PageProps<"/monthly/meters/round">) {
@@ -15,7 +16,8 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
   const { t, lang } = await getT();
   const prop = properties[0];
   const today = todayInBangkok();
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) && sp.month <= today.slice(0, 7) ? sp.month : today.slice(0, 7);
+  const cycle = await cycleMonth(supabase, prop.property_id, today);
+  const month = pickMonth(sp.month, cycle, cycle);
   const { data, error } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${month}-01`, p_kind: "electric" });
   if (error || !data) return <p className="err">{error?.message ?? "error"}</p>;
   const r = normalizeRound(data as Record<string, unknown>);
@@ -27,8 +29,9 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
   const flagged = r.rooms.filter((x) => x.flag);
   const canBill = can(prop, "finance_edit") && (!r.billing_from || month >= r.billing_from);
   const totalAmount = r.rooms.reduce((s, x) => s + (x.amount ?? 0), 0);
+  // Excel cycle: the bill for this month is read and issued in the month before, and due in this month
   const m = Number(month.slice(5));
-  const dueMonth = shiftMonth(month, 1);
+  const pm = Number(shiftMonth(month, -1).slice(5));
 
   return (
     <div className="space-y-4">
@@ -41,7 +44,7 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
       <nav className="flex items-center justify-between rounded-xl bg-soft p-1">
         <Link href={`/monthly/meters/round?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
         <span className="font-semibold">{monthName(month, lang)}</span>
-        {month < today.slice(0, 7) ? <Link href={`/monthly/meters/round?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
+        {month < cycle ? <Link href={`/monthly/meters/round?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
       </nav>
 
       <section className="card space-y-2">
@@ -61,8 +64,8 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
         </div>
         {r.needs_opening > 0 && <p className="rounded-xl bg-warn-bg p-2 text-xs text-warn">{t(`รอบันทึกเลขตั้งต้น ${r.needs_opening} ห้อง: เลขแรกที่จดจะเป็นเลขตั้งต้น ระบบไม่สร้างตัวเลขเอง`, `${r.needs_opening} room(s) need an opening number: the first number read becomes the opening number (nothing is made up)`)}</p>}
         <p className="text-xs text-mute">
-          {t(`รอบเดือนนี้: จดวันที่ ${r.read_day}/${m} · ตรวจและออกบิลวันที่ ${r.bill_day}/${m} · ครบกำหนดชำระ ${r.due_day}/${Number(dueMonth.slice(5))}`,
-             `This cycle: read on ${r.read_day}/${m} · check and issue bills on ${r.bill_day}/${m} · due ${r.due_day}/${Number(dueMonth.slice(5))}`)}
+          {t(`บิลเดือน${monthName(month, lang)}: จดวันที่ ${r.read_day}/${pm} · ตรวจและออกบิลวันที่ ${r.bill_day}/${pm} · ครบกำหนดชำระ ${r.due_day}/${m}`,
+             `Bills for ${monthName(month, lang)}: read on ${r.read_day}/${pm} · check and issue bills on ${r.bill_day}/${pm} · due ${r.due_day}/${m}`)}
         </p>
         {next ? (
           <Link href={`/monthly/meters/round/${next.room_id}?month=${month}`} className="btn-primary block w-full py-4 text-center text-base">
