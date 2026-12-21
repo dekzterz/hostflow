@@ -15,7 +15,7 @@ export default async function Purchase() {
   if (!opening?.length) redirect("/stock/count");
   const items = await stockItems(supabase, prop.property_id);
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/stock" className="text-sm text-sage">← {t("สต๊อก", "Stock")}</Link>
       <h1 className="text-2xl font-semibold">{t("รับของเข้า", "Receive goods")}</h1>
       <p className="text-sm text-mute">{t("กรอก 1 ใบเสร็จต่อครั้ง ระบบเพิ่มสต๊อก คำนวณต้นทุนเฉลี่ย และลงรายจ่ายให้ 1 รายการ ถ้ากดบันทึกซ้ำจะไม่ซ้ำ", "One receipt at a time: adds stock, updates average cost, records one expense. Pressing save twice never doubles it.")}</p>

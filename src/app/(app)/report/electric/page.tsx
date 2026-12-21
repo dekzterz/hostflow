@@ -46,7 +46,7 @@ export default async function ElectricPage({ searchParams }: PageProps<"/report/
   const G: [keyof Overview["groups"], string, string][] = [["monthly", "ห้องเช่ารายเดือน", "Monthly rentals"], ["daily", "ห้องรายวัน / Airbnb", "Daily / Airbnb"], ["storage", "ห้องเก็บของ", "Storage"]];
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/report" className="text-sm text-sage">← {t("รายงาน", "Reports")}</Link>
       <h1 className="text-2xl font-semibold"><Icon name="bolt" className="inline size-[1.1em] align-[-0.15em]" /> {t("ภาพรวมค่าไฟทั้งอาคาร", "Building electricity")}</h1>
       <Notice sp={sp} lang={lang} />

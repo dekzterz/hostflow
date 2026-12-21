@@ -11,14 +11,14 @@ type View = "card" | "floor" | "table";
 const STATUS: Record<RoomStatus, { th: string; en: string; tone: string }> = {
   off: { th: "ปิดใช้งาน", en: "Switched off", tone: "bg-soft text-mute" },
   vacant: { th: "ว่าง", en: "Vacant", tone: "bg-soft text-mute" },
-  overdue: { th: "ค้างชำระเกินกำหนด", en: "Overdue", tone: "bg-bad/15 text-bad" },
-  review: { th: "สลิปรอตรวจ", en: "Slip to check", tone: "bg-warn/15 text-warn" },
-  due: { th: "รอชำระ", en: "Awaiting payment", tone: "bg-warn/15 text-warn" },
+  overdue: { th: "ค้างชำระเกินกำหนด", en: "Overdue", tone: "bg-bad-bg text-bad" },
+  review: { th: "สลิปรอตรวจ", en: "Slip to check", tone: "bg-warn-bg text-warn" },
+  due: { th: "รอชำระ", en: "Awaiting payment", tone: "bg-warn-bg text-warn" },
   nometer: { th: "ยังไม่จดมิเตอร์", en: "Meter not read", tone: "bg-sage2 text-sage" },
-  clear: { th: "เรียบร้อย", en: "All clear", tone: "bg-ok/15 text-ok" },
+  clear: { th: "เรียบร้อย", en: "All clear", tone: "bg-ok-bg text-ok" },
   arrive: { th: "เข้าพักวันนี้", en: "Arriving today", tone: "bg-sage2 text-sage" },
-  depart: { th: "ออกวันนี้", en: "Leaving today", tone: "bg-warn/15 text-warn" },
-  inhouse: { th: "มีแขกพัก", en: "Guest staying", tone: "bg-ok/15 text-ok" },
+  depart: { th: "ออกวันนี้", en: "Leaving today", tone: "bg-warn-bg text-warn" },
+  inhouse: { th: "มีแขกพัก", en: "Guest staying", tone: "bg-ok-bg text-ok" },
   free: { th: "ว่างวันนี้", en: "Free today", tone: "bg-soft text-mute" },
   store: { th: "ห้องเก็บของ", en: "Storage", tone: "bg-soft text-mute" },
 };
@@ -103,7 +103,7 @@ export function RoomsBoard({ rooms, lang, month, money, perms, start = "all" }: 
         <div role="group" aria-label={en ? "View" : "มุมมอง"} className="flex rounded-xl border border-line bg-panel p-1 text-sm">
           {(["card", "floor", "table"] as View[]).map((v) => (
             <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
-              className={`min-h-9 rounded-lg px-3 ${v === "table" ? "hidden lg:block" : ""} ${view === v ? "bg-sage text-sage-ink" : "text-mute hover:bg-soft"}`}>
+              className={`min-h-9 rounded-lg px-3 ${v === "table" ? "hidden lg:block" : ""} ${view === v ? "bg-sage text-sage-ink" : "text-mute hover:bg-hover"}`}>
               {v === "card" ? (en ? "Cards" : "การ์ด") : v === "floor" ? (en ? "By floor" : "ตามชั้น") : en ? "Table" : "ตาราง"}
             </button>
           ))}
@@ -113,7 +113,7 @@ export function RoomsBoard({ rooms, lang, month, money, perms, start = "all" }: 
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label={en ? "Filter" : "ตัวกรอง"}>
         {FILTERS.filter((f) => f === "all" || counts[f] > 0 || filter === f).map((f) => (
           <button key={f} type="button" onClick={() => setFilter(f)} aria-pressed={filter === f}
-            className={`min-h-9 shrink-0 rounded-full border px-3 text-sm ${filter === f ? "border-sage bg-sage text-sage-ink" : "border-line bg-panel text-ink hover:bg-soft"}`}>
+            className={`min-h-9 shrink-0 rounded-full border px-3 text-sm ${filter === f ? "border-sage bg-sage text-sage-ink" : "border-line bg-panel text-ink hover:bg-hover"}`}>
             {tx(FILTER_TEXT[f])} <span className="opacity-70">{counts[f]}</span>
           </button>
         ))}
@@ -164,7 +164,7 @@ export function RoomsBoard({ rooms, lang, month, money, perms, start = "all" }: 
                           <Icon name={a.icon} className="size-4" />
                         </Link>
                       ))}
-                      <button type="button" onClick={() => setOpen(r.id)} aria-label={`${en ? "More for room" : "เพิ่มเติม ห้อง"} ${r.code}`} className="grid size-9 place-items-center rounded-lg text-mute hover:bg-soft">
+                      <button type="button" onClick={() => setOpen(r.id)} aria-label={`${en ? "More for room" : "เพิ่มเติม ห้อง"} ${r.code}`} className="grid size-9 place-items-center rounded-lg text-mute hover:bg-hover">
                         <Icon name="chevron" className="size-4" />
                       </button>
                     </div>

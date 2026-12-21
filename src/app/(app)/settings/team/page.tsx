@@ -51,7 +51,7 @@ export default async function Team({ searchParams }: PageProps<"/settings/team">
   );
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/settings" className="text-sm text-sage">← {t("ตั้งค่า", "Settings")}</Link>
       <h1 className="text-2xl font-semibold">{t("ทีมและสิทธิ์", "Team and permissions")}</h1>
       <Notice sp={sp} lang={lang} />
@@ -60,7 +60,7 @@ export default async function Team({ searchParams }: PageProps<"/settings/team">
         <section key={m.user_id} className="card space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="truncate font-medium">{m.email}</span>
-            <span className="rounded-full bg-sage2 px-2 py-0.5 text-xs">{m.role === "owner" ? "Owner" : m.role === "admin" ? "Admin" : "Housekeeping"}</span>
+            <span className="rounded-full bg-sage2 px-2 py-0.5 text-xs">{m.role === "owner" ? t("เจ้าของที่พัก", "Owner") : m.role === "admin" ? t("ผู้ดูแลระบบ", "Admin") : t("แม่บ้าน", "Housekeeping")}</span>
           </div>
           {m.role !== "owner" && m.user_id !== userId && (
             <>

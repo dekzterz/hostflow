@@ -16,7 +16,7 @@ export default async function Count() {
   ]);
   const isOpening = !opening?.length;
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/stock" className="text-sm text-sage">← {t("สต๊อก", "Stock")}</Link>
       <h1 className="text-2xl font-semibold">{isOpening ? t("นับสต๊อกตั้งต้น", "Opening stock count") : t("นับสต๊อก", "Stock count")}</h1>
       <p className="text-sm text-mute">

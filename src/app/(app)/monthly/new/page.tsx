@@ -20,7 +20,7 @@ export default async function NewLease({ searchParams }: PageProps<"/monthly/new
   const room = (rooms ?? []).find((r) => r.id === roomId);
 
   return (
-    <form action={createLeaseAction} className="space-y-4">
+    <form action={createLeaseAction} className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
       <h1 className="text-2xl font-semibold">{t("ผู้เช่าใหม่ (ย้ายเข้า)", "New tenant (move in)")}</h1>
       <Notice sp={sp} lang={lang} />

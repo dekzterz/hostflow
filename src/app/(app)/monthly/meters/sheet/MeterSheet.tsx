@@ -127,7 +127,7 @@ export function MeterSheet({ rooms, month, lang, limits }: { rooms: Row[]; month
         );
       })}
 
-      <div className="sticky bottom-20 z-10 lg:bottom-2 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel/95 p-3 backdrop-blur">
+      <div className="sticky bottom-20 z-10 lg:bottom-2 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
         <span className="text-sm text-mute">
           {en ? `${pendingRows.length} room(s) to save` : `รอบันทึก ${pendingRows.length} ห้อง`}
           {blockers.length > 0 && <b className="ml-2 text-bad">{en ? `Fix ${blockers.length} red row(s) first` : `แก้แถวสีแดง ${blockers.length} แถวก่อน`}</b>}

@@ -50,11 +50,11 @@ export default async function Report({ searchParams }: PageProps<"/report">) {
             <span className="text-mute">{mn(m.month)}</span>
             <span className="space-y-0.5">
               <span className="block h-2.5 rounded bg-sage" style={{ width: `${(inc(m) / max) * 100}%` }} title={`${t("รายได้", "Income")} ${fmtMoney(inc(m))}`} />
-              <span className="block h-2.5 rounded bg-warn/70" style={{ width: `${(n(m.expenses) / max) * 100}%` }} title={`${t("ค่าใช้จ่าย", "Expenses")} ${fmtMoney(m.expenses)}`} />
+              <span className="block h-2.5 rounded bg-warn" style={{ width: `${(n(m.expenses) / max) * 100}%` }} title={`${t("ค่าใช้จ่าย", "Expenses")} ${fmtMoney(m.expenses)}`} />
             </span>
           </div>
         ))}
-        <p className="flex gap-3 pt-1 text-mute"><span><span className="mr-1 inline-block size-2.5 rounded bg-sage" />{t("รายได้", "Income")}</span><span><span className="mr-1 inline-block size-2.5 rounded bg-warn/70" />{t("ค่าใช้จ่าย", "Expenses")}</span></p>
+        <p className="flex gap-3 pt-1 text-mute"><span><span className="mr-1 inline-block size-2.5 rounded bg-sage" />{t("รายได้", "Income")}</span><span><span className="mr-1 inline-block size-2.5 rounded bg-warn" />{t("ค่าใช้จ่าย", "Expenses")}</span></p>
       </section>
 
       <div className="card overflow-x-auto p-0">

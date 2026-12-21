@@ -21,7 +21,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push(m.text()); });
-const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
+const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true, caret: "initial" });
 const main = async (p = page) => (await p.locator("main").innerText()).replace(/\s+/g, " ");
 
 await page.goto(BASE + "/login");

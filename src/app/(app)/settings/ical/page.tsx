@@ -22,7 +22,7 @@ export default async function IcalSettings({ searchParams }: PageProps<"/setting
   const when = (v: string) => new Date(v).toLocaleString(lang === "en" ? "en-GB" : "th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/settings" className="text-sm text-sage">← {t("ตั้งค่า", "Settings")}</Link>
       <h1 className="text-2xl font-semibold">Airbnb iCal</h1>
       <div className="card space-y-1 text-sm text-mute">

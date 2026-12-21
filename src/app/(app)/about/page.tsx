@@ -23,7 +23,7 @@ export default async function AboutPage() {
           ["/settings", "settings", t("ตั้งค่า ภาษา ธีม และขนาดตัวอักษร", "Settings, language, theme and text size")],
           ["/more", "menu", t("เมนูทั้งหมด", "All menus")],
         ].map(([href, icon, label]) => (
-          <Link key={href} href={href} className="flex min-h-14 items-center gap-3 px-4 hover:bg-soft">
+          <Link key={href} href={href} className="flex min-h-14 items-center gap-3 px-4 hover:bg-hover">
             <Icon name={icon as "settings" | "menu"} className="size-6 text-mute" />
             <span className="flex-1">{label}</span>
             <Icon name="chevron" className="size-5 text-mute" />

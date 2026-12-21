@@ -25,7 +25,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/import">)
   const st = (v: string) => v === "committed" ? t("นำเข้าแล้ว", "Imported") : v === "discarded" ? t("ยกเลิก", "Discarded") : t("รอตรวจ", "Preview");
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/more" className="text-sm text-sage">← {t("เมนู", "Menu")}</Link>
       <h1 className="text-2xl font-semibold">{t("นำเข้าข้อมูลจากระบบเดิม", "Import from the old system")}</h1>
       <Notice sp={sp} lang={lang} />

@@ -17,7 +17,7 @@ export default async function History() {
     .eq("property_id", prop.property_id).order("id", { ascending: false }).limit(150);
   const rows = (data ?? []) as unknown as { id: number; type: string; qty: number; created_at: string; note: string | null; inventory_items: { name_th: string; name_en: string | null; unit_th: string; unit_en: string | null } }[];
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/stock" className="text-sm text-sage">← {t("สต๊อก", "Stock")}</Link>
       <h1 className="text-2xl font-semibold">{t("ประวัติสต๊อก", "Stock history")}</h1>
       <p className="text-sm text-mute">{t("ทุกรายการเข้า-ออกถูกบันทึกถาวร แก้หรือลบย้อนหลังไม่ได้ การแก้ไขทำโดยเพิ่มรายการใหม่", "Every movement is permanent; corrections are new entries, never edits.")}</p>

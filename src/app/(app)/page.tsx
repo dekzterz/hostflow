@@ -69,27 +69,30 @@ export default async function Home() {
   const prepLeft = arrivals.filter((r) => !r.prepared).length;
   const glance: { href: string; icon: IconName; label: string; value: string; n: number }[] = [
     ...(round && round.required > 0
-      ? [{ href: "/rooms?f=nometer", icon: "bolt" as IconName, label: t("ห้องที่ยังไม่จดมิเตอร์", "Rooms not metered"), value: `${meterLeft}`, n: meterLeft }]
+      ? [{ href: "/rooms?f=nometer", icon: "bolt" as IconName, label: t("ยังไม่จดมิเตอร์", "Not metered"), value: `${meterLeft}`, n: meterLeft }]
       : []),
-    { href: "/calendar", icon: "bed", label: t("Airbnb เข้า / ออก วันนี้", "Airbnb in / out today"), value: `${arrivals.length} / ${departures.length}`, n: arrivals.length + departures.length },
+    { href: "/calendar", icon: "bed", label: t("เข้า / ออก วันนี้", "In / out today"), value: `${arrivals.length} / ${departures.length}`, n: arrivals.length + departures.length },
     { href: "/work", icon: "sparkle", label: t("งานแม่บ้านวันนี้", "Housekeeping today"), value: `${prepLeft + departures.length}`, n: prepLeft + departures.length },
-    ...(o ? [{ href: "/monthly", icon: "calendar" as IconName, label: t("สัญญาใกล้หมด (30 วัน)", "Leases ending (30 days)"), value: `${o.todo.leases_ending}`, n: o.todo.leases_ending }] : []),
+    ...(o ? [{ href: "/monthly", icon: "calendar" as IconName, label: t("สัญญาใกล้หมด", "Leases ending"), value: `${o.todo.leases_ending}`, n: o.todo.leases_ending }] : []),
   ];
 
   return (
     <div className="space-y-5">
-      <header className="space-y-3">
+      {/* The cover photo is shown as it is: no dark overlay and no text on top (photos often carry the name already). */}
+      <header className="space-y-4">
         {imgs.cover && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={imgs.cover} alt="" className="aspect-[16/6] w-full rounded-xl border border-line object-cover lg:aspect-[16/4]" />
+          <img src={imgs.cover} alt={t("รูปหน้าปกของที่พัก", "Property cover photo")}
+            className="aspect-[16/9] w-full rounded-2xl border border-line object-cover shadow-sm sm:aspect-[16/7] lg:aspect-[16/5]" />
         )}
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h1 className="text-2xl font-semibold">{t("ภาพรวม", "Overview")}</h1>
-            <p className="text-sm text-mute">{dateLabel} · {prop.name}</p>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-sage">{t("ยินดีต้อนรับกลับ", "Welcome back")}</p>
+            <h1 className="text-2xl font-semibold tracking-tight">{t("ภาพรวม", "Overview")}</h1>
+            <p className="text-sm text-mute">{dateLabel}{!imgs.cover && <> · {prop.name}</>}</p>
           </div>
           {!imgs.cover && canImages && (
-            <Link href="/settings/images" className="inline-flex items-center gap-1 text-sm text-sage"><Icon name="image" className="size-4" />{t("ใส่รูปหน้าปกของที่พัก", "Add a cover photo")} ›</Link>
+            <Link href="/settings/images" className="link inline-flex items-center gap-1 text-sm"><Icon name="image" className="size-4" />{t("ใส่รูปหน้าปกของที่พัก", "Add a cover photo")} ›</Link>
           )}
         </div>
       </header>
@@ -111,7 +114,7 @@ export default async function Home() {
           <Link key={g.href} href={g.href} className="card flex items-center gap-3 p-3 transition hover:border-sage">
             <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${g.n > 0 ? "hero" : "bg-soft text-mute"}`}><Icon name={g.icon} className="size-5" /></span>
             <span className="min-w-0">
-              <span className="block truncate text-xs text-mute">{g.label}</span>
+              <span className="block text-xs leading-snug text-mute">{g.label}</span>
               <span className="block text-2xl font-semibold leading-tight">{g.value}</span>
             </span>
           </Link>
@@ -243,13 +246,13 @@ const TONE = {
 /** A tappable alert: colour, icon and words together, so it never relies on colour or sound alone. */
 function Alert({ href, tone, icon, title, detail }: { href: string; tone: keyof typeof TONE; icon: IconName; title: string; detail: string }) {
   return (
-    <Link href={href} role={tone === "bad" ? "alert" : undefined} className={`flex items-center gap-3 rounded-xl border-[1.5px] p-3.5 ${TONE[tone]}`}>
+    <Link href={href} role={tone === "bad" ? "alert" : undefined} className={`group flex items-center gap-3 rounded-xl border-[1.5px] p-3.5 shadow-sm transition-shadow hover:shadow-md ${TONE[tone]}`}>
       <Icon name={icon} className="size-6 shrink-0" />
       <span className="min-w-0 flex-1">
         <b className="block text-sm">{title}</b>
         <span className="block text-sm opacity-95">{detail}</span>
       </span>
-      <span aria-hidden>›</span>
+      <span aria-hidden className="transition-transform group-hover:translate-x-0.5">›</span>
     </Link>
   );
 }

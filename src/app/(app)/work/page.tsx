@@ -21,7 +21,7 @@ export default async function Work({ searchParams }: PageProps<"/work">) {
   const day = (d: string) => (d === today ? t("วันนี้", "Today") : d === addDays(today, 1) ? t("พรุ่งนี้", "Tomorrow") : fmtDate(d, lang, { weekday: "short", day: "numeric", month: "short" }));
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <h1 className="text-2xl font-semibold">{t("งานวันนี้", "Today's work")}</h1>
       <Notice sp={sp} lang={lang} />
 

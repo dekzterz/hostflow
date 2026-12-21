@@ -22,7 +22,7 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
   const pay = (p?.pay_to ?? []) as { bank: string; account_name: string; account_no: string }[];
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
       <h1 className="text-2xl font-semibold">{t("ตั้งค่าบิลและห้อง", "Billing and rooms")}</h1>
       <Notice sp={sp} lang={lang} />

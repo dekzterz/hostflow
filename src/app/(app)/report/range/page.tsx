@@ -58,7 +58,7 @@ export default async function RangeReportPage({ searchParams }: PageProps<"/repo
         <div className="col-span-2 flex flex-wrap gap-1.5 sm:col-span-4">
           {quick.map((q) => (
             <Link key={q.key} href={`/report/range?${new URLSearchParams({ from: q.from, to: q.to, group: q.group })}`}
-              className={`rounded-full px-3 py-1 text-xs ${q.from === from && q.to === to ? "bg-sage text-white" : "bg-soft"}`}>{lang === "en" ? q.en : q.th}</Link>
+              className={`inline-flex min-h-9 items-center rounded-full border px-3 text-sm transition-colors ${q.from === from && q.to === to ? "border-sage bg-sage font-semibold text-sage-ink" : "border-line bg-panel hover:bg-hover"}`} aria-current={q.from === from && q.to === to ? "page" : undefined}>{lang === "en" ? q.en : q.th}</Link>
           ))}
         </div>
       </form>

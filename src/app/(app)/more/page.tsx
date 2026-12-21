@@ -31,7 +31,7 @@ export default async function More() {
     ] },
   ];
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <h1 className="text-2xl font-semibold">{t("เมนู", "Menu")}</h1>
       {groups.map((g) => {
         const items = g.items.filter((i) => i.show);

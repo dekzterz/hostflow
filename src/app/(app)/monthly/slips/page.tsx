@@ -26,7 +26,7 @@ export default async function Slips({ searchParams }: PageProps<"/monthly/slips"
   const done = (slips ?? []).filter((s) => s.status !== "pending");
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
       <h1 className="text-2xl font-semibold">{t("สลิปรอตรวจ", "Slips to check")} ({pending.length})</h1>
       <Notice sp={sp} lang={lang} />

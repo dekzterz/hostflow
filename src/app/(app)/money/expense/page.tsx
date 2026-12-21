@@ -14,7 +14,7 @@ export default async function NewExpense({ searchParams }: PageProps<"/money/exp
   const today = todayInBangkok();
   const { data: rooms } = await supabase.from("rooms").select("id,code,rental_mode").eq("property_id", properties[0].property_id).order("code");
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/money" className="text-sm text-sage">← {t("การเงิน", "Money")}</Link>
       <h1 className="text-2xl font-semibold">{t("บันทึกค่าใช้จ่าย", "Record an expense")}</h1>
       <p className="text-sm text-mute">{t("ของที่ซื้อเข้าสต๊อก (Welcome Set) ให้บันทึกที่ สต๊อก → รับของเข้า ระบบจะลงค่าใช้จ่ายให้เอง ไม่ต้องบันทึกซ้ำที่นี่", "Stock purchases (Welcome Set) go in Stock → Receive goods; the expense is added automatically.")}</p>

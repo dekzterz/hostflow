@@ -25,7 +25,7 @@ export default async function ImageSettings({ searchParams }: PageProps<"/settin
   );
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/settings" className="text-sm text-sage">← {t("ตั้งค่า", "Settings")}</Link>
       <h1 className="text-2xl font-semibold">{t("รูปและโลโก้", "Pictures and logo")}</h1>
       <p className="text-sm text-mute">{t(

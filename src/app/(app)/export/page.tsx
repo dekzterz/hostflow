@@ -19,7 +19,7 @@ export default async function ExportPage() {
     [`/money/export?kind=expenses&month=${month}`, t("ค่าใช้จ่ายเดือนนี้", "Expenses this month"), t("จากหน้าการเงินเดิม", "From the Money page")],
   ];
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/more" className="text-sm text-sage">← {t("เมนู", "Menu")}</Link>
       <h1 className="text-2xl font-semibold">{t("ส่งออกและสำรองข้อมูล", "Export and backup")}</h1>
       <p className="rounded-xl bg-soft p-3 text-sm">{t("ไฟล์ CSV เปิดด้วย Excel หรือ Google Sheets ได้ มีแค่ตัวเลข วันที่ และเลขห้อง ไม่มีชื่อ เบอร์โทร หรือเลขบัตรของแขก/ผู้เช่า",

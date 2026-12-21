@@ -19,7 +19,7 @@ export default async function Settings() {
   ]);
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <h1 className="text-2xl font-semibold">{t("ตั้งค่า", "Settings")}</h1>
 
       <section className="card space-y-3">

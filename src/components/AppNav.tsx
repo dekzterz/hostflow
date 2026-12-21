@@ -23,7 +23,7 @@ export function SideNav({ groups, footer }: { groups: NavGroup[]; footer: NavLin
     return (
       <li key={i.href}>
         <Link href={i.href} aria-current={on ? "page" : undefined}
-          className={`flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm ${on ? "bg-sage2 font-semibold text-sage" : "text-ink hover:bg-soft"}`}>
+          className={`flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm ${on ? "bg-sage2 font-semibold text-sage shadow-[inset_3px_0_0_var(--sage)]" : "nav-item text-ink"}`}>
           <Icon name={i.icon} className="size-5 shrink-0" />
           {i.label}
         </Link>
@@ -53,8 +53,8 @@ export function BottomNav({ items, centre }: { items: NavLink[]; centre?: NavLin
     return (
       <li key={i.href} className="flex-1">
         <Link href={i.href} aria-current={on ? "page" : undefined}
-          className={`flex min-h-14 flex-col items-center justify-center text-xs ${on ? "font-semibold text-sage" : "text-mute"}`}>
-          <Icon name={i.icon} className="mb-0.5 size-6" />
+          className={`group flex min-h-14 flex-col items-center justify-center text-xs ${on ? "font-semibold text-sage" : "text-mute hover:text-ink"}`}>
+          <span className={`mb-0.5 grid h-7 w-12 place-items-center rounded-full transition-colors ${on ? "bg-sage2" : "group-hover:bg-hover"}`}><Icon name={i.icon} className="size-5" /></span>
           {i.label}
         </Link>
       </li>

@@ -27,7 +27,7 @@ const watch = (p) => {
   p.on("console", (m) => { if (m.type() === "error" && !/404|Failed to load resource/.test(m.text())) errors.push(m.text()); });
 };
 watch(page);
-const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
+const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true, caret: "initial" });
 const okUrl = (p = page) => p.waitForURL(/[?&]ok=1/, { timeout: 15000 });
 const text = async (p = page) => (await p.locator("main").innerText()).replace(/\s+/g, " ");
 
@@ -46,7 +46,7 @@ try {
   const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
   await sb.auth.signInWithPassword(owner);
   const propId = (await sb.rpc("my_properties")).data[0].property_id;
-  ok(await page.getByRole("link", { name: "รายเดือน" }).isVisible(), "bottom menu has Daily / Monthly / Calendar / Menu");
+  ok(await page.locator('nav[aria-label="Main"]').getByRole("link", { name: "จดมิเตอร์" }).isVisible(), "bottom menu has Overview / Rooms / Meters / Bills / Menu");
 
   // ---------- 1. import rooms: preview, reconcile, commit ----------
   const csv = "code,rental_mode,monthly_rent,floor\nT01,monthly,3000,1\nT02,monthly,3500,1\nT03,daily,,2\nT01,monthly,3000,1\n";
@@ -85,6 +85,7 @@ try {
   await page.fill("#start_date", month1);
   await page.fill("#monthly_rent", "3000");
   await page.fill("#deposit_amount", "3000");
+  await page.fill("#occupants", "1");
   await page.fill("#full_name", "ผู้เช่าทดสอบ (จำลอง)");
   await page.fill("#nationality", "MMR");
   await page.fill("#read_electric", "100");
@@ -270,7 +271,7 @@ try {
   await hp.fill("#email", helper.email); await hp.fill("#password", helper.password);
   await hp.click("button.btn-primary");
   await hp.waitForURL(BASE + "/", { timeout: 15000 });
-  ok(await hp.getByRole("link", { name: "งาน" }).isVisible() && await hp.getByRole("link", { name: "รายเดือน" }).count() === 0, "housekeeping menu shows Work, not Monthly");
+  ok(await hp.locator(`a[href="/work"]`).count() > 0 && await hp.locator(`nav a[href="/monthly"]`).count() === 0, "housekeeping menu shows Work, not Monthly");
   await hp.goto(BASE + "/import");
   ok((await hp.locator("main").innerText()).includes("เฉพาะเจ้าของ"), "housekeeping is blocked from the import page");
 } catch (e) {

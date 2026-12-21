@@ -28,7 +28,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   const imgs = await getPropertyImages(supabase, prop.property_id);
   const logo = logoFor(imgs, lang);
-  const role = prop.role === "owner" ? "Owner" : prop.role === "admin" ? "Admin" : "Housekeeping";
+  const role = prop.role === "owner" ? t("เจ้าของที่พัก", "Owner") : prop.role === "admin" ? t("ผู้ดูแลระบบ", "Admin") : t("แม่บ้าน", "Housekeeping");
   const show = <T,>(cond: boolean, v: T) => (cond ? [v] : []);
   const monthly = can(prop, "guests") || can(prop, "finance_view");
   const finance = can(prop, "finance_view");
@@ -69,7 +69,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   const propBadge = logo ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={logo} alt={prop.name} className="h-10 w-auto max-w-40 rounded-lg bg-white object-contain px-1.5 py-1 ring-1 ring-line" />
+    <img src={logo} alt={prop.name} className="h-10 w-auto max-w-32 shrink-0 rounded-lg bg-white object-contain px-1.5 py-1 ring-1 ring-line" />
   ) : (
     <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-sage font-bold text-sage-ink">{prop.name.trim().replace(/^[เแโใไ]+/, "").charAt(0) || "H"}</span>
   );
@@ -77,9 +77,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex flex-1">
       {/* The sidebar always uses the dark (Midnight Navy) set of colours, in light and dark mode alike. */}
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[#0b1830] text-ink [color-scheme:dark] lg:flex">
+      <aside className="scheme-dark sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[#0b1830] text-ink lg:flex">
         <div className="px-5 pb-3 pt-5"><BrandName /></div>
-        <div className="mx-3 mb-4 flex items-center gap-3 rounded-xl bg-soft p-2.5">
+        <div className="mx-3 mb-4 flex items-center gap-3 rounded-xl border border-line bg-soft p-2.5">
           {propBadge}
           <div className="min-w-0 text-sm">
             <div className="truncate font-semibold">{prop.name}</div>
@@ -89,19 +89,23 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <SideNav groups={groups} footer={footer} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-panel/95 px-4 py-2.5 backdrop-blur lg:hidden">
-          {propBadge}
-          <div className="min-w-0">
-            {!logo && <div className="truncate font-semibold">{prop.name}</div>}
-            <div className="text-xs text-mute">{role}</div>
+        {/* One top bar for phone and computer: property on the left (phone), bell and settings on the right. */}
+        <header className="sticky top-0 z-10 border-b border-line bg-panel/90 backdrop-blur supports-[backdrop-filter]:bg-panel/80">
+          <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-3 px-4 lg:h-14 lg:px-8">
+            <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
+              {propBadge}
+              <div className="min-w-0 leading-tight">
+                {!logo && <div className="truncate text-sm font-semibold">{prop.name}</div>}
+                <div className="truncate text-xs text-mute">{role}</div>
+              </div>
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <Bell title={t("การแจ้งเตือน", "Notifications")} label={(n) => t(`ยังไม่อ่าน ${n} รายการ`, `${n} unread`)} />
+              <Link href="/settings" className="icon-btn" aria-label={t("ตั้งค่า", "Settings")} title={t("ตั้งค่า", "Settings")}><Icon name="settings" className="size-6" /></Link>
+            </div>
           </div>
-          <Bell className="ml-auto" title={t("การแจ้งเตือน", "Notifications")} label={(n) => t(`ยังไม่อ่าน ${n} รายการ`, `${n} unread`)} />
-          <Link href="/settings" className="grid size-11 place-items-center rounded-lg text-mute hover:bg-soft" aria-label={t("ตั้งค่า", "Settings")}><Icon name="settings" className="size-6" /></Link>
         </header>
-        <div className="hidden justify-end px-8 pt-4 lg:flex">
-          <Bell title={t("การแจ้งเตือน", "Notifications")} label={(n) => t(`ยังไม่อ่าน ${n} รายการ`, `${n} unread`)} />
-        </div>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-6 lg:pt-0">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-5 lg:px-8 lg:pb-8 lg:pt-6">{children}</main>
         <ProductFooter className="mx-auto hidden w-full max-w-7xl border-t border-line px-8 py-4 lg:block" />
       </div>
       <BottomNav items={bottom} centre={centre} />

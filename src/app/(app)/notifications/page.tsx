@@ -26,7 +26,7 @@ export default async function Notifications({ searchParams }: PageProps<"/notifi
   const unreadKeys = items.filter((x) => !x.read && !x.done).map((x) => x.key);
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold">{t("การแจ้งเตือน", "Notifications")}</h1>
