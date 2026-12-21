@@ -34,6 +34,16 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
   ]);
   const late = (lf ?? { mode: "off", rows: [] }) as { mode: string; rows: { invoice_id: string; invoice_no: string; room: string; due_date: string; days_late: number; balance: number; suggested: number }[] };
   const before = pr?.monthly_billing_from && `${month}-01` < pr.monthly_billing_from;
+  // Old bills from Excel (owner only): shown read-only for the month, never income, never money owed, never re-billed.
+  const owner = prop.role === "owner";
+  const { data: oldRows } = owner
+    ? await supabase.from("legacy_bills").select("id,room_code,period_month,rent,water,electric_amount,common_fee,total,occupied,status")
+        .eq("property_id", prop.property_id).order("period_month", { ascending: false }).order("room_code").limit(1000)
+    : { data: null };
+  const oldMonths = [...new Set((oldRows ?? []).map((r) => r.period_month.slice(0, 7)))];
+  const oldList = (oldRows ?? []).filter((r) => r.period_month.startsWith(month))
+    .sort((a, b) => a.room_code.localeCompare(b.room_code, "th", { numeric: true }));
+  const oldTotal = oldList.reduce((a, r) => a + Number(r.total ?? 0), 0);
 
   return (
     <div className="space-y-4">
@@ -52,11 +62,11 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
         <Link href={`/monthly/bills?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link>
       </nav>
 
-      <div className="grid grid-cols-3 gap-2 text-center text-sm">
+      {!(oldList.length > 0 && live.length === 0) && <div className="grid grid-cols-3 gap-2 text-center text-sm">
         <div className="card p-2"><div className="text-xs text-mute">{t("ออกแล้ว", "Issued")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.total)))}</b></div>
         <div className="card p-2"><div className="text-xs text-mute">{t("รับแล้ว", "Paid")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.paid)))}</b></div>
         <div className="card p-2 text-warn"><div className="text-xs text-mute">{t("ค้าง", "Owed")}</div><b>฿{fmtMoney(sum(issued, (b) => Number(b.total) - Number(b.paid)))}</b></div>
-      </div>
+      </div>}
       {issued.length > 0 && (
         <Link href={`/doc/invoices?month=${month}`} className="btn w-full gap-2"><Icon name="printer" className="size-4" />{t(`พิมพ์บิลทั้งหอ (${issued.length} ใบ)`, `Print all bills (${issued.length})`)}</Link>
       )}
@@ -64,6 +74,36 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
       {before && (
         <p className="rounded-xl bg-soft p-3 text-sm">{t(`เดือนนี้ออกบิลในระบบเดิมแล้ว HostFlow เริ่มออกบิลตั้งแต่ ${monthName(pr!.monthly_billing_from!.slice(0, 7), lang)} (ดูประวัติได้ที่ ประวัติบิลจาก Excel)`,
           `This month was billed in the old system. HostFlow bills from ${monthName(pr!.monthly_billing_from!.slice(0, 7), lang)} (see Bill history from Excel).`)}</p>
+      )}
+      {oldMonths.length > 0 && (
+        <nav className="flex flex-wrap gap-1.5 text-xs" aria-label={t("บิลเก่าจาก Excel", "Old bills from Excel")}>
+          <span className="py-1 text-mute">{t("บิลเก่า (Excel):", "Old bills (Excel):")}</span>
+          {[...oldMonths].reverse().map((m) => (
+            <Link key={m} href={`/monthly/bills?month=${m}`} aria-current={m === month ? "page" : undefined}
+              className={`rounded-full px-3 py-1 ${m === month ? "bg-sage text-sage-ink" : "bg-soft"}`}>{monthName(m, lang)}</Link>
+          ))}
+        </nav>
+      )}
+      {oldList.length > 0 && (
+        <section className="card space-y-2 text-sm" aria-label={t("บิลเก่าจาก Excel", "Old bills from Excel")}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">{t(`บิลจาก Excel · ${monthName(month, lang)}`, `Bills from Excel · ${monthName(month, lang)}`)}</h2>
+            <Link href={`/monthly/history?month=${month}`} className="text-sage underline">{t("ยืนยันสถานะ / ดูละเอียด", "Set status / details")}</Link>
+          </div>
+          <p className="rounded-lg bg-warn-bg px-2 py-1 text-xs text-warn">{t("ข้อมูลอ้างอิงจากระบบเดิม ดูอย่างเดียว ไม่นับเป็นรายรับหรือยอดค้าง และไม่ออกบิลซ้ำ",
+            "Reference from the old system: view only, never counted as income or money owed, never billed again.")}</p>
+          <div className="flex justify-between text-xs text-mute"><span>{oldList.length} {t("ห้อง", "rooms")}</span><b className="text-ink">{t("ยอดรวมในไฟล์", "File total")} ฿{fmtMoney(oldTotal)}</b></div>
+          <ul className="divide-y divide-line">
+            {oldList.map((r) => (
+              <li key={r.id} data-old-bill={r.room_code} className="flex items-center justify-between gap-2 py-1.5">
+                <span><b>{t("ห้อง", "Room")} {r.room_code}</b>{!r.occupied ? <span className="text-xs text-mute"> · {t("ไม่มีผู้เช่า", "no tenant")}</span> : null}
+                  <span className="block text-xs text-mute">{t("ห้อง", "Rent")} {r.rent ?? "-"} · {t("น้ำ", "Water")} {r.water ?? "-"} · {t("ไฟ", "Elec.")} {r.electric_amount ?? "-"} · {t("ส่วนกลาง", "Common")} {r.common_fee ?? "-"}</span></span>
+                <span className="text-right">{r.total !== null ? `฿${fmtMoney(r.total)}` : "-"}
+                  <span className="block text-xs text-mute">{({ unverified: t("ยังไม่ยืนยัน", "Unverified"), confirmed_paid: t("ชำระแล้ว", "Paid"), confirmed_unpaid: t("ยังค้าง", "Unpaid"), ignored: t("ไม่ใช้", "Ignored") } as Record<string, string>)[r.status] ?? r.status}</span></span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {late.mode === "suggest" && late.rows.length > 0 && (
         <section className="card space-y-1 text-sm">
