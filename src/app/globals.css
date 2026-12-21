@@ -1,32 +1,39 @@
 @import "tailwindcss";
 
-/* HostFlow "Modern Riverside SaaS" palette (approved 21 Dec 2026).
+/* HostFlow "Deep Riverside Blue" palette (approved 21 Dec 2026, replaces Modern Riverside SaaS).
    Token names are kept from v1 so every page picks up the new look:
-   --sage is the primary (Primary Dark #176B91), --sage2 its soft tint.
+   --sage is the primary (River Blue Deep #1366B5 for AA text on Ice Blue), --sage2 its soft tint.
    Every pair is checked to WCAG AA: text 4.5:1, icons / borders / focus 3:1. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f5f7f9, #0f141a);
-  --panel: light-dark(#ffffff, #171e25);
-  --soft: light-dark(#eef3f7, #1d2833);
-  --ink: light-dark(#18232d, #e6ecf1);
-  --mute: light-dark(#56636f, #9daab6);
-  --line: light-dark(#e1e6eb, #2a3541);
-  --field: light-dark(#7e8a96, #6f7d8a);
-  --focus: light-dark(#176b91, #7ccbf0);
-  --sage: light-dark(#176b91, #7ccbf0);
-  --sage2: light-dark(#e6f1f7, #1d2833);
-  --sage-ink: light-dark(#ffffff, #06202d);
-  --sky: light-dark(#3ba7d8, #5bbde8);
-  --chart1: light-dark(#2e82ad, #5bbde8);
-  --chart2: light-dark(#5e8b7c, #8fb8aa);
-  --ok: light-dark(#2b7651, #86d3ab);
-  --ok-bg: light-dark(#e4f1e8, #173326);
-  --warn: light-dark(#875200, #f3c26b);
-  --warn-bg: light-dark(#fbefd6, #33290f);
-  --bad: light-dark(#a8281f, #f59b93);
-  --bad-bg: light-dark(#fae7e4, #3a1b19);
+  --bg: light-dark(#eaf5ff, #0b1830);
+  --panel: light-dark(#ffffff, #0f2341);
+  --soft: light-dark(#f3f8fd, #132b4d);
+  --ink: light-dark(#0b1830, #e2e8f0);
+  --mute: light-dark(#475569, #94a3b8);
+  --line: light-dark(#d3e2f0, #22406a);
+  --field: light-dark(#7c8da3, #5d7799);
+  --focus: light-dark(#1677d2, #38bdf8);
+  --sage: light-dark(#1366b5, #38bdf8);
+  --sage2: light-dark(#e1effc, #123358);
+  --sage-ink: light-dark(#ffffff, #0b1830);
+  --sky: light-dark(#38bdf8, #38bdf8);
+  --navy: #0b1830;
+  --ocean: #123d68;
+  --river: #1677d2;
+  --gold: #d4b477;
+  --chart1: light-dark(#1677d2, #38bdf8);
+  --chart2: light-dark(#8a6d2b, #d4b477);
+  --ok: light-dark(#1e7a4c, #7ee2a8);
+  --ok-bg: light-dark(#e3f4ea, #123a2a);
+  --warn: light-dark(#8a5200, #f6c76b);
+  --warn-bg: light-dark(#fdf1da, #3a2c10);
+  --bad: light-dark(#b42318, #fca5a0);
+  --bad-bg: light-dark(#fde8e6, #401a1a);
+  --fs: 15px;
 }
+:root[data-fs="lg"] { --fs: 17px; }
+:root[data-fs="xl"] { --fs: 19px; }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
@@ -55,13 +62,15 @@
 }
 
 html, body { background: var(--bg); color: var(--ink); }
-body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+html { font-size: calc(var(--fs) * 16 / 15); }
+body { font-family: var(--font-sans); font-size: var(--fs); line-height: 1.5; -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 
-@utility card { @apply rounded-xl border border-line bg-panel p-4 shadow-[0_1px_2px_rgba(16,24,32,0.06)]; }
-@utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-[1.5px] border-field bg-panel px-4 font-medium text-ink; }
-@utility btn-primary { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-[1.5px] border-sage bg-sage px-4 font-semibold text-sage-ink; }
-@utility field { @apply block w-full min-h-11 rounded-lg border-[1.5px] border-field bg-panel px-3 text-base text-ink; }
+@utility hero { background: linear-gradient(135deg, var(--ocean) 0%, var(--river) 100%); color: #fff; border: 0; }
+@utility card { @apply rounded-xl border border-line bg-panel p-4 shadow-[0_1px_2px_rgba(11,24,48,0.06)]; }
+@utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-[1.5px] border-field bg-panel px-4 font-medium text-ink; }
+@utility btn-primary { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-[1.5px] border-sage bg-sage px-4 font-semibold text-sage-ink; }
+@utility field { @apply block w-full min-h-11 rounded-xl border-[1.5px] border-field bg-panel px-3 text-base text-ink; }
 @utility label { @apply mb-1 block text-sm text-mute; }
 @utility err { @apply rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad; }
 

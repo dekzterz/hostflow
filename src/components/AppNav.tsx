@@ -68,7 +68,7 @@ export function BottomNav({ items, centre }: { items: NavLink[]; centre?: NavLin
           <li className="flex-1">
             <Link href={centre.href} aria-current={isActive(path, centre.href, all) ? "page" : undefined}
               className="-mt-5 flex flex-col items-center text-xs font-semibold text-sage">
-              <span className="grid size-14 place-items-center rounded-full border-4 border-panel bg-sage text-sage-ink shadow-md">
+              <span className="hero grid size-14 place-items-center rounded-2xl border-4 border-panel shadow-md">
                 <Icon name={centre.icon} className="size-6" />
               </span>
               {centre.label}

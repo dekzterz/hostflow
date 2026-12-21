@@ -1,5 +1,7 @@
 // Simple line icons drawn for HostFlow (24 × 24, colour follows the text).
 const P = {
+  chevron: "M9 6l6 6-6 6",
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01",
   home: "M3 11.5 12 4l9 7.5M5.5 9.8V20h5v-5.5h3V20h5V9.8",
   bed: "M3 18V7M3 13h18v5M21 18v-3.5a3.5 3.5 0 0 0-3.5-3.5H11v2M6.5 11.5a1.5 1.5 0 1 0 0-.01",
   building: "M5 21V4h10v17M15 9h4v12M3 21h18M8 7.5h1M11 7.5h1M8 11h1M11 11h1M8 14.5h1M11 14.5h1M9 21v-3h2v3",

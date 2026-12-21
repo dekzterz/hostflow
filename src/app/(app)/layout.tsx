@@ -7,6 +7,7 @@ import { can } from "@/lib/perm";
 import { Icon, type IconName } from "@/components/Icon";
 import { getPropertyImages, logoFor } from "@/lib/images";
 import { BrandName } from "@/components/Brand";
+import { ProductFooter } from "@/components/ProductFooter";
 import { Bell } from "@/components/Bell";
 import { SideNav, BottomNav, type NavGroup, type NavLink } from "@/components/AppNav";
 
@@ -54,7 +55,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       ...show(finance, L("/deposits", "lock", "เงินประกัน", "Deposits")),
     ] },
   ].filter((g) => g.items.length);
-  const footer: NavLink[] = [L("/more", "menu", "เมนูทั้งหมด", "All menus"), L("/settings", "settings", "ตั้งค่า", "Settings")];
+  const footer: NavLink[] = [L("/more", "menu", "เมนูทั้งหมด", "All menus"), L("/about", "info", "เกี่ยวกับ HostFlow", "About HostFlow"), L("/settings", "settings", "ตั้งค่า", "Settings")];
 
   // Phone bottom bar: 5 buttons with "read meters" in the middle for people who look after monthly rooms.
   const bottom: NavLink[] = monthly
@@ -74,9 +75,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="flex flex-1">
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-panel lg:flex">
+      {/* The sidebar always uses the dark (Midnight Navy) set of colours, in light and dark mode alike. */}
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[#0b1830] text-ink [color-scheme:dark] lg:flex">
         <div className="px-5 pb-3 pt-5"><BrandName /></div>
-        <div className="mx-3 mb-4 flex items-center gap-3 rounded-lg bg-soft p-2.5">
+        <div className="mx-3 mb-4 flex items-center gap-3 rounded-xl bg-soft p-2.5">
           {propBadge}
           <div className="min-w-0 text-sm">
             <div className="truncate font-semibold">{prop.name}</div>
@@ -98,7 +100,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="hidden justify-end px-8 pt-4 lg:flex">
           <Bell title={t("การแจ้งเตือน", "Notifications")} label={(n) => t(`ยังไม่อ่าน ${n} รายการ`, `${n} unread`)} />
         </div>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-10 lg:pt-0">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-4 lg:px-8 lg:pb-6 lg:pt-0">{children}</main>
+        <ProductFooter className="mx-auto hidden w-full max-w-7xl border-t border-line px-8 py-4 lg:block" />
       </div>
       <BottomNav items={bottom} centre={centre} />
     </div>

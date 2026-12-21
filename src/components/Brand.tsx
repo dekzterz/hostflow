@@ -3,12 +3,17 @@
  * Property branding (logo, cover, name) comes from each property's own settings, never from here.
  */
 export function BrandMark({ className = "size-10" }: { className?: string }) {
+  // House roof in one line, two river waves and a small gold porch light. Original HostFlow mark (Deep Riverside Blue).
   return (
-    <svg viewBox="0 0 40 40" className={className} aria-hidden focusable="false">
-      <rect width="40" height="40" rx="11" fill="#176B91" />
-      <path d="M10 20 20 11l10 9" stroke="#fff" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M13 19v6h14v-6" stroke="#fff" strokeWidth="2.6" fill="none" strokeLinejoin="round" />
-      <path d="M9 30c2.5 0 2.5-1.6 5.5-1.6S17 30 20 30s2.5-1.6 5.5-1.6S28 30 31 30" stroke="#8FD3F2" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+    <svg viewBox="0 0 48 48" className={className} aria-hidden focusable="false">
+      {/* Two flat layers instead of a gradient: no element id, so a hidden copy can never blank a visible one. */}
+      <rect width="48" height="48" rx="13" fill="#123D68" />
+      <path d="M48 13v22a13 13 0 0 1-13 13H13L48 13z" fill="#1677D2" opacity=".85" />
+      <path d="M11 24 24 13l13 11" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M15.5 22.5V29M32.5 22.5V29" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="24" cy="22" r="2.2" fill="#D4B477" />
+      <path d="M9 33.5c3 0 3-2 6-2s3 2 6 2 3-2 6-2 3 2 6 2 3-2 6-2" stroke="#38BDF8" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      <path d="M13 38.5c2.6 0 2.6-1.6 5.5-1.6s2.8 1.6 5.5 1.6 2.6-1.6 5.5-1.6 2.8 1.6 5.5 1.6" stroke="#9FDCFB" strokeWidth="2.2" fill="none" strokeLinecap="round" />
     </svg>
   );
 }
@@ -17,7 +22,10 @@ export function BrandName({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <BrandMark className="size-10" />
-      <span className="text-xl font-semibold tracking-tight">HostFlow</span>
+      <span className="flex flex-col leading-tight">
+        <span className="text-xl font-semibold tracking-tight">HostFlow</span>
+        <span className="text-xs font-normal opacity-75">Smart Property Management</span>
+      </span>
     </span>
   );
 }
@@ -28,8 +36,8 @@ export function RiversideScene({ label, id, className = "" }: { label: string; i
   return (
     <svg viewBox="0 0 800 520" preserveAspectRatio="xMidYMid slice" role="img" aria-label={label} className={className}>
       <defs>
-        <linearGradient id={`${id}-sky`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#DCEAF2" /><stop offset="1" stopColor="#F5F8FA" /></linearGradient>
-        <linearGradient id={`${id}-river`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#A7D2E6" /><stop offset="1" stopColor="#4B9CC4" /></linearGradient>
+        <linearGradient id={`${id}-sky`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#D6E9FB" /><stop offset="1" stopColor="#EAF5FF" /></linearGradient>
+        <linearGradient id={`${id}-river`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#A7D2E6" /><stop offset="1" stopColor="#1677D2" /></linearGradient>
       </defs>
       <rect width="800" height="520" fill={`url(#${id}-sky)`} />
       <circle cx="600" cy="140" r="54" fill="#FBE3B0" /><circle cx="600" cy="140" r="88" fill="#FBE3B0" opacity=".25" />
@@ -37,7 +45,7 @@ export function RiversideScene({ label, id, className = "" }: { label: string; i
       <path d="M0 335 C160 312 300 338 460 322 S700 305 800 326 V380 H0z" fill="#9DB8AD" />
       <rect x="0" y="360" width="800" height="160" fill={`url(#${id}-river)`} />
       <g transform="translate(270 196)">
-        <path d="M-10 70 110 10l120 60" fill="#176B91" />
+        <path d="M-10 70 110 10l120 60" fill="#123D68" />
         <rect x="10" y="66" width="200" height="92" fill="#FFFFFF" />
         <rect x="36" y="88" width="36" height="34" rx="3" fill="#A7D2E6" />
         <rect x="148" y="88" width="36" height="34" rx="3" fill="#A7D2E6" />

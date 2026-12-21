@@ -11,14 +11,14 @@ const thai = Noto_Sans_Thai({ variable: "--font-thai", subsets: ["thai"], weight
 
 export const metadata: Metadata = {
   title: "HostFlow",
-  description: "HostFlow – property management for small stays",
+  description: "HostFlow – Smart Property Management",
   appleWebApp: { capable: true, title: "HostFlow", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f7f9" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f141a" },
+    { media: "(prefers-color-scheme: light)", color: "#eaf5ff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1830" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -27,11 +27,14 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const lang = await getLang();
-  const theme = (await cookies()).get("hf-theme")?.value;
+  const store = await cookies();
+  const theme = store.get("hf-theme")?.value;
+  const fs = store.get("hf-fs")?.value;
   return (
     <html
       lang={lang}
       data-theme={theme === "light" || theme === "dark" ? theme : undefined}
+      data-fs={fs === "lg" || fs === "xl" ? fs : undefined}
       className={`${inter.variable} ${thai.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">

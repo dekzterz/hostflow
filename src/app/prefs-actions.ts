@@ -17,3 +17,12 @@ export async function setTheme(formData: FormData) {
   else store.delete("hf-theme");
   revalidatePath("/", "layout");
 }
+
+/** Text size: "md" (15px, default), "lg" (17px), "xl" (19px). Stored per device in a cookie, no personal data. */
+export async function setFontSize(formData: FormData) {
+  const v = String(formData.get("fs"));
+  const store = await cookies();
+  if (v === "lg" || v === "xl") store.set("hf-fs", v, { path: "/", maxAge: YEAR, sameSite: "lax" });
+  else store.delete("hf-fs");
+  revalidatePath("/", "layout");
+}
