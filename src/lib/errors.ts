@@ -102,6 +102,7 @@ const EXACT: Record<string, Pair> = {
   "this import is already finished": ["การนำเข้านี้เสร็จหรือยกเลิกไปแล้ว", "This import is already finished"],
   "not found": ["ไม่พบรายการ", "Not found"],
   link_invalid: ["ลิงก์หมดอายุ ถูกยกเลิก หรือไม่ถูกต้อง", "This link has expired, was revoked or is not valid"],
+  line_off: ["ยังไม่ได้ตั้งค่า LINE (ต้องใส่ค่า LINE ใน Vercel ก่อน)", "LINE is not set up yet (add the LINE settings in Vercel first)"],
   csv_invalid: ["อ่านไฟล์ CSV ไม่ได้ ตรวจหัวคอลัมน์ให้ตรงตัวอย่าง", "Could not read the CSV; check the column headers"],
   forbidden: ["คุณไม่มีสิทธิ์ทำรายการนี้", "You don't have permission for this"],
   "forbidden: guest details": ["คุณไม่มีสิทธิ์แก้ข้อมูลแขก", "You don't have permission to edit guest details"],

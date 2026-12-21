@@ -205,6 +205,41 @@ try {
   ok(!(await tp.content()).includes("0812345678"), "the full PromptPay number is not sent to the tenant page as text");
   const afterView = (await sb.from("invoices").select("status,paid").eq("id", billId).single()).data;
   ok(afterView.status === "partial" && Number(afterView.paid) === 1000, "showing the QR does not mark the bill paid", JSON.stringify(afterView));
+
+  // ---------- 7a. LINE (test mode: needs LINE_* test values in the dev server env; nothing is really sent) ----------
+  if (process.env.LINE_CHANNEL_SECRET) {
+    const { createHmac } = await import("node:crypto");
+    const hook = (body, sig) => fetch(BASE + "/api/line/webhook", { method: "POST", headers: { "content-type": "application/json", "x-line-signature": sig ?? createHmac("sha256", process.env.LINE_CHANNEL_SECRET).update(body).digest("base64") }, body });
+    await tp.getByRole("button", { name: "ขอรหัสผูก LINE" }).click();
+    const code = (await tp.locator("[data-line-code]").innerText()).trim();
+    ok(/^HF-[0-9A-F]{8}$/.test(code), "tenant gets a one-time LINE code from their bill page", code);
+    const lineUser = "U" + "a1".repeat(16);
+    const ev = (c, u = lineUser) => JSON.stringify({ events: [{ type: "message", replyToken: "r".repeat(32), source: { type: "user", userId: u }, message: { type: "text", text: `รหัส ${c}` } }] });
+    ok((await hook(ev(code), "bad-signature")).status === 401, "webhook refuses a call without LINE's signature");
+    ok((await sb.from("line_contacts").select("id").eq("lease_id", leaseId)).data.length === 0, "nothing is linked by an unsigned call");
+    ok((await hook(ev(code))).status === 200, "signed webhook call is accepted");
+    let lc = (await sb.from("line_contacts").select("line_user_id,unlinked_at").eq("lease_id", leaseId)).data;
+    ok(lc.length === 1 && lc[0].line_user_id === lineUser && !lc[0].unlinked_at, "the code links this lease to the LINE user", JSON.stringify(lc));
+    await hook(ev(code, "U" + "b2".repeat(16)));
+    lc = (await sb.from("line_contacts").select("line_user_id").eq("lease_id", leaseId).is("unlinked_at", null)).data;
+    ok(lc.length === 1 && lc[0].line_user_id === lineUser, "a used code cannot be claimed again by someone else");
+    const linksBefore = (await sb.from("bill_links").select("id").eq("lease_id", leaseId).is("revoked_at", null)).data.length;
+    await page.goto(BASE + `/monthly/bills?month=${today.slice(0, 7)}`);
+    ok((await text()).includes("โหมดทดสอบ: ไม่ส่งจริง"), "bills page says LINE is in test mode");
+    await page.getByRole("button", { name: "ส่งบิล", exact: true }).click();
+    await page.waitForURL(/line=bill\./, { timeout: 15000 });
+    ok(/line=bill\.0\.1\.0\.\d+/.test(page.url()), "send bills: 1 simulated, 0 really sent", page.url());
+    let lm = (await sb.from("line_messages").select("status,kind").eq("invoice_id", billId)).data;
+    ok(lm.length === 1 && lm[0].status === "simulated", "the send is logged as simulated", JSON.stringify(lm));
+    await page.getByRole("button", { name: "ส่งบิล", exact: true }).click();
+    await page.waitForURL(/line=bill\.0\.0\.0\.[1-9]/, { timeout: 15000 });
+    ok((await sb.from("line_messages").select("id").eq("invoice_id", billId)).data.length === 1, "the same bill is not sent twice on one day");
+    ok((await sb.from("bill_links").select("id").eq("lease_id", leaseId).is("revoked_at", null)).data.length === linksBefore, "test mode does not touch the tenant's bill link");
+    await tp.reload();
+    ok((await tp.locator("body").innerText()).includes("ห้องนี้ผูก LINE แล้ว"), "tenant page shows LINE is linked");
+    await hook(JSON.stringify({ events: [{ type: "unfollow", source: { type: "user", userId: lineUser } }] }));
+    ok((await sb.from("line_contacts").select("id").eq("lease_id", leaseId).is("unlinked_at", null)).data.length === 0, "unfollow on LINE unlinks the tenant");
+  }
   await page.screenshot({ path: "/tmp/mf-slip.png" });
   await tp.fill("#amt", "2500");
   await tp.locator("#slip").setInputFiles("/tmp/mf-slip.png");
@@ -432,6 +467,8 @@ try {
   ok(!!(await h.rpc("announcement_save", { p_property: propId, p: { title: "x", body: "y" } })).error && !!(await h.rpc("door_codes", { p_property: propId })).error, "housekeeping cannot post announcements or change door codes");
   const hs = await h.rpc("import_stage", { p_property: propId, p_source: "rooms", p_file: "x.csv", p_rows: [{ code: "Z1", monthly_rent: "1" }], p_expected: {} });
   ok(!!hs.error, "housekeeping cannot import data", hs.error?.message);
+  ok((await h.from("line_contacts").select("id")).data?.length === 0 && (await h.from("line_messages").select("id")).data?.length === 0, "housekeeping cannot see LINE links or messages");
+  ok(!!(await h.rpc("line_queue", { p_invoice: billId, p_kind: "reminder" })).error, "housekeeping cannot send LINE messages");
   ok(!!(await h.rpc("finance_range", { p_property: propId, p_from: "2026-01-01", p_to: "2026-12-31", p_group: "month" })).error, "housekeeping cannot read the income figures behind the tax documents");
   ok(!!(await h.rpc("set_promptpay", { p_property: propId, p_id: "0898888888", p_name: "x" })).error && !!(await h.rpc("confirm_promptpay", { p_property: propId, p_id: "0812345678" })).error, "housekeeping cannot change or confirm PromptPay");
   const hctx = await browser.newContext(mobile);
