@@ -240,3 +240,39 @@ export async function reviewItemAction(f: FormData) {
   const { error } = await supabase.rpc("review_item_set", { p_item: id(f, "item"), p_checked: s(f, "checked") === "1", p_note: s(f, "note") });
   done(back, error?.message);
 }
+
+// ---------------- สัญญาและเอกสาร (room documents) ----------------
+const DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
+/** Add the original contract file to a room. A PDF opens on the web; a Word file is kept as is for download. */
+export async function roomDocumentAddAction(f: FormData) {
+  const back = backTo(f);
+  const file = f.get("file");
+  if (!(file instanceof File) || file.size === 0) done(back, "choose a file");
+  const fl = file as File;
+  if (!DOC_TYPES.includes(fl.type) || fl.size > 10 * 1024 * 1024) done(back, "contract_file_invalid");
+  const pdf = f.get("pdf");
+  const pf = pdf instanceof File && pdf.size > 0 ? pdf : null;
+  if (pf && (pf.type !== "application/pdf" || pf.size > 10 * 1024 * 1024)) done(back, "contract_file_invalid");
+  const { supabase, properties } = await requireUser();
+  const d = (k: string) => (DATE.test(s(f, k)) ? s(f, k) : "");
+  const { error } = await supabase.rpc("room_document_add", {
+    p_property: properties[0].property_id,
+    p: {
+      room: s(f, "room"), category: s(f, "category") || "current", title: s(f, "title"), tenant_name: s(f, "tenant_name"),
+      period_from: d("period_from"), period_to: d("period_to"), monthly_rent: money(s(f, "monthly_rent")) ?? "",
+      deposit_amount: money(s(f, "deposit_amount")) ?? "", lease_id: UUID.test(s(f, "lease")) ? s(f, "lease") : "", note: s(f, "note"),
+      original: { mime: fl.type, name: fl.name.slice(0, 200), b64: Buffer.from(await fl.arrayBuffer()).toString("base64") },
+      pdf: pf ? { mime: "application/pdf", b64: Buffer.from(await pf.arrayBuffer()).toString("base64") } : null,
+    },
+  });
+  done(back, error?.message);
+}
+
+/** Owner: move a document to another group, or hide it with a reason (never deleted). */
+export async function roomDocumentSetAction(f: FormData) {
+  const back = backTo(f);
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("room_document_set", { p_doc: id(f, "doc"), p_category: s(f, "category"), p_reason: s(f, "reason") });
+  done(back, error?.message);
+}

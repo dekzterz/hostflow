@@ -509,6 +509,34 @@ try {
   await hp.goto(BASE + "/import");
   ok((await hp.locator("main").innerText()).includes("เฉพาะเจ้าของ"), "housekeeping is blocked from the import page");
 
+  // ---------- 12a. สัญญาและเอกสาร: original kept, PDF to view, Word downloads ----------
+  {
+    await page.goto(BASE + "/monthly/documents?q=T01");
+    tx = await text();
+    ok(tx.includes("ยังไม่มีเอกสารสัญญาเช่า"), "a room with no contract says so", tx.slice(0, 200));
+    await page.goto(BASE + `/monthly/lease/${leaseId}#documents`);
+    const form = page.locator("#documents form").last();
+    await page.locator("#documents summary", { hasText: "เพิ่มเอกสารสัญญา" }).click();
+    await form.locator('input[name="file"]').setInputFiles({ name: "R-T01 mock.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.from("PK mock word file") });
+    await form.locator('input[name="pdf"]').setInputFiles({ name: "R-T01 mock.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 mock") });
+    await form.locator('input[name="period_from"]').fill("2026-10-01");
+    await form.locator('input[name="period_to"]').fill("2026-12-31");
+    await form.locator('input[name="monthly_rent"]').fill("3000");
+    await form.locator("button.btn-primary").click();
+    await okUrl();
+    const docs = (await sb.from("room_documents").select("id,original_file_id,pdf_file_id,original_name").eq("property_id", propId)).data ?? [];
+    ok(docs.length === 1 && docs[0].pdf_file_id && docs[0].original_name === "R-T01 mock.docx", "contract saved with the Word original and a PDF copy", JSON.stringify(docs));
+    await page.goto(BASE + "/monthly/documents?q=T01");
+    tx = await text();
+    ok(tx.includes("สัญญา 1 ฉบับ") && await page.locator("[data-open-pdf]").count() === 1 && await page.locator("[data-download]").count() === 1, "documents page shows open and download", tx.slice(0, 300));
+    const pdfRes = await page.request.get(BASE + `/api/file/${docs[0].pdf_file_id}`);
+    ok(pdfRes.status() === 200 && pdfRes.headers()["content-type"] === "application/pdf" && pdfRes.headers()["content-disposition"] === "inline", "PDF opens in the browser");
+    const dl = await page.request.get(BASE + `/api/file/${docs[0].original_file_id}?dl=${encodeURIComponent("R-T01 mock.docx")}`);
+    ok(dl.status() === 200 && /attachment/.test(dl.headers()["content-disposition"] ?? "") && (await dl.body()).toString() === "PK mock word file", "Word original downloads unchanged", dl.headers()["content-disposition"]);
+    await shot("p2b-documents");
+    ok(((await h.from("room_documents").select("id").eq("property_id", propId)).data ?? []).length === 0, "housekeeping cannot see contracts");
+  }
+
   // ---------- 12b. ข้อมูลรอตรวจสอบ (owner only; checking never changes data) ----------
   {
     const q = (sql) => execFileSync("docker", ["exec", process.env.DB_CONTAINER ?? "supabase_db_hf", "psql", "-U", "postgres", "-d", "postgres", "-tAc", sql]).toString().trim();

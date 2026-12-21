@@ -6,6 +6,7 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { NewLink } from "@/components/NewLink";
+import { DOC_COLS, RoomDocuments, type RoomDoc } from "@/components/RoomDocuments";
 import { NationalityEdit } from "../../../tm30/NationalityEdit";
 import { LinkList } from "@/components/LinkList";
 import { fmtDate, fmtMoney } from "@/lib/booking";
@@ -63,6 +64,9 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
     ? await supabase.from("receipts").select("id,payment_id,number,language").is("voided_at", null).in("payment_id", payIds)
     : { data: [] as { id: string; payment_id: string; number: string; language: string }[] };
   const room = (l.rooms as unknown as { code: string } | null)?.code;
+  const { data: roomDocs } = contracts && room
+    ? await supabase.from("room_documents").select(DOC_COLS).eq("property_id", prop.property_id).eq("room_code", room).is("removed_at", null)
+    : { data: [] };
   const occ = (l.lease_occupants as unknown as { is_primary: boolean; guests: { id: string; full_name: string; phone: string | null; nationality: string | null } | null }[]) ?? [];
   const open = (bills ?? []).filter((b) => b.status === "issued" || b.status === "partial");
   const owed = open.reduce((a, b) => a + Number(b.balance), 0);
@@ -105,6 +109,13 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
         </div>
         {l.note && <div className="text-mute">{l.note}</div>}
       </section>
+
+      {contracts && room && (
+        <section className="card space-y-2" id="documents">
+          <h2 className="font-semibold"><Icon name="clip" className="inline size-[1.1em] align-[-0.15em]" /> {t(`เอกสารสัญญาเช่า ห้อง ${room}`, `Rental contracts, room ${room}`)}</h2>
+          <RoomDocuments room={room} docs={(roomDocs ?? []) as RoomDoc[]} back={back} leaseId={id} />
+        </section>
+      )}
 
 
       <section className="card space-y-2 text-sm" id="rules">
