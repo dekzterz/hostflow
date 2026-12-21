@@ -61,7 +61,7 @@ export default async function Money({ searchParams }: PageProps<"/money">) {
       </div>
       <Notice sp={sp} lang={lang} />
 
-      <nav className="flex items-center justify-between rounded-2xl bg-soft p-1" aria-label={t("เลือกเดือน", "Choose month")}>
+      <nav className="flex items-center justify-between rounded-xl bg-soft p-1" aria-label={t("เลือกเดือน", "Choose month")}>
         <Link href={`/money?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
         <span className="font-semibold">{monthName}</span>
         <Link href={`/money?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link>

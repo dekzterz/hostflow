@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
@@ -32,9 +33,12 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
   return (
     <div className="space-y-4">
       <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
-      <h1 className="text-2xl font-semibold">📸 {t("จดมิเตอร์ไฟทั้งอาคาร", "Electric meter round (whole building)")}</h1>
+      <h1 className="text-2xl font-semibold"><Icon name="camera" className="inline size-[1.1em] align-[-0.15em]" /> {t("จดมิเตอร์ไฟทั้งอาคาร", "Electric meter round (whole building)")}</h1>
       <Notice sp={sp} lang={lang} />
-      <nav className="flex items-center justify-between rounded-2xl bg-soft p-1">
+      <Link href={`/monthly/meters/sheet?month=${month}`} className="hidden items-center gap-2 rounded-xl border border-line bg-panel p-3 text-sm text-sage md:flex">
+        <Icon name="bill" className="size-5" />{t("ใช้คอมพิวเตอร์? จดแบบตาราง พิมพ์ทุกห้องในหน้าเดียว ›", "On a computer? Use the meter sheet: every room on one page ›")}
+      </Link>
+      <nav className="flex items-center justify-between rounded-xl bg-soft p-1">
         <Link href={`/monthly/meters/round?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
         <span className="font-semibold">{monthName(month, lang)}</span>
         {month < today.slice(0, 7) ? <Link href={`/monthly/meters/round?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
@@ -71,7 +75,7 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
 
       {billDone && r.bills && (
         <section className="card space-y-2 text-sm">
-          <h2 className="font-semibold">🧾 {t("บิลเดือนนี้", "This month's bills")}</h2>
+          <h2 className="font-semibold"><Icon name="bill" className="inline size-[1.1em] align-[-0.15em]" /> {t("บิลเดือนนี้", "This month's bills")}</h2>
           {r.bills.draft + r.bills.issued > 0 ? (
             <>
               <p>{t(`บิลร่าง ${r.bills.draft} ใบ (ต้องตรวจ ${r.bills.needs_review}) · ออกแล้ว ${r.bills.issued} ใบ`, `${r.bills.draft} draft(s) (${r.bills.needs_review} to check) · ${r.bills.issued} issued`)}</p>
@@ -121,8 +125,8 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
                       <b>{x.code}</b>{x.billable && <span className="ml-2 rounded bg-soft px-1.5 text-[10px] text-mute">{t("ออกบิล", "billed")}</span>}
                       <span className="block text-xs text-mute">
                         {x.state === "done"
-                          ? `${x.replaced ? t("เปลี่ยนมิเตอร์ · ", "new meter · ") : ""}${x.prev ?? "–"} → ${x.reading} = ${x.units ?? "–"} ${t("หน่วย", "units")}${x.amount !== null ? ` · ฿${x.amount.toLocaleString()}` : ""}${x.photos.length ? " · 📷" : ""}`
-                          : x.state === "opening" ? `${t(...STATE_TEXT.opening)}: ${x.reading}${x.photos.length ? " · 📷" : ""}`
+                          ? `${x.replaced ? t("เปลี่ยนมิเตอร์ · ", "new meter · ") : ""}${x.prev ?? "–"} → ${x.reading} = ${x.units ?? "–"} ${t("หน่วย", "units")}${x.amount !== null ? ` · ฿${x.amount.toLocaleString()}` : ""}${x.photos.length ? ` · ${t("มีรูป", "photo")}` : ""}`
+                          : x.state === "opening" ? `${t(...STATE_TEXT.opening)}: ${x.reading}${x.photos.length ? ` · ${t("มีรูป", "photo")}` : ""}`
                           : x.state === "needs_opening" ? t(...STATE_TEXT.needs_opening)
                           : t(`ยังไม่จด · เดือนก่อน ${x.prev ?? "–"}`, `Not read · last ${x.prev ?? "–"}`)}
                       </span>
@@ -135,7 +139,7 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
           </section>
         );
       })}
-      {can(prop, "finance_view") && <Link href={`/report/electric?month=${month}`} className="block text-center text-sm text-sage">⚡ {t("ภาพรวมค่าไฟทั้งอาคาร ›", "Building electricity overview ›")}</Link>}
+      {can(prop, "finance_view") && <Link href={`/report/electric?month=${month}`} className="block text-center text-sm text-sage"><Icon name="bolt" className="inline size-[1.1em] align-[-0.15em]" /> {t("ภาพรวมค่าไฟทั้งอาคาร ›", "Building electricity overview ›")}</Link>}
       <Link href={`/monthly/meters?month=${month}`} className="block text-center text-sm text-sage">{t("กรอกแบบตาราง (ไฟ + น้ำ) ›", "Table entry (electric + water) ›")}</Link>
     </div>
   );

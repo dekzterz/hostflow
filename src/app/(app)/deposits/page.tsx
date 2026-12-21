@@ -25,7 +25,7 @@ export default async function Deposits() {
   const short = rows.filter((r) => r.status !== "ended" && r.held < Number(r.deposit_amount));
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <h1 className="text-2xl font-semibold">{t("เงินประกัน", "Deposits")}</h1>
       <div className="card text-center"><div className="text-sm text-mute">{t("ถือไว้ทั้งหมด (ต้องคืนผู้เช่า ไม่ใช่รายได้)", "Held in total (owed back to tenants, not income)")}</div><div className="text-3xl font-semibold">฿{fmtMoney(total)}</div></div>
       {short.length > 0 && <p className="rounded-xl bg-warn-bg p-3 text-sm text-warn">{t(`${short.length} ห้องได้รับเงินประกันไม่ครบตามสัญญา`, `${short.length} room(s) hold less than the agreed deposit`)}</p>}

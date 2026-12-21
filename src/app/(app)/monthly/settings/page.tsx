@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
@@ -6,6 +7,9 @@ import { Notice } from "@/components/Notice";
 import { MODE, pick } from "@/lib/rent";
 import { saveBillingSettingsAction, setRoomModeAction } from "../actions";
 import { presetAction, rulesSettingsAction } from "../actions2b";
+import { confirmPromptPayAction, setPromptPayAction } from "../promptpay-actions";
+import { promptPaySvg } from "@/lib/promptpay-qr";
+import { maskPromptPayId } from "@/lib/promptpay";
 
 export default async function BillingSettings({ searchParams }: PageProps<"/monthly/settings">) {
   const sp = await searchParams;
@@ -13,18 +17,75 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
   const { t, lang } = await getT();
   const prop = properties[0];
   if (!can(prop, "settings")) return <p className="card">{t("คุณไม่มีสิทธิ์แก้การตั้งค่า", "You don't have permission to change settings")}</p>;
-  const [{ data: p }, { data: rooms }, { data: presets }] = await Promise.all([
+  const [{ data: p }, { data: rooms }, { data: presets }, { data: ppRow, error: ppErr }] = await Promise.all([
     supabase.from("properties").select("electric_unit_price,water_unit_price,water_flat_fee,common_fee,bill_due_day,bill_note,invoice_prefix,pay_to,house_rules_th,house_rules_en,water_mode_default,water_per_person,prorate_mode,prorate_daily_rate,partial_month_fees,monthly_billing_from,late_fee_mode,late_fee_per_day,late_fee_grace_days,late_fee_max,contract_landlord_name,contract_landlord_address,contract_place,contract_term_months,contract_notice_days,utility_notice_day,early_exit_forfeit,meter_read_day,meter_high_factor,meter_low_factor,meter_max_units,meter_photo_keep_months").eq("id", prop.property_id).single(),
     supabase.from("rooms").select("id,code,rental_mode,monthly_rent,meter_enabled,billing_enabled,water_mode,electric_unit_price,common_fee,water_per_person,water_flat,due_day,prorate_mode").eq("property_id", prop.property_id).order("code"),
     supabase.from("deposit_deduction_presets").select("id,name_th,name_en,amount,active").eq("property_id", prop.property_id).order("sort").order("name_th"),
+    // Separate query: if the PromptPay columns are not in this database yet, the rest of the page still loads its real values.
+    supabase.from("properties").select("promptpay_id,promptpay_name,promptpay_confirmed_at").eq("id", prop.property_id).maybeSingle(),
   ]);
   const pay = (p?.pay_to ?? []) as { bank: string; account_name: string; account_no: string }[];
+  const ppId: string | null = ppRow?.promptpay_id ?? null;
+  const ppOk = !!(ppId && ppRow?.promptpay_confirmed_at);
+  const testQr = ppId && !ppOk ? await promptPaySvg(ppId, 1) : null;
+  const isOwner = prop.role === "owner";
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
       <h1 className="text-2xl font-semibold">{t("ตั้งค่าบิลและห้อง", "Billing and rooms")}</h1>
       <Notice sp={sp} lang={lang} />
+      {ppErr ? <p className="card text-sm text-mute" id="promptpay">{t("QR พร้อมเพย์ยังไม่เปิดในฐานข้อมูลนี้ (รออนุมัติการอัปเดตฐานข้อมูล)", "PromptPay QR isn't enabled in this database yet (waiting for approval)")}</p> : (
+      <section id="promptpay" className="card scroll-mt-20 space-y-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">{t("QR พร้อมเพย์ในบิล", "PromptPay QR on bills")}</h2>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${ppOk ? "bg-ok-bg text-ok" : ppId ? "bg-warn-bg text-warn" : "bg-soft text-mute"}`}>
+            {ppOk ? t("ยืนยันแล้ว ผู้เช่าเห็น QR", "Confirmed, tenants see the QR") : ppId ? t("รอเจ้าของยืนยัน ผู้เช่ายังไม่เห็น QR", "Waiting for the owner, tenants don't see a QR yet") : t("ยังไม่ได้ตั้ง", "Not set")}
+          </span>
+        </div>
+        <p className="text-xs text-mute">{t("QR จะใส่ยอดคงเหลือของแต่ละบิลให้อัตโนมัติ การแสดงหรือสแกน QR ไม่ถือว่าได้รับเงิน บิลจะเป็น \"จ่ายแล้ว\" เมื่อคุณตรวจสลิปและยืนยันเท่านั้น", "The QR carries each bill's remaining balance. Showing or scanning it is not payment: a bill is paid only after you check the slip and confirm.")}</p>
+        {ppId && (
+          <p>{t("เลขปัจจุบัน", "Current number")}: <b className="tabular-nums">{maskPromptPayId(ppId)}</b> · {t("ชื่อผู้รับ", "Receiver")}: <b>{ppRow?.promptpay_name}</b></p>
+        )}
+        {testQr && (
+          <div className="space-y-2 rounded-xl border border-line p-3">
+            <p className="font-medium">{t("ขั้นตอนยืนยัน: สแกน QR ทดสอบ 1 บาทนี้ด้วยแอปธนาคารของคุณเอง", "To confirm: scan this 1-baht test QR with your own bank app")}</p>
+            <ol className="list-decimal space-y-1 pl-5 text-xs text-mute">
+              <li>{t(`ดูว่าแอปแสดงชื่อผู้รับตรงกับ "${ppRow?.promptpay_name}" และยอด 1.00 บาท`, `Check the app shows "${ppRow?.promptpay_name}" and 1.00 baht`)}</li>
+              <li>{t("ไม่ต้องโอนจริงก็ได้ กดยกเลิกในแอปได้เลย", "You don't have to pay; you can cancel in the app")}</li>
+              <li>{t("ถ้าชื่อตรง กดปุ่มยืนยันด้านล่าง ถ้าไม่ตรง แก้เลขแล้วทดสอบใหม่", "If the name matches, confirm below; if not, fix the number and test again")}</li>
+            </ol>
+            <div className="mx-auto w-48 rounded-lg bg-white p-1" role="img" aria-label={t("QR พร้อมเพย์ทดสอบ 1 บาท", "PromptPay test QR, 1 baht")} dangerouslySetInnerHTML={{ __html: testQr }} />
+            {isOwner ? (
+              <form action={confirmPromptPayAction}>
+                <input type="hidden" name="promptpay_id" value={ppId ?? ""} />
+                <button className="btn-primary w-full">{t("ชื่อผู้รับถูกต้อง ยืนยันใช้เลขนี้", "The receiver is right, use this number")}</button>
+              </form>
+            ) : (
+              <p className="text-xs text-mute">{t("เฉพาะเจ้าของที่พักเป็นผู้ยืนยันได้", "Only the owner can confirm")}</p>
+            )}
+          </div>
+        )}
+        <form action={setPromptPayAction} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label className="label" htmlFor="promptpay_id">{t("เลขพร้อมเพย์ (เบอร์มือถือ / เลข 13 หลัก)", "PromptPay (mobile / 13-digit ID)")}</label>
+              <input id="promptpay_id" name="promptpay_id" inputMode="numeric" autoComplete="off" className="field tabular-nums" placeholder={ppId ? maskPromptPayId(ppId) : "08x-xxx-xxxx"} required /></div>
+            <div><label className="label" htmlFor="promptpay_name">{t("ชื่อผู้รับตามที่แอปธนาคารแสดง", "Receiver name as the bank app shows it")}</label>
+              <input id="promptpay_name" name="promptpay_name" maxLength={80} className="field" defaultValue={ppRow?.promptpay_name ?? ""} required /></div>
+          </div>
+          <p className="text-xs text-mute">{t("บันทึกเลขใหม่แล้วต้องสแกนทดสอบและยืนยันอีกครั้งทุกครั้ง ทุกการเปลี่ยนแปลงถูกบันทึกในประวัติการแก้ไข", "Each new number must be tested and confirmed again. Every change is in the audit log.")}</p>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-primary flex-1">{ppId ? t("บันทึกเลขใหม่", "Save new number") : t("บันทึกแล้วไปขั้นทดสอบ", "Save, then test")}</button>
+          </div>
+        </form>
+        {ppId && (
+          <form action={setPromptPayAction}>
+            <input type="hidden" name="op" value="clear" />
+            <button className="btn w-full">{t("เลิกแสดง QR (ลบเลขพร้อมเพย์)", "Stop showing a QR (remove the number)")}</button>
+          </form>
+        )}
+      </section>
+      )}
       <form action={saveBillingSettingsAction} className="card space-y-3 text-sm">
         <h2 className="font-semibold">{t("ค่าตั้งต้นของอาคาร (แต่ละสัญญาแก้เองได้)", "Building defaults (each lease can override)")}</h2>
         <div className="grid grid-cols-2 gap-3">
@@ -71,7 +132,7 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
           <div className="col-span-2"><label className="label" htmlFor="monthly_billing_from">{t("เริ่มออกบิลรายเดือนใน HostFlow ตั้งแต่เดือน (เดือนก่อนหน้าออกบิลในระบบเดิมแล้ว)", "HostFlow bills monthly tenants from (earlier months were billed in the old system)")}</label>
             <input id="monthly_billing_from" name="monthly_billing_from" type="month" className="field" defaultValue={p?.monthly_billing_from?.slice(0, 7) ?? ""} /></div>
         </div>
-        <h3 className="pt-2 font-semibold">📸 {t("รอบจดมิเตอร์", "Meter round")}</h3>
+        <h3 className="pt-2 font-semibold"><Icon name="camera" className="inline size-[1.1em] align-[-0.15em]" /> {t("รอบจดมิเตอร์", "Meter round")}</h3>
         <p className="text-xs text-mute">{t("วันออกบิลใช้ช่อง \"แจ้งค่าน้ำไฟภายในวันที่\" (ว่าง = 25) วันครบกำหนดใช้ช่องด้านบน คำเตือนเป็นแค่การเตือน ไม่บล็อกการบันทึก", "Bill day uses \"Utilities notified by day\" (empty = 25); due day is above. Warnings never block saving.")}</p>
         <div className="grid grid-cols-2 gap-3">
           <div><label className="label" htmlFor="meter_read_day">{t("จดมิเตอร์ทุกวันที่", "Read meters on day")}</label><input id="meter_read_day" name="meter_read_day" type="number" min={1} max={28} className="field" defaultValue={p?.meter_read_day ?? 24} /></div>

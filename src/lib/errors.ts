@@ -2,6 +2,12 @@
 type Pair = [string, string];
 
 const EXACT: Record<string, Pair> = {
+  // PromptPay (Phase B)
+  "invalid promptpay": ["เลขพร้อมเพย์ไม่ถูกต้อง ใช้เบอร์มือถือ 10 หลัก (06/08/09) เลขบัตรประชาชน/ผู้เสียภาษี 13 หลัก หรือ e-Wallet 15 หลัก", "Invalid PromptPay: a 10-digit mobile (06/08/09), a 13-digit ID / tax ID or a 15-digit e-wallet"],
+  "please enter the receiver name": ["กรุณาใส่ชื่อผู้รับเงินตามที่แอปธนาคารแสดง", "Please enter the receiver name your bank app shows"],
+  "only the owner can confirm the PromptPay number": ["เฉพาะเจ้าของที่พักเท่านั้นที่ยืนยันเลขพร้อมเพย์ได้", "Only the owner can confirm the PromptPay number"],
+  "the PromptPay number changed, check it again": ["เลขพร้อมเพย์ถูกเปลี่ยนระหว่างนั้น กรุณาสแกนทดสอบอีกครั้ง", "The PromptPay number changed, please test it again"],
+  "use the PromptPay settings to change this": ["เปลี่ยนเลขพร้อมเพย์ได้เฉพาะในหน้าตั้งค่าพร้อมเพย์", "Change the PromptPay number on its own settings"],
   // property pictures
   "invalid picture": ["รูปไม่ถูกต้อง ลองเลือกรูปใหม่", "Invalid picture, please choose again"],
   "please choose a picture": ["กรุณาเลือกรูปก่อน", "Please choose a picture first"],

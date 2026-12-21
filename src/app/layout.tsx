@@ -1,26 +1,24 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { Inter, Noto_Sans_Thai } from "next/font/google";
 import { EnvBanner } from "@/components/EnvBanner";
 import { getLang } from "@/lib/i18n";
 import "./globals.css";
 
-const plex = IBM_Plex_Sans_Thai({
-  variable: "--font-plex",
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600", "700"],
-});
+// Inter for Latin letters and numbers, Noto Sans Thai for Thai (both free, self-hosted by Next.js).
+const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+const thai = Noto_Sans_Thai({ variable: "--font-thai", subsets: ["thai"], weight: ["400", "500", "600", "700"] });
 
 export const metadata: Metadata = {
   title: "HostFlow",
-  description: "HostFlow – property management for Ban Rim Nam Apartment",
+  description: "HostFlow – Smart Property Management",
   appleWebApp: { capable: true, title: "HostFlow", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3f8fd" },
-    { media: "(prefers-color-scheme: dark)", color: "#121921" },
+    { media: "(prefers-color-scheme: light)", color: "#eaf5ff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1830" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -29,12 +27,15 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const lang = await getLang();
-  const theme = (await cookies()).get("hf-theme")?.value;
+  const store = await cookies();
+  const theme = store.get("hf-theme")?.value;
+  const fs = store.get("hf-fs")?.value;
   return (
     <html
       lang={lang}
       data-theme={theme === "light" || theme === "dark" ? theme : undefined}
-      className={`${plex.variable} h-full antialiased`}
+      data-fs={fs === "lg" || fs === "xl" ? fs : undefined}
+      className={`${inter.variable} ${thai.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         <EnvBanner lang={lang} />

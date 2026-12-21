@@ -18,7 +18,7 @@ export default async function NewBooking({ searchParams }: PageProps<"/bookings/
   ]);
   const ci = typeof sp.in === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.in) ? sp.in : todayInBangkok();
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/bookings" className="text-sm text-sage">← {t("การจอง", "Bookings")}</Link>
       <h1 className="text-2xl font-semibold">{t("เพิ่มการจอง", "New booking")}</h1>
       <BookingForm lang={lang} rooms={rooms ?? []} bikes={bikes ?? 0} canGuests={can(prop, "guests")}

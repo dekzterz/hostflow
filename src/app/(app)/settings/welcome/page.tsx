@@ -17,7 +17,7 @@ export default async function WelcomeRules({ searchParams }: PageProps<"/setting
     .order("id");
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/settings" className="text-sm text-sage">← {t("ตั้งค่า", "Settings")}</Link>
       <h1 className="text-2xl font-semibold">{t("กฎ Welcome Set", "Welcome Set rules")}</h1>
       <p className="text-sm text-mute">{t("การเปลี่ยนกฎมีผลกับการจองที่ยังไม่ได้จัดของ ของที่จัดไปแล้วไม่เปลี่ยน การจัดเพิ่มกรณีพิเศษทำที่หน้าการจองแต่ละรายการ ไม่ต้องแก้กฎนี้", "Changes apply to bookings not yet prepared. One-off extras are added on the booking itself, not here.")}</p>

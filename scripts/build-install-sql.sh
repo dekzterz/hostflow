@@ -93,3 +93,13 @@ cd "$(dirname "$0")/.."
   echo "commit;"
   echo "select 'HostFlow logo languages upgrade OK' as result;"
 } > supabase/install/upgrade-logo-languages.sql
+
+# Upgrade for a database that already has the Thai/English logos (migrations up to 0019): notification centre states.
+{
+  echo "-- HostFlow ศูนย์การแจ้งเตือน: อัปเกรดฐานข้อมูลที่ติดตั้งโลโก้ไทย/อังกฤษแล้ว (วางใน Supabase SQL Editor แล้วกด Run ครั้งเดียว)"
+  echo "-- สร้างจาก supabase/migrations/*0020* ด้วย scripts/build-install-sql.sh ห้ามแก้ไฟล์นี้ด้วยมือ"
+  echo "begin;"
+  for f in supabase/migrations/20261230000020_*.sql; do echo; echo "-- ===== $(basename "$f") ====="; cat "$f"; done
+  echo "commit;"
+  echo "select 'HostFlow notifications upgrade OK' as result;"
+} > supabase/install/upgrade-notifications.sql

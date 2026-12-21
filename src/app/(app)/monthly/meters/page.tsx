@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { Notice } from "@/components/Notice";
@@ -29,12 +30,12 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
     .sort((a, b) => (a.period_month + a.read_type < b.period_month + b.read_type ? 1 : -1))[0]?.reading;
 
   return (
-    <form action={saveReadingsAction} className="space-y-4">
+    <form action={saveReadingsAction} className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
       <h1 className="text-2xl font-semibold">{t("จดมิเตอร์", "Meter readings")}</h1>
-      <Link href={`/monthly/meters/round?month=${month}`} className="block rounded-2xl bg-sage2 p-3 text-sm">📸 {t("จดทีละห้องบนมือถือ (ถ่ายรูป เตือนค่าผิดปกติ เปลี่ยนมิเตอร์) ›", "Room-by-room on the phone (photo, warnings, meter replacement) ›")}</Link>
+      <Link href={`/monthly/meters/round?month=${month}`} className="block rounded-xl bg-sage2 p-3 text-sm"><Icon name="camera" className="inline size-[1.1em] align-[-0.15em]" /> {t("จดทีละห้องบนมือถือ (ถ่ายรูป เตือนค่าผิดปกติ เปลี่ยนมิเตอร์) ›", "Room-by-room on the phone (photo, warnings, meter replacement) ›")}</Link>
       <Notice sp={sp} lang={lang} />
-      <nav className="flex items-center justify-between rounded-2xl bg-soft p-1">
+      <nav className="flex items-center justify-between rounded-xl bg-soft p-1">
         <Link href={`/monthly/meters?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
         <span className="font-semibold">{monthName(month, lang)}</span>
         {month < today.slice(0, 7) ? <Link href={`/monthly/meters?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
@@ -43,7 +44,7 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-mute">
-            <tr><th className="p-2">{t("ห้อง", "Room")}</th><th className="p-2">⚡ {t("ไฟ (ก่อน → ตอนนี้)", "Electric (prev → now)")}</th><th className="p-2">💧 {t("น้ำ", "Water")}</th></tr>
+            <tr><th className="p-2">{t("ห้อง", "Room")}</th><th className="p-2"><Icon name="bolt" className="inline size-[1.1em] align-[-0.15em]" /> {t("ไฟ (ก่อน → ตอนนี้)", "Electric (prev → now)")}</th><th className="p-2">{t("น้ำ", "Water")}</th></tr>
           </thead>
           <tbody>
             {(rooms ?? []).map((r) => (

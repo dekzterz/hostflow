@@ -1,5 +1,6 @@
 "use client";
 import { startTransition, useActionState, useMemo, useState } from "react";
+import { Icon } from "@/components/Icon";
 import { saveMeterAction } from "./actions";
 import { errorText } from "@/lib/errors";
 import { FLAG_TEXT, meterFlag, photoStats, photoWarning, unitsUsed, type Limits } from "@/lib/meter";
@@ -65,58 +66,46 @@ export function MeterForm(p: Props) {
     startTransition(() => action(fd));
   }
 
+  const saveLabel = pending ? t("กำลังบันทึก…", "Saving…")
+    : p.current !== null ? t("บันทึกการแก้ไข", "Save change")
+    : p.hasNext ? t("บันทึก แล้วไปห้องถัดไป", "Save, next room")
+    : t("บันทึก (ห้องสุดท้าย)", "Save (last room)");
+
   return (
     <form onSubmit={(e) => submit(e, p.current !== null)} className="space-y-3">
       <input type="hidden" name="month" value={p.month} />
       <input type="hidden" name="room" value={p.roomId} />
       {state?.error && <p role="alert" className="err">{errorText(state.error, p.lang)}</p>}
 
+      {/* 1. The number first: it is the one thing every room needs. */}
       <section className="card space-y-3">
-        {photo ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={photo.url} alt={t(`รูปมิเตอร์ห้อง ${p.code}`, `Meter photo, room ${p.code}`)} className="max-h-72 w-full rounded-xl object-contain bg-soft" />
-        ) : (
-          <p className="rounded-xl bg-soft p-4 text-center text-sm text-mute">{t("ยังไม่มีรูปรอบนี้ (ไม่บังคับ แต่ช่วยเป็นหลักฐาน)", "No photo yet (optional, but useful as evidence)")}</p>
-        )}
-        {photo?.warn && (
-          <p role="alert" className="rounded-xl bg-warn-bg p-2 text-sm text-warn">
-            ⚠ {photo.warn === "dark" ? t("รูปมืดเกินไป อาจอ่านเลขไม่ชัด ลองเปิดไฟฉายแล้วถ่ายใหม่", "Photo is too dark. Try the torch and take it again")
-                                     : t("รูปเบลอ อาจอ่านเลขไม่ชัด ลองถ่ายใหม่ให้นิ่งและใกล้ขึ้น", "Photo looks blurry. Hold still, move closer and try again")}
-          </p>
-        )}
         <div className="grid grid-cols-2 gap-2">
-          <label className="btn-primary cursor-pointer text-center">
-            📷 {photo ? t("ถ่ายใหม่", "Retake") : t("ถ่ายรูปมิเตอร์", "Take photo")}
-            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={pick} disabled={busy || pending} />
-          </label>
-          <label className="btn cursor-pointer text-center">
-            🖼️ {t("เลือกจากอัลบั้ม", "From album")}
-            <input type="file" accept="image/*" className="sr-only" onChange={pick} disabled={busy || pending} />
-          </label>
+          <div className="rounded-lg bg-soft p-3"><div className="text-xs text-mute">{t("เลขเดือนก่อน", "Last month")}</div>
+            <div className="text-xl font-semibold tabular-nums">{p.prev ?? "–"}</div></div>
+          <div className="rounded-lg bg-soft p-3"><div className="text-xs text-mute">{t("ใช้เฉลี่ย 3 เดือน", "3-month average")}</div>
+            <div className="text-xl font-semibold tabular-nums">{p.avg3 ?? "–"} <span className="text-sm font-normal text-mute">{t("หน่วย", "units")}</span></div></div>
         </div>
-        {busy && <p className="text-xs text-mute">{t("กำลังย่อรูป…", "Preparing photo…")}</p>}
-      </section>
-
-      <section className="card space-y-3">
-        <div className="grid grid-cols-2 gap-3 text-center">
-          <div className="rounded-xl bg-soft p-3"><div className="text-xs text-mute">{t("เดือนก่อน", "Last month")}</div>
-            <div className="text-2xl font-semibold">{p.prev ?? "–"}</div></div>
-          <div className="rounded-xl bg-sage2 p-3"><label htmlFor="reading" className="text-xs">{t("เลขเดือนนี้", "This month")}</label>
-            <input id="reading" name="reading" inputMode="decimal" autoComplete="off" required value={reading} onChange={(e) => setReading(e.target.value)}
-              className="w-full bg-transparent text-center text-2xl font-semibold outline-none" placeholder="0" /></div>
+        <div>
+          <label htmlFor="reading" className="label font-medium text-ink">{t("เลขมิเตอร์เดือนนี้", "This month's reading")}</label>
+          <input id="reading" name="reading" inputMode="decimal" autoComplete="off" required value={reading} onChange={(e) => setReading(e.target.value)}
+            enterKeyHint="done" placeholder={p.prev !== null ? t(`เช่น ${p.prev}`, `e.g. ${p.prev}`) : "0"}
+            className="field min-h-16 text-center text-3xl font-semibold tabular-nums tracking-wide" />
         </div>
 
-        <dl className="grid grid-cols-3 gap-2 text-center text-sm">
-          <div><dt className="text-xs text-mute">{t("หน่วยที่ใช้", "Units")}</dt><dd className="text-lg font-semibold">{p.prev === null && !replace ? <span className="text-sm">{t("เลขตั้งต้น", "Opening")}</span> : units ?? "–"}</dd></div>
-          <div><dt className="text-xs text-mute">{t("เฉลี่ย 3 เดือน", "3-month avg")}</dt><dd className="text-lg">{p.avg3 ?? "–"}</dd></div>
-          <div><dt className="text-xs text-mute">{t("ค่าไฟ", "Electricity")}</dt>
-            <dd className="text-lg font-semibold">{p.price !== null && units !== null && units >= 0 ? `฿${(Math.round(units * p.price * 100) / 100).toLocaleString()}` : "–"}</dd></div>
+        <dl className="grid grid-cols-2 gap-2 text-sm" aria-live="polite">
+          <div className="rounded-lg border border-line p-3"><dt className="text-xs text-mute">{t("หน่วยที่ใช้", "Units used")}</dt><dd className="text-lg font-semibold tabular-nums">{p.prev === null && !replace ? <span className="text-sm">{t("เลขตั้งต้น", "Opening")}</span> : units ?? "–"}</dd></div>
+          <div className="rounded-lg border border-line p-3"><dt className="text-xs text-mute">{t("ค่าไฟ", "Electricity")}{p.price !== null ? ` (${p.price} ${t("บาท/หน่วย", "฿/unit")})` : ""}</dt>
+            <dd className="text-lg font-semibold tabular-nums">{p.price !== null && units !== null && units >= 0 ? `฿${(Math.round(units * p.price * 100) / 100).toLocaleString()}` : "–"}</dd></div>
         </dl>
 
-        {flag && <p role="alert" className={`rounded-xl p-2 text-sm ${flag === "lower" ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn"}`}>⚠ {t(...FLAG_TEXT[flag])}</p>}
+        {flag && (
+          <p role="alert" className={`flex items-start gap-2 rounded-lg border-[1.5px] p-3 text-sm ${flag === "lower" ? "border-bad bg-bad-bg text-bad" : "border-warn/40 bg-warn-bg text-warn"}`}>
+            <span aria-hidden>⚠</span><span>{t(...FLAG_TEXT[flag])}</span>
+          </p>
+        )}
 
         {(replace || (units !== null && units < 0) || p.replaced) && (
-          <div className="space-y-2 rounded-xl border border-line p-3">
+          <div className="space-y-2 rounded-lg border border-line p-3">
             <label className="flex items-center gap-2 text-sm font-semibold">
               <input type="checkbox" name="replaced" checked={replace} onChange={(e) => setReplace(e.target.checked)} className="size-5" />
               {t("เปลี่ยนมิเตอร์เดือนนี้", "Meter replaced this month")}
@@ -138,12 +127,40 @@ export function MeterForm(p: Props) {
         )}
       </section>
 
-      <button className="btn-primary w-full py-4 text-base" disabled={pending || busy}>
-        {pending ? t("กำลังบันทึก…", "Saving…")
-          : p.current !== null ? t("บันทึกการแก้ไข", "Save change")
-          : p.hasNext ? t("บันทึก แล้วไปห้องถัดไป ›", "Save and go to next room ›")
-          : t("บันทึก (ห้องสุดท้าย)", "Save (last room)")}
-      </button>
+      {/* 2. Photo: optional evidence. */}
+      <section className="card space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">{t("รูปมิเตอร์ (ไม่บังคับ)", "Meter photo (optional)")}</h2>
+          <label className="cursor-pointer text-sm text-sage underline">
+            {t("เลือกจากอัลบั้ม", "From album")}
+            <input type="file" accept="image/*" className="sr-only" onChange={pick} disabled={busy || pending} />
+          </label>
+        </div>
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photo.url} alt={t(`รูปมิเตอร์ห้อง ${p.code}`, `Meter photo, room ${p.code}`)} className="max-h-72 w-full rounded-lg bg-soft object-contain" />
+        ) : (
+          <p className="text-sm text-mute">{t("กดปุ่มกล้องด้านล่างเพื่อถ่าย รูปช่วยเป็นหลักฐานเวลามีคำถามเรื่องบิล", "Use the camera button below. A photo helps if a bill is questioned.")}</p>
+        )}
+        {photo?.warn && (
+          <p role="alert" className="rounded-lg bg-warn-bg p-2 text-sm text-warn">
+            ⚠ {photo.warn === "dark" ? t("รูปมืดเกินไป อาจอ่านเลขไม่ชัด ลองเปิดไฟฉายแล้วถ่ายใหม่", "Photo is too dark. Try the torch and take it again")
+                                     : t("รูปเบลอ อาจอ่านเลขไม่ชัด ลองถ่ายใหม่ให้นิ่งและใกล้ขึ้น", "Photo looks blurry. Hold still, move closer and try again")}
+          </p>
+        )}
+        {busy && <p className="text-xs text-mute">{t("กำลังย่อรูป…", "Preparing photo…")}</p>}
+      </section>
+
+      {/* 3. Thumb-zone action bar: stays above the phone's bottom menu. */}
+      <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 -mx-1 flex gap-2 rounded-xl border border-line bg-panel/95 p-2 shadow-lg backdrop-blur lg:bottom-4">
+        <label className="btn size-14 shrink-0 cursor-pointer p-0" aria-label={photo ? t("ถ่ายรูปใหม่", "Retake photo") : t("ถ่ายรูปมิเตอร์", "Take meter photo")}>
+          <Icon name="camera" className="size-6" />
+          <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={pick} disabled={busy || pending} />
+        </label>
+        <button className="btn-primary min-h-14 flex-1 text-base" disabled={pending || busy}>
+          {saveLabel}{!pending && p.current === null && p.hasNext && <span aria-hidden> ›</span>}
+        </button>
+      </div>
     </form>
   );
 }

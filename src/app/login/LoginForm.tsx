@@ -11,7 +11,7 @@ export function LoginForm({ lang }: { lang: "th" | "en" }) {
   const pending = mode === "in" ? inPending : upPending;
 
   return (
-    <form action={mode === "in" ? inAction : upAction} className="card space-y-4">
+    <form action={mode === "in" ? inAction : upAction} className="space-y-4">
       <input type="hidden" name="lang" value={lang} />
       <div>
         <label className="label" htmlFor="email">{t("อีเมล", "Email")}</label>
@@ -27,7 +27,7 @@ export function LoginForm({ lang }: { lang: "th" | "en" }) {
         />
       </div>
       {state.error && <p className="err" role="alert">{state.error}</p>}
-      {state.info && <p className="rounded-xl bg-sage2 px-3 py-2 text-sm" role="status">{state.info}</p>}
+      {state.info && <p className="rounded-lg bg-sage2 px-3 py-2 text-sm" role="status">{state.info}</p>}
       <button className="btn-primary w-full" disabled={pending}>
         {pending ? t("กำลังดำเนินการ…", "Working…") : mode === "in" ? t("เข้าสู่ระบบ", "Sign in") : t("สร้างบัญชีเจ้าของที่พัก", "Create owner account")}
       </button>

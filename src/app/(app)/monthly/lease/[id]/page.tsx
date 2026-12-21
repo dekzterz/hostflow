@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { notFound } from "next/navigation";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
@@ -163,7 +164,7 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
                 </div>
                 {(files ?? []).filter((f2) => f2.term_id === tm2.id).map((f2) => (
                   <div key={f2.id} className={`flex flex-wrap items-center gap-2 text-xs ${f2.removed_at ? "opacity-50" : ""}`}>
-                    📎 {f2.removed_at ? <span className="line-through">{f2.file_name ?? t("ไฟล์สัญญา", "contract file")}</span> : <a className="text-sage underline" href={`/api/file/${f2.file_id}`} target="_blank" rel="noopener">{f2.file_name ?? t("ไฟล์สัญญา", "contract file")}</a>}
+                    <Icon name="clip" className="inline size-[1.1em] align-[-0.15em]" /> {f2.removed_at ? <span className="line-through">{f2.file_name ?? t("ไฟล์สัญญา", "contract file")}</span> : <a className="text-sage underline" href={`/api/file/${f2.file_id}`} target="_blank" rel="noopener">{f2.file_name ?? t("ไฟล์สัญญา", "contract file")}</a>}
                     <span className="text-mute">{fmtDate(f2.uploaded_at.slice(0, 10), lang)}</span>
                     {f2.removed_at ? <span className="text-mute">{t("ซ่อนแล้ว", "hidden")}: {f2.removed_reason}</span> : prop.role === "owner" && (
                       <details><summary className="cursor-pointer text-bad">{t("ซ่อนไฟล์", "Hide")}</summary>

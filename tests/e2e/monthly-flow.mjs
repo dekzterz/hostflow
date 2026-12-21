@@ -27,7 +27,7 @@ const watch = (p) => {
   p.on("console", (m) => { if (m.type() === "error" && !/404|Failed to load resource/.test(m.text())) errors.push(m.text()); });
 };
 watch(page);
-const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
+const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true, caret: "initial" });
 const okUrl = (p = page) => p.waitForURL(/[?&]ok=1/, { timeout: 15000 });
 const text = async (p = page) => (await p.locator("main").innerText()).replace(/\s+/g, " ");
 
@@ -46,7 +46,7 @@ try {
   const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
   await sb.auth.signInWithPassword(owner);
   const propId = (await sb.rpc("my_properties")).data[0].property_id;
-  ok(await page.getByRole("link", { name: "รายเดือน" }).isVisible(), "bottom menu has Daily / Monthly / Calendar / Menu");
+  ok(await page.locator('nav[aria-label="Main"]').getByRole("link", { name: "จดมิเตอร์" }).isVisible(), "bottom menu has Overview / Rooms / Meters / Bills / Menu");
 
   // ---------- 1. import rooms: preview, reconcile, commit ----------
   const csv = "code,rental_mode,monthly_rent,floor\nT01,monthly,3000,1\nT02,monthly,3500,1\nT03,daily,,2\nT01,monthly,3000,1\n";
@@ -85,6 +85,7 @@ try {
   await page.fill("#start_date", month1);
   await page.fill("#monthly_rent", "3000");
   await page.fill("#deposit_amount", "3000");
+  await page.fill("#occupants", "1");
   await page.fill("#full_name", "ผู้เช่าทดสอบ (จำลอง)");
   await page.fill("#nationality", "MMR");
   await page.fill("#read_electric", "100");
@@ -143,6 +144,24 @@ try {
   await page.waitForURL(/error=/, { timeout: 15000 });
   ok(true, "paying more than owed is refused");
 
+  // ---------- 6b. Phase B gates: PromptPay QR (made-up number, never a real account) ----------
+  const direct = await sb.from("properties").update({ promptpay_id: "0899999999" }).eq("id", propId);
+  const still = (await sb.from("properties").select("promptpay_id").eq("id", propId).single()).data;
+  ok(!!direct.error || still?.promptpay_id !== "0899999999", "PromptPay number cannot be changed by a direct update", direct.error?.message ?? JSON.stringify(still));
+  ok(!!(await sb.rpc("set_promptpay", { p_property: propId, p_id: "0212345678", p_name: "x" })).error, "a landline is refused as PromptPay");
+  await page.goto(BASE + "/monthly/settings");
+  await page.fill("#promptpay_id", "081-234-5678"); await page.fill("#promptpay_name", "หอทดสอบ (จำลอง)");
+  await Promise.all([okUrl(), page.locator("#promptpay form:has(#promptpay_id) button").click()]);
+  ok((await page.locator("#promptpay").innerText()).includes("รอเจ้าของยืนยัน") && await page.locator("#promptpay svg").count() === 1, "saved number waits for the owner with a 1-baht test QR");
+  await page.goto(BASE + `/monthly/bill/${billId}`);
+  ok(await page.locator("section[aria-labelledby=qr-h] svg").count() === 0, "no bill QR before the owner confirms");
+  await page.goto(BASE + "/monthly/settings");
+  await Promise.all([okUrl(), page.getByRole("button", { name: /ยืนยันใช้เลขนี้/ }).click()]);
+  await page.goto(BASE + `/monthly/bill/${billId}`);
+  const qrLabel = await page.locator("section[aria-labelledby=qr-h] [role=img]").getAttribute("aria-label");
+  ok(/2,500\.00$/.test(qrLabel ?? ""), "bill QR carries the remaining balance after a part payment (2,500)", qrLabel);
+  await shot("pb-01-bill-qr");
+
   // ---------- 7. tenant bill link + slip ----------
   await page.goto(BASE + `/monthly/lease/${leaseId}`);
   await page.getByRole("button", { name: "สร้างลิงก์ดูบิล + แนบสลิป" }).click();
@@ -155,6 +174,11 @@ try {
   await tp.goto(billUrl);
   tx = (await tp.locator("body").innerText()).replace(/\s+/g, " ");
   ok(tx.includes("3,500") && !tx.includes("ผู้เช่าทดสอบ"), "tenant sees the bill without staff-only data", tx.slice(0, 200));
+  const tqr = await tp.locator("section[aria-labelledby=pp-h] [role=img]").getAttribute("aria-label").catch(() => null);
+  ok(/2,500\.00/.test(tqr ?? ""), "tenant sees a PromptPay QR for the balance", tqr);
+  ok(!(await tp.content()).includes("0812345678"), "the full PromptPay number is not sent to the tenant page as text");
+  const afterView = (await sb.from("invoices").select("status,paid").eq("id", billId).single()).data;
+  ok(afterView.status === "partial" && Number(afterView.paid) === 1000, "showing the QR does not mark the bill paid", JSON.stringify(afterView));
   await page.screenshot({ path: "/tmp/mf-slip.png" });
   await tp.fill("#amt", "2500");
   await tp.locator("#slip").setInputFiles("/tmp/mf-slip.png");
@@ -264,13 +288,14 @@ try {
   ok((hl.data ?? []).length === 0 && (hi.data ?? []).length === 0, "housekeeping cannot read leases or bills");
   const hs = await h.rpc("import_stage", { p_property: propId, p_source: "rooms", p_file: "x.csv", p_rows: [{ code: "Z1", monthly_rent: "1" }], p_expected: {} });
   ok(!!hs.error, "housekeeping cannot import data", hs.error?.message);
+  ok(!!(await h.rpc("set_promptpay", { p_property: propId, p_id: "0898888888", p_name: "x" })).error && !!(await h.rpc("confirm_promptpay", { p_property: propId, p_id: "0812345678" })).error, "housekeeping cannot change or confirm PromptPay");
   const hctx = await browser.newContext(mobile);
   const hp = await hctx.newPage();
   await hp.goto(BASE + "/login");
   await hp.fill("#email", helper.email); await hp.fill("#password", helper.password);
   await hp.click("button.btn-primary");
   await hp.waitForURL(BASE + "/", { timeout: 15000 });
-  ok(await hp.getByRole("link", { name: "งาน" }).isVisible() && await hp.getByRole("link", { name: "รายเดือน" }).count() === 0, "housekeeping menu shows Work, not Monthly");
+  ok(await hp.locator(`a[href="/work"]`).count() > 0 && await hp.locator(`nav a[href="/monthly"]`).count() === 0, "housekeeping menu shows Work, not Monthly");
   await hp.goto(BASE + "/import");
   ok((await hp.locator("main").innerText()).includes("เฉพาะเจ้าของ"), "housekeeping is blocked from the import page");
 } catch (e) {

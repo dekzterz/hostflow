@@ -33,7 +33,7 @@ export default async function Stock({ searchParams }: PageProps<"/stock">) {
       <h1 className="text-2xl font-semibold">{t("สต๊อก", "Stock")}</h1>
       <Notice sp={sp} lang={lang} />
       {!hasOpening && (
-        <div className="rounded-2xl bg-warn-bg p-4 text-sm text-warn">
+        <div className="rounded-xl bg-warn-bg p-4 text-sm text-warn">
           {t("ยังไม่มีสต๊อกตั้งต้น ให้นับของจริงในห้องเก็บของแล้วกด \"นับสต๊อก\" ก่อนเริ่มรับของหรือจัด Welcome Set", "No opening stock yet. Count what is really on the shelf and press \"Count stock\" first.")}
         </div>
       )}

@@ -19,7 +19,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push(m.text()); });
-const shot = (n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
+const shot = (n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true, caret: "initial" });
 
 // Owner + wizard with defaults
 await page.goto(BASE + "/login");
@@ -32,7 +32,7 @@ for (const next of ["2. ห้องพัก", "3. Locker และจักร
 }
 await page.click("button.btn-primary");
 await page.waitForURL(BASE + "/", { timeout: 15000 });
-ok(await page.getByRole("link", { name: "รายวัน" }).isVisible() && await page.getByRole("link", { name: "ปฏิทิน" }).isVisible(), "bottom menu shows Bookings and Calendar for the owner");
+ok(await page.locator('nav[aria-label="Main"]').getByRole("link", { name: "ห้องพัก" }).isVisible() && await page.locator('nav[aria-label="Main"]').getByRole("link", { name: "เมนู" }).isVisible(), "bottom menu shows Rooms and Menu for the owner");
 
 const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 await sb.auth.signInWithPassword(owner);

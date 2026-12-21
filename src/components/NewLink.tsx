@@ -21,7 +21,7 @@ export function NewLink({ lang }: { lang: "th" | "en" }) {
   if (!url) return null;
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   return (
-    <div role="status" className="space-y-2 rounded-2xl border-2 border-sage bg-sage2 p-3 text-sm">
+    <div role="status" className="space-y-2 rounded-xl border-2 border-sage bg-sage2 p-3 text-sm">
       <b>{kind === "bill" ? t("ลิงก์บิลสำหรับผู้เช่า", "Tenant bill link") : t("ลิงก์เช็กอินออนไลน์", "Online check-in link")}</b>
       <p className="break-all rounded-lg bg-panel p-2 font-mono text-xs" data-testid="new-link">{url}</p>
       <div className="flex gap-2">

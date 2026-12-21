@@ -1,5 +1,7 @@
 // Simple line icons drawn for HostFlow (24 × 24, colour follows the text).
 const P = {
+  chevron: "M9 6l6 6-6 6",
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01",
   home: "M3 11.5 12 4l9 7.5M5.5 9.8V20h5v-5.5h3V20h5V9.8",
   bed: "M3 18V7M3 13h18v5M21 18v-3.5a3.5 3.5 0 0 0-3.5-3.5H11v2M6.5 11.5a1.5 1.5 0 1 0 0-.01",
   building: "M5 21V4h10v17M15 9h4v12M3 21h18M8 7.5h1M11 7.5h1M8 11h1M11 11h1M8 14.5h1M11 14.5h1M9 21v-3h2v3",
@@ -20,6 +22,14 @@ const P = {
   card: "M3 6h18v12H3zM3 10h18M7 14.5h3",
   camera: "M4 8h3l1.5-2.5h7L17 8h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",
   logout: "M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9",
+  printer: "M7 9V4h10v5M7 17H4v-8h16v8h-3M7 14h10v6H7z",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
+  folder: "M3 6h6l2 2h10v11H3z",
+  clip: "M8 12.5l6-6a3 3 0 0 1 4.2 4.2l-7.4 7.4a5 5 0 0 1-7-7L11 4",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
+  sparkle: "M12 3v4M12 17v4M3 12h4M17 12h4M6.5 6.5l2.5 2.5M15 15l2.5 2.5M17.5 6.5 15 9M9 15l-2.5 2.5",
+  wallet: "M4 7h15v12H4zM4 7l11-3v3M15 13h4",
+  users: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5a6 6 0 0 1 3 5.5",
 } satisfies Record<string, string>;
 
 export type IconName = keyof typeof P;

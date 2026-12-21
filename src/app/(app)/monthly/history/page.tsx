@@ -30,10 +30,10 @@ export default async function History({ searchParams }: PageProps<"/monthly/hist
   const back = `/monthly/history${month ? `?month=${month}` : ""}`;
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
       <h1 className="text-2xl font-semibold">{t("ประวัติบิลจาก Excel", "Bill history from Excel")}</h1>
-      <p className="rounded-2xl bg-warn-bg p-3 text-sm text-warn">{t("ข้อมูลอ้างอิงเท่านั้น ไม่นับเป็นรายรับหรือลูกหนี้ ถ้ามีหลักฐานการชำระ (เช่น รายการเดินบัญชี) ยืนยันทีละรายการได้",
+      <p className="rounded-xl bg-warn-bg p-3 text-sm text-warn">{t("ข้อมูลอ้างอิงเท่านั้น ไม่นับเป็นรายรับหรือลูกหนี้ ถ้ามีหลักฐานการชำระ (เช่น รายการเดินบัญชี) ยืนยันทีละรายการได้",
         "Reference only: never counted as income or money owed. Confirm a row only when you have evidence (e.g. a bank statement).")}</p>
       <Notice sp={sp} lang={lang} />
       {!months.length ? <p className="card text-sm text-mute">{t("ยังไม่มีประวัติ นำเข้าได้ที่ เมนู → นำเข้าข้อมูล → Excel รายเดือน", "No history yet. Import it in Menu → Import → Monthly Excel.")}</p> : (

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
@@ -42,7 +43,7 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
       {sp.made !== undefined && (
         <p className="rounded-xl bg-sage2 px-3 py-2 text-sm">{t(`สร้างบิลร่าง ${sp.made} ใบ · มีอยู่แล้ว ${sp.skip} ใบ (ไม่สร้างซ้ำ) · ต้องตรวจ ${sp.review} ใบ`, `Created ${sp.made} draft(s) · ${sp.skip} already existed (not duplicated) · ${sp.review} need review`)}</p>
       )}
-      <nav className="flex items-center justify-between rounded-2xl bg-soft p-1">
+      <nav className="flex items-center justify-between rounded-xl bg-soft p-1">
         <Link href={`/monthly/bills?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
         <span className="font-semibold">{t("บิลเดือน", "Bills for")} {monthName(month, lang)}</span>
         <Link href={`/monthly/bills?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link>
@@ -76,9 +77,10 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
         <div className="card space-y-2 text-sm">
           <p>{t("ขั้นตอน: 1) จดมิเตอร์ 2) สร้างบิลร่าง 3) ตรวจ 4) ออกบิล (ได้เลขที่) 5) ส่งลิงก์ให้ผู้เช่า", "Steps: 1) meters 2) make drafts 3) check 4) issue (gets a number) 5) send the tenant link")}</p>
           <div className="grid grid-cols-2 gap-2">
-            <Link href={`/monthly/meters?month=${month}`} className="btn">⚡ {t("จดมิเตอร์", "Meters")}</Link>
+            <Link href={`/monthly/meters?month=${month}`} className="btn"><Icon name="bolt" className="inline size-[1.1em] align-[-0.15em]" /> {t("จดมิเตอร์", "Meters")}</Link>
             <form action={generateBillsAction}><input type="hidden" name="month" value={month} /><button className="btn-primary w-full">{t("สร้างบิลร่างทั้งหมด", "Make all drafts")}</button></form>
           </div>
+          {drafts.length > 0 && <Link href={`/monthly/bills/review?month=${month}`} className="btn w-full">{t(`ตรวจร่างทั้งหอ (${drafts.length} ใบ) ก่อนออกจริง`, `Check all ${drafts.length} drafts before issuing`)}</Link>}
           {ready.length > 0 && (
             <form action={issueAllAction}><input type="hidden" name="month" value={month} />
               <button className="btn w-full">{t(`ออกบิลที่พร้อม ${ready.length} ใบ (ไม่มีคำเตือน)`, `Issue ${ready.length} ready bill(s)`)}</button></form>

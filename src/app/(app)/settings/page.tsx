@@ -3,13 +3,15 @@ import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { appEnv } from "@/lib/env";
 import Link from "next/link";
-import { LangSwitch, ThemeSwitch } from "@/components/LangThemeSwitch";
+import { FontSizeSwitch, LangSwitch, ThemeSwitch } from "@/components/LangThemeSwitch";
 
 export default async function Settings() {
   const { supabase, properties, email } = await requireUser();
   const { t, lang } = await getT();
   const prop = properties[0];
-  const theme = (await cookies()).get("hf-theme")?.value ?? "auto";
+  const store = await cookies();
+  const theme = store.get("hf-theme")?.value ?? "auto";
+  const fs = store.get("hf-fs")?.value ?? "md";
   const [{ data: rooms }, { data: lockers }, { data: bikes }] = await Promise.all([
     supabase.from("rooms").select("code,max_guests").eq("property_id", prop.property_id).order("sort_order"),
     supabase.from("lockers").select("code").eq("property_id", prop.property_id).order("code"),
@@ -17,13 +19,14 @@ export default async function Settings() {
   ]);
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <h1 className="text-2xl font-semibold">{t("ตั้งค่า", "Settings")}</h1>
 
       <section className="card space-y-3">
         <h2 className="font-semibold">{t("การแสดงผล", "Display")}</h2>
         <div className="flex items-center justify-between"><span>{t("ภาษา", "Language")}</span><LangSwitch lang={lang} /></div>
         <div className="flex items-center justify-between gap-3"><span>{t("ธีม", "Theme")}</span><ThemeSwitch lang={lang} current={theme} /></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><span>{t("ขนาดตัวอักษร", "Text size")}</span><FontSizeSwitch lang={lang} current={fs} /></div>
       </section>
 
       <section className="card divide-y divide-line p-0">

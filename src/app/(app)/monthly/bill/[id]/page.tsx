@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { notFound } from "next/navigation";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
@@ -6,7 +7,10 @@ import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { fmtDate, fmtMoney } from "@/lib/booking";
 import { BILL_STATUS, LINE_KIND, monthName, pick } from "@/lib/rent";
-import { addLineAction, issueBillAction, refreshBillAction, reissueBillAction, removeLineAction, voidBillAction } from "../../actions";
+import { promptPaySvg } from "@/lib/promptpay-qr";
+import { maskPromptPayId } from "@/lib/promptpay";
+import { SendToTenant } from "@/components/SendToTenant";
+import { addLineAction, billLinkAction, issueBillAction, refreshBillAction, reissueBillAction, removeLineAction, voidBillAction } from "../../actions";
 
 export default async function Bill({ params, searchParams }: PageProps<"/monthly/bill/[id]">) {
   const { id } = await params;
@@ -22,11 +26,20 @@ export default async function Bill({ params, searchParams }: PageProps<"/monthly
     .select("id,kind,invoice_no,status,total,paid,period_month,issue_date,due_date,needs_review,backdate_reason,void_reason,voided_at,replaces_id,source,legacy_ref,lease_id,reservation_id,leases(rooms(code))")
     .eq("id", id).maybeSingle();
   if (!b) notFound();
-  const [{ data: lines }, { data: allocs }, { data: replaced }] = await Promise.all([
+  const [{ data: lines }, { data: allocs }, { data: replaced }, { data: pp }, { data: slips }] = await Promise.all([
     supabase.from("invoice_lines").select("id,kind,description,quantity,unit_price,amount,prev_reading,curr_reading").eq("invoice_id", id).order("sort"),
     supabase.from("payment_allocations").select("amount,created_at,payments(received_on,method,voided_at)").eq("invoice_id", id).order("created_at"),
     supabase.from("invoices").select("id,invoice_no").eq("replaces_id", id).maybeSingle(),
+    supabase.from("properties").select("promptpay_id,promptpay_name,promptpay_confirmed_at").eq("id", prop.property_id).single(),
+    supabase.from("payment_slips").select("id,amount,transfer_date,status,reject_reason,submitted_at").eq("invoice_id", id).order("submitted_at", { ascending: false }),
   ]);
+  const balance = Math.round((Number(b.total) - Number(b.paid)) * 100) / 100;
+  const owing = (b.status === "issued" || b.status === "partial") && balance > 0;
+  const ppReady = !!(pp?.promptpay_id && pp.promptpay_confirmed_at);
+  const qr = owing && ppReady ? await promptPaySvg(pp!.promptpay_id!, balance).catch(() => null) : null;
+  const pendingSlips = (slips ?? []).filter((x) => x.status === "pending");
+  const dEn = (v: string) => fmtDate(v, "en", { dateStyle: "medium" });
+  const dTh = (v: string) => fmtDate(v, "th", { dateStyle: "medium" });
   const room = (b.leases as unknown as { rooms: { code: string } | null } | null)?.rooms?.code;
   const draft = b.status === "draft";
   const lease = b.lease_id ? `/monthly/lease/${b.lease_id}` : b.reservation_id ? `/bookings/${b.reservation_id}` : "/monthly/bills";
@@ -39,7 +52,7 @@ export default async function Bill({ params, searchParams }: PageProps<"/monthly
           <h1 className="text-2xl font-semibold">{t("ใบแจ้งหนี้", "Bill")} {b.invoice_no ?? t("(ร่าง)", "(draft)")}</h1>
           <p className="text-sm text-mute">{b.period_month ? monthName(b.period_month.slice(0, 7), lang) : ""}{b.issue_date ? ` · ${t("ลงวันที่", "dated")} ${fmtDate(b.issue_date, lang, { dateStyle: "medium" })}` : ""}{b.due_date ? ` · ${t("ครบกำหนด", "due")} ${fmtDate(b.due_date, lang, { dateStyle: "medium" })}` : ""}</p>
         </div>
-        <span className={`rounded-full px-2 py-1 text-xs ${BILL_STATUS[b.status][2]}`}>{pick(BILL_STATUS, b.status, lang)}</span>
+        <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-xs ${BILL_STATUS[b.status][2]}`}>{pick(BILL_STATUS, b.status, lang)}</span>
       </div>
       <Notice sp={sp} lang={lang} />
       {b.source === "import" && draft && (
@@ -76,6 +89,63 @@ export default async function Bill({ params, searchParams }: PageProps<"/monthly
         </table>
       </section>
 
+      {owing && (
+        <section className="card space-y-3 text-sm" aria-labelledby="qr-h">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="qr-h" className="font-semibold">{t("QR พร้อมเพย์ตามยอดคงเหลือ", "PromptPay QR for the balance")}</h2>
+            <b className="tabular-nums">฿{fmtMoney(balance)}</b>
+          </div>
+          {qr ? (
+            <>
+              <div className="mx-auto w-48 rounded-xl bg-white p-2 shadow-sm" role="img" aria-label={`${t("QR พร้อมเพย์ ยอด", "PromptPay QR for")} ${fmtMoney(balance)}`} dangerouslySetInnerHTML={{ __html: qr }} />
+              <p className="text-center text-mute">{t("ผู้รับ", "To")} <b className="text-ink">{pp?.promptpay_name}</b> · {maskPromptPayId(pp!.promptpay_id!)}</p>
+            </>
+          ) : (
+            <p className="rounded-xl bg-soft p-3">{pp?.promptpay_id ? t("เลขพร้อมเพย์ยังไม่ได้รับการยืนยันจากเจ้าของ จึงยังไม่แสดง QR", "The PromptPay number isn't confirmed by the owner yet, so no QR is shown") : t("ยังไม่ได้ตั้งเลขพร้อมเพย์", "No PromptPay number yet")}
+              {" · "}<Link className="link" href="/monthly/settings#promptpay">{t("ไปตั้งค่า", "Set it up")}</Link></p>
+          )}
+          <p className="text-xs text-mute">{t("การแสดงหรือสแกน QR ไม่ถือว่าได้รับเงิน สถานะบิลเปลี่ยนเมื่อยืนยันสลิปหรือบันทึกรับเงินเท่านั้น", "Showing or scanning the QR is not payment. The status changes only when a slip is confirmed or a payment is recorded.")}</p>
+        </section>
+      )}
+
+      {(slips ?? []).length > 0 && (
+        <section className="card text-sm">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <h2 className="font-semibold">{t("สลิปของบิลนี้", "Slips for this bill")}</h2>
+            {pendingSlips.length > 0 && <Link href="/monthly/slips" className="link text-xs">{t(`ตรวจสลิป (${pendingSlips.length})`, `Check slips (${pendingSlips.length})`)}</Link>}
+          </div>
+          <ul className="divide-y divide-line">
+            {(slips ?? []).map((x) => (
+              <li key={x.id} className="flex justify-between gap-2 py-1.5">
+                <span>{fmtDate(x.transfer_date, lang, { dateStyle: "medium" })}{x.reject_reason ? ` · ${x.reject_reason}` : ""}</span>
+                <span>฿{fmtMoney(x.amount)} · <span className={x.status === "approved" ? "text-ok" : x.status === "rejected" ? "text-bad" : "text-warn"}>
+                  {x.status === "approved" ? t("ยืนยันแล้ว", "Confirmed") : x.status === "rejected" ? t("ไม่ผ่าน", "Rejected") : t("รอตรวจ", "Waiting")}</span></span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {owing && b.lease_id && room && (
+        <section className="card space-y-3 text-sm" aria-labelledby="send-h">
+          <h2 id="send-h" className="font-semibold">{t("แจ้งผู้เช่าทาง LINE (ส่งเองจากโทรศัพท์)", "Tell the tenant on LINE (you send it)")}</h2>
+          <SendToTenant uiLang={lang} msg={{
+            room, balance: fmtMoney(balance),
+            monthTh: b.period_month ? monthName(b.period_month.slice(0, 7), "th") : (b.invoice_no ?? ""),
+            monthEn: b.period_month ? monthName(b.period_month.slice(0, 7), "en") : (b.invoice_no ?? ""),
+            dueTh: b.due_date ? dTh(b.due_date) : "-", dueEn: b.due_date ? dEn(b.due_date) : "-",
+            overdue: !!b.due_date && b.due_date < today,
+          }} />
+          {edit && (
+            <form action={billLinkAction} className="border-t border-line pt-3">
+              <input type="hidden" name="back" value={back} /><input type="hidden" name="lease" value={b.lease_id} /><input type="hidden" name="days" value="120" />
+              <button className="btn w-full">{t("สร้างลิงก์บิลใหม่แล้วใส่ในข้อความ", "Make a new bill link and put it in the message")}</button>
+              <p className="mt-1 text-xs text-mute">{t("ลิงก์เก่าของห้องนี้จะถูกยกเลิก ผู้เช่าเห็นเฉพาะบิลห้องตัวเอง ใช้ได้ 120 วัน", "The room's old link is revoked. The tenant sees only their room's bills. Valid 120 days.")}</p>
+            </form>
+          )}
+        </section>
+      )}
+
       {(allocs ?? []).length > 0 && (
         <section className="card text-sm">
           <h2 className="mb-1 font-semibold">{t("การชำระ", "Payments")}</h2>
@@ -88,8 +158,8 @@ export default async function Bill({ params, searchParams }: PageProps<"/monthly
 
       {!draft && (
         <div className="grid grid-cols-2 gap-2">
-          <Link href={`/doc/invoice/${b.id}?lang=th`} className="btn">🖨 {t("ใบแจ้งหนี้ (ไทย)", "Bill (Thai)")}</Link>
-          <Link href={`/doc/invoice/${b.id}?lang=en`} className="btn">🖨 {t("ใบแจ้งหนี้ (EN)", "Bill (English)")}</Link>
+          <Link href={`/doc/invoice/${b.id}?lang=th`} className="btn"><Icon name="printer" className="inline size-[1.1em] align-[-0.15em]" /> {t("ใบแจ้งหนี้ (ไทย)", "Bill (Thai)")}</Link>
+          <Link href={`/doc/invoice/${b.id}?lang=en`} className="btn"><Icon name="printer" className="inline size-[1.1em] align-[-0.15em]" /> {t("ใบแจ้งหนี้ (EN)", "Bill (English)")}</Link>
         </div>
       )}
 

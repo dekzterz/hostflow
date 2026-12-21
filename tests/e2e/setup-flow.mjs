@@ -19,7 +19,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-const shot = (n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
+const shot = (n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true, caret: "initial" });
 
 // 1. Unauthenticated -> login, demo banner visible
 await page.goto(BASE + "/");

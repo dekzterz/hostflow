@@ -22,7 +22,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push(m.text()); });
-const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
+const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true, caret: "initial" });
 const stockOf = async (name) => {
   await page.goto(BASE + "/stock");
   const li = page.locator("section li", { hasText: name });
@@ -49,7 +49,7 @@ ok(await page.getByRole("link", { name: /^งาน/ }).isVisible() && await pag
 await page.goto(BASE + "/");
 
 // 1. Opening stock
-await page.getByText("แตะที่นี่เพื่อนับสต๊อกตั้งต้น").click();
+await page.getByText("ยังไม่ได้ยืนยันยอดสต๊อกตั้งต้น").first().click();
 await page.waitForURL("**/stock/count");
 ok(await page.getByRole("heading", { name: "นับสต๊อกตั้งต้น" }).isVisible(), "home warning leads to the opening count");
 const qtyInputs = page.locator('input[name="qty"]');

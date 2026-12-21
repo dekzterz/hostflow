@@ -25,11 +25,11 @@ export default async function ImportPage({ searchParams }: PageProps<"/import">)
   const st = (v: string) => v === "committed" ? t("นำเข้าแล้ว", "Imported") : v === "discarded" ? t("ยกเลิก", "Discarded") : t("รอตรวจ", "Preview");
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/more" className="text-sm text-sage">← {t("เมนู", "Menu")}</Link>
       <h1 className="text-2xl font-semibold">{t("นำเข้าข้อมูลจากระบบเดิม", "Import from the old system")}</h1>
       <Notice sp={sp} lang={lang} />
-      <div className="rounded-2xl bg-soft p-3 text-sm">
+      <div className="rounded-xl bg-soft p-3 text-sm">
         {t("อัปโหลดไฟล์ CSV แล้วระบบจะแสดงตัวอย่างและกระทบยอดก่อน ยังไม่บันทึกอะไรจนกว่าคุณจะกดยืนยัน นำเข้าตามลำดับ 1 → 4",
           "Upload a CSV. You get a preview and reconciliation first; nothing is saved until you confirm. Import in order 1 → 4.")}
       </div>

@@ -41,7 +41,7 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">{t("ตม.30 แจ้งที่พักคนต่างชาติ", "TM.30 foreign guest reports")}</h1>
       <Notice sp={sp} lang={lang} />
-      <div className="rounded-2xl bg-soft p-3 text-sm">
+      <div className="rounded-xl bg-soft p-3 text-sm">
         {t("ต้องแจ้งภายใน 24 ชั่วโมงหลังแขกต่างชาติเข้าพัก แยกรายคน ทั้งแขกรายวันและผู้เช่ารายเดือน HostFlow ไม่ได้ส่งข้อมูลให้ ตม. เอง ให้แจ้งในระบบของ ตม. แล้วกลับมาบันทึกเลขอ้างอิงที่นี่",
           "Report each foreign guest or tenant within 24 hours of arrival. HostFlow does not submit to Immigration: report on the official system, then record the reference here.")}
         {p?.tm30_portal_url

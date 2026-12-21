@@ -22,7 +22,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push(m.text()); });
-const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
+const shot = (n, p = page) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true, caret: "initial" });
 const moneyBox = async () => (await page.locator("#pay").innerText()).replace(/\s+/g, " ");
 
 // owner + wizard
@@ -113,7 +113,7 @@ await page.waitForURL(/\/money\?month=.*ok=1/);
 const { data: ex } = await sb.from("transactions").select("id").eq("property_id", propId).eq("category", "utilities");
 ok(ex?.length === 1, "expense saved once even with a double tap");
 const rep = (await page.locator("main").innerText()).replace(/\s+/g, " ");
-ok(rep.includes("รับเงิน ฿1,000.00") && rep.includes("ค่าใช้จ่าย −฿850.25") && rep.includes("คงเหลือสุทธิ ฿149.75"), "monthly cash: 1,000 − 850.25 = 149.75", rep.slice(0, 300));
+ok(rep.includes("รับเงิน (ค่าเช่า/บิล/การจอง) ฿1,000.00") && rep.includes("ค่าใช้จ่าย −฿850.25") && rep.includes("เงินสดสุทธิ ฿149.75"), "monthly cash: 1,000 − 850.25 = 149.75", rep.slice(0, 300));
 ok(rep.includes("รายได้ที่ควรได้รับ ฿2,400.50") && rep.includes("ห้อง-คืนที่ขายได้ 1 /"), "monthly stays: expected income and room-nights");
 ok(rep.includes("ยอดค้างรับ (1)") && rep.includes("฿1,400.50"), "outstanding list shows the booking still to collect");
 await shot("f3-money");

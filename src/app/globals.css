@@ -1,26 +1,98 @@
 @import "tailwindcss";
 
-/* HostFlow palette (same as the prototype): Sage Green, Cream, White, Charcoal */
+/* HostFlow "Deep Riverside Blue" palette (approved 21 Dec 2026, replaces Modern Riverside SaaS).
+   Token names are kept from v1 so every page picks up the new look:
+   --sage is the primary (River Blue Deep #1366B5 for AA text on Ice Blue), --sage2 its soft tint.
+   Every pair is checked to WCAG AA: text 4.5:1, icons / borders / focus 3:1.
+   Light and dark values are plain blocks (not light-dark()), so they also work on older iPhone Safari
+   and inside a dark panel on a light page (.scheme-dark, used by the desktop sidebar). */
 :root {
-  color-scheme: light dark;
-  --bg: light-dark(#f3f8fd, #121921);
-  --panel: light-dark(#ffffff, #1a232d);
-  --soft: light-dark(#e7f0f9, #222d39);
-  --ink: light-dark(#26323f, #e6eef6);
-  --mute: light-dark(#5f6e82, #9fb0c2);
-  --line: light-dark(#d6e4f2, #2e3b4a);
-  --sage: light-dark(#36699a, #8fc1ec);
-  --sage2: light-dark(#dcebf8, #203447);
-  --sage-ink: light-dark(#ffffff, #0f1a25);
-  --warn: light-dark(#b8661c, #e7a35f);
-  --warn-bg: light-dark(#f8e9d6, #3a2c1c);
-  --bad: light-dark(#b23a2a, #f08b7b);
-  --bad-bg: light-dark(#f7dfda, #3d211d);
+  color-scheme: light;
+  --bg: #eaf5ff;
+  --panel: #ffffff;
+  --soft: #f3f8fd;
+  --ink: #0b1830;
+  --mute: #475569;
+  --line: #d3e2f0;
+  --field: #7c8da3;
+  --focus: #1677d2;
+  --sage: #1366b5;
+  --sage2: #e1effc;
+  --sage-ink: #ffffff;
+  --sky: #38bdf8;
+  --chart1: #1677d2;
+  --chart2: #8a6d2b;
+  --ok: #1e7a4c;
+  --ok-bg: #e3f4ea;
+  --warn: #8a5200;
+  --warn-bg: #fdf1da;
+  --bad: #b42318;
+  --bad-bg: #fde8e6;
+  --navy: #0b1830;
+  --ocean: #123d68;
+  --river: #1677d2;
+  --gold: #d4b477;
+  --hover: #d4e8fb;
+  --river-hi: #0f5aa0;
+  --fs: 15px;
 }
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0b1830;
+    --panel: #0f2341;
+    --soft: #132b4d;
+    --ink: #e2e8f0;
+    --mute: #94a3b8;
+    --line: #22406a;
+    --field: #5d7799;
+    --focus: #38bdf8;
+    --sage: #38bdf8;
+    --sage2: #123358;
+    --sage-ink: #0b1830;
+    --sky: #38bdf8;
+    --chart1: #38bdf8;
+    --chart2: #d4b477;
+    --ok: #7ee2a8;
+    --ok-bg: #123a2a;
+    --warn: #f6c76b;
+    --warn-bg: #3a2c10;
+    --bad: #fca5a0;
+    --bad-bg: #401a1a;
+    --hover: #16365c;
+    --river-hi: #7dd3fc;
+  }
+}
+:root[data-theme="dark"], .scheme-dark {
+  color-scheme: dark;
+  --bg: #0b1830;
+  --panel: #0f2341;
+  --soft: #132b4d;
+  --ink: #e2e8f0;
+  --mute: #94a3b8;
+  --line: #22406a;
+  --field: #5d7799;
+  --focus: #38bdf8;
+  --sage: #38bdf8;
+  --sage2: #123358;
+  --sage-ink: #0b1830;
+  --sky: #38bdf8;
+  --chart1: #38bdf8;
+  --chart2: #d4b477;
+  --ok: #7ee2a8;
+  --ok-bg: #123a2a;
+  --warn: #f6c76b;
+  --warn-bg: #3a2c10;
+  --bad: #fca5a0;
+  --bad-bg: #401a1a;
+  --hover: #16365c;
+  --river-hi: #7dd3fc;
+}
+:root[data-fs="lg"] { --fs: 17px; }
+:root[data-fs="xl"] { --fs: 19px; }
 
 @theme inline {
+  --color-hover: var(--hover);
   --color-bg: var(--bg);
   --color-panel: var(--panel);
   --color-soft: var(--soft);
@@ -30,24 +102,77 @@
   --color-sage: var(--sage);
   --color-sage2: var(--sage2);
   --color-sage-ink: var(--sage-ink);
+  --color-field: var(--field);
+  --color-focus: var(--focus);
+  --color-sky: var(--sky);
+  --color-chart1: var(--chart1);
+  --color-chart2: var(--chart2);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
   --color-warn: var(--warn);
   --color-warn-bg: var(--warn-bg);
   --color-bad: var(--bad);
   --color-bad-bg: var(--bad-bg);
-  --font-sans: var(--font-plex), system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-thai), system-ui, sans-serif;
 }
 
 html, body { background: var(--bg); color: var(--ink); }
-body { font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+html { font-size: calc(var(--fs) * 16 / 15); }
+body { font-family: var(--font-sans); font-size: var(--fs); line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 
-@utility card { @apply rounded-2xl border border-line bg-panel p-4; }
-@utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-panel px-4 font-medium; }
-@utility btn-primary { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-sage bg-sage px-4 font-semibold text-sage-ink; }
-@utility field { @apply block w-full min-h-11 rounded-xl border border-line bg-panel px-3 text-base text-ink; }
+@utility hero { background: linear-gradient(135deg, var(--ocean) 0%, var(--river) 100%); color: #fff; border: 0; }
+@utility card { @apply rounded-xl border border-line bg-panel p-4 shadow-[0_1px_2px_rgba(11,24,48,0.06)]; }
+/* Interactive states, the same on every button and menu (light and dark):
+   hover = soft blue fill and blue border, text never gets darker or lighter than AA;
+   active = pressed (slightly smaller); focus = 3px ring (global :focus-visible); disabled = faded, no hover. */
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-[1.5px] border-field bg-panel px-4 font-medium text-ink transition-colors duration-150 select-none;
+  &:hover:not(:disabled) { background: var(--hover); border-color: var(--sage); }
+  &:active:not(:disabled) { transform: scale(0.98); }
+  &[aria-pressed="true"], &[aria-current="page"] { background: var(--sage2); border-color: var(--sage); color: var(--sage); }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+@utility btn-primary {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-[1.5px] border-sage bg-sage px-4 font-semibold text-sage-ink transition-colors duration-150 select-none;
+  &:hover:not(:disabled) { background: var(--river-hi); border-color: var(--river-hi); }
+  &:active:not(:disabled) { transform: scale(0.98); }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+/* Plain text links in blue: underline on hover so the colour does not have to change. */
+@utility link { @apply text-sage underline-offset-4 hover:underline; }
+/* Square icon button (bell, settings, close): same size and states everywhere. */
+@utility icon-btn {
+  @apply relative grid size-11 shrink-0 place-items-center rounded-xl border-[1.5px] border-line bg-panel text-ink transition-colors duration-150;
+  &:hover { background: var(--hover); border-color: var(--sage); color: var(--ink); }
+  &[aria-current="page"] { background: var(--sage2); border-color: var(--sage); color: var(--sage); }
+}
+/* Menu rows and icon buttons: blue tint on hover, selected = stronger tint + bold + bar. */
+@utility nav-item {
+  @apply transition-colors duration-150;
+  &:hover { background: var(--hover); color: var(--ink); }
+}
+@utility field {
+  @apply block w-full min-h-11 rounded-xl border-[1.5px] border-field bg-panel px-3 text-base text-ink transition-colors duration-150;
+  &:hover:not(:disabled):not(:focus) { border-color: var(--sage); }
+  &:focus { border-color: var(--focus); }
+  &:disabled { opacity: 0.6; cursor: not-allowed; background: var(--soft); }
+  &::placeholder { color: var(--mute); opacity: 1; }
+}
 @utility label { @apply mb-1 block text-sm text-mute; }
-@utility err { @apply rounded-xl bg-bad-bg px-3 py-2 text-sm text-bad; }
+@utility err { @apply rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad; }
 
 @media print {
   @page { margin: 12mm; }
   body { background: #fff !important; }
+}
+
+/* Shared hover rules so every clickable thing reacts the same way without per-page classes. */
+@layer base {
+  a { text-underline-offset: 3px; }
+  a.text-sage:hover, button.text-sage:hover { text-decoration: underline; }
+  a.card, button.card { transition: border-color 150ms, box-shadow 150ms; }
+  a.card:hover, button.card:hover { border-color: var(--sage); box-shadow: 0 2px 10px rgba(19, 102, 181, 0.12); }
+  summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
 }
