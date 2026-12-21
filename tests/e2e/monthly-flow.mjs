@@ -158,6 +158,18 @@ try {
   await page.waitForURL(/error=/, { timeout: 15000 });
   ok(true, "paying more than owed is refused");
 
+  // ---------- 6-board. room board: status, filters, search, table view ----------
+  await page.goto(BASE + "/monthly");
+  const t01 = await page.locator('[data-room="T01"]').getAttribute("data-state");
+  ok(t01 && !["vacant", "inactive"].includes(t01), "room board: the new tenant's room shows a status", String(t01));
+  const cards = await page.locator("li[data-room]").count();
+  await page.goto(BASE + "/monthly?view=table");
+  ok(await page.locator("tr[data-room]").count() === cards, "room board: table view lists the same rooms as the cards");
+  await page.goto(BASE + "/monthly?q=T01");
+  ok(await page.locator("li[data-room]").count() === 1, "room board: search by room code finds one room");
+  await page.goto(BASE + "/monthly?f=vacant");
+  ok(await page.locator('li[data-room="T01"]').count() === 0, "room board: the vacant filter hides an occupied room");
+
   // ---------- 6a. tax / income documents (figures only, owner only) ----------
   await page.goto(BASE + "/report");
   await page.getByRole("link", { name: "สรุปรายได้ทั้งปี (ยื่นภาษี)" }).click();
