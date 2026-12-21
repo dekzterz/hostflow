@@ -309,8 +309,14 @@ try {
   await page.getByTestId("new-link").waitFor({ timeout: 15000 });
   const ciUrl = (await page.getByTestId("new-link").innerText()).trim();
   const gp = await tctx.newPage(); watch(gp);
+  // owner's guest guide (Settings > billing form) shows on the check-in link with a contact button
+  const gErr = (await sb.from("properties").update({ guest_guide_th: "ทางเข้าอยู่ด้านข้างตึก (ทดสอบ)", guest_guide_en: "Entrance is at the side of the building (test)" }).eq("id", propId)).error;
+  ok(!gErr, "owner can save the guest guide", gErr?.message);
   await gp.goto(ciUrl);
+  ok(await gp.locator("[data-guest-guide]").getByText("ทางเข้าอยู่ด้านข้างตึก (ทดสอบ)").isVisible(), "check-in link shows the guest guide");
+  ok(process.env.LINE_OA_BASIC_ID ? await gp.locator("[data-guest-guide] [data-contact-admin]").isVisible() : true, "check-in link has a contact-the-host button");
   await gp.getByRole("button", { name: "English" }).click();
+  ok(await gp.locator("[data-guest-guide]").getByText("Entrance is at the side of the building (test)").isVisible(), "the guide follows the chosen language");
   await gp.selectOption("#g0_nat", "MMR");
   // passport read on the phone (no AI): a made-up passport page with the ICAO specimen MRZ (fictional person)
   const passPng = Buffer.from((await gp.evaluate(() => {
