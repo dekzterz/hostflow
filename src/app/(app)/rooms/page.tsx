@@ -4,6 +4,7 @@ import { can } from "@/lib/perm";
 import { normalizeRound } from "@/lib/meter";
 import { FILTERS, boardRoom, type BoardInput, type Filter } from "@/lib/rooms-board";
 import { RoomsBoard } from "@/components/RoomsBoard";
+import { cycleMonth } from "@/lib/cycle";
 
 type Lease = {
   id: string; room_id: string; status: string; end_date: string | null;
@@ -19,6 +20,7 @@ export default async function Rooms({ searchParams }: PageProps<"/rooms">) {
   const { t, lang } = await getT();
   const prop = properties[0];
   const today = todayInBangkok();
+  const cycle = await cycleMonth(supabase, prop.property_id, today);
   const names = can(prop, "guests");
   const money = can(prop, "finance_view");
 
@@ -32,7 +34,7 @@ export default async function Rooms({ searchParams }: PageProps<"/rooms">) {
       : Promise.resolve({ data: [] as { lease_id: string; balance: number; overdue: boolean }[] }),
     money ? supabase.from("payment_slips").select("lease_id").eq("property_id", prop.property_id).eq("status", "pending")
       : Promise.resolve({ data: [] as { lease_id: string | null }[] }),
-    supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${today.slice(0, 7)}-01`, p_kind: "electric" }),
+    supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${cycle}-01`, p_kind: "electric" }),
     supabase.rpc("housekeeping_board", { p_property: prop.property_id, p_from: today, p_to: today }),
   ]);
   if (error) return <p className="err">{error.message}</p>;
@@ -70,7 +72,7 @@ export default async function Rooms({ searchParams }: PageProps<"/rooms">) {
         <h1 className="text-2xl font-semibold">{t("ผังห้อง", "Room overview")}</h1>
         <p className="text-sm text-mute">{t("ทุกห้องในหน้าเดียว แตะห้องเพื่อดูปุ่มลัด", "Every room on one screen. Tap a room for shortcuts.")}</p>
       </div>
-      <RoomsBoard key={start} start={start} rooms={list} lang={lang} today={today} month={today.slice(0, 7)} money={money}
+      <RoomsBoard key={start} start={start} rooms={list} lang={lang} today={today} month={cycle} money={money}
         perms={{ guests: names, money, bookings: can(prop, "bookings"), tm30: can(prop, "tm30"), settings: can(prop, "settings") }} />
     </div>
   );

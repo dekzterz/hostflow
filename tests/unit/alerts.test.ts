@@ -57,3 +57,11 @@ test("nationality unknown is its own alert, never a TM.30 alert", () => {
   assert.ok(!a.some((x) => x.key.startsWith("tm30:")));
   assert.equal(buildAlerts({ today: "2026-12-21", nationalityUnknown: 0, openingStockConfirmed: true }).length, 0);
 });
+
+test("Excel cycle: on the 24th the meter alert is for next month's bills", () => {
+  const a = buildAlerts({ today: "2026-12-24", round: { ...round, month: "2027-01" }, openingStockConfirmed: true });
+  assert.equal(a[0].key, "meter:2027-01");
+  assert.equal(a[0].due, "2026-12-24T23:59");
+  const b = buildAlerts({ today: "2026-12-25", round: { ...round, month: "2027-01", done: 23, draft_bills: 23, billing_ready: true }, openingStockConfirmed: true });
+  assert.equal(b[0].href, "/monthly/bills?month=2027-01");
+});

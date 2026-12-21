@@ -5,6 +5,7 @@ import { can } from "@/lib/perm";
 import { fmtMoney } from "@/lib/booking";
 import { monthName } from "@/lib/rent";
 import { BillPicture } from "@/components/BillPicture";
+import { cycleMonth, pickMonth } from "@/lib/cycle";
 
 /** Send every unpaid bill of the month as a picture, room after room, from the owner's own chat app. Nothing is sent by HostFlow. */
 export default async function SendBills({ searchParams }: PageProps<"/monthly/bills/send">) {
@@ -14,7 +15,7 @@ export default async function SendBills({ searchParams }: PageProps<"/monthly/bi
   const prop = properties[0];
   if (!can(prop, "finance_view")) return <p className="card">{t("คุณไม่มีสิทธิ์ดูบิล", "You don't have permission to see bills")}</p>;
   const today = todayInBangkok();
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : today.slice(0, 7);
+  const month = pickMonth(sp.month, await cycleMonth(supabase, prop.property_id, today));
   const { data: rows } = await supabase.from("invoices")
     .select("id,invoice_no,status,total,paid,leases(rooms(code))")
     .eq("property_id", prop.property_id).eq("kind", "monthly").eq("period_month", `${month}-01`).in("status", ["issued", "partial"]);

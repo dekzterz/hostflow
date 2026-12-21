@@ -8,6 +8,7 @@ import { fmtDate, fmtMoney } from "@/lib/booking";
 import { monthName } from "@/lib/rent";
 import { normalizeRound } from "@/lib/meter";
 import { BOARD_STATE, boardState, daysUntil, type BoardState } from "@/lib/board";
+import { cycleMonth } from "@/lib/cycle";
 
 type Lease = {
   id: string; room_id: string; lease_no: string; status: string; start_date: string; end_date: string | null; move_out_date: string | null;
@@ -40,7 +41,7 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
   const money = can(prop, "finance_view");
   const people = can(prop, "guests");
   const today = todayInBangkok();
-  const month = today.slice(0, 7);
+  const month = await cycleMonth(supabase, prop.property_id, today);
   const filter = FILTERS.find((f) => f.key === sp.f) ?? FILTERS[0];
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 40) : "";
   const view = sp.view === "table" ? "table" : "cards";

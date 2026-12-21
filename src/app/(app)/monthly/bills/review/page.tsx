@@ -5,6 +5,7 @@ import { can } from "@/lib/perm";
 import { fmtMoney } from "@/lib/booking";
 import { monthName, shiftMonth } from "@/lib/rent";
 import { issueAllAction } from "../../actions";
+import { cycleMonth, pickMonth } from "@/lib/cycle";
 
 type Ln = { kind: string; amount: number; quantity: number | null; prev_reading: number | null };
 const COLS = ["rent", "electric", "water", "common"] as const;
@@ -17,7 +18,7 @@ export default async function ReviewDrafts({ searchParams }: PageProps<"/monthly
   const prop = properties[0];
   if (!can(prop, "finance_view")) return <p className="card">{t("คุณไม่มีสิทธิ์ดูบิล", "You don't have permission to see bills")}</p>;
   const edit = can(prop, "finance_edit");
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : todayInBangkok().slice(0, 7);
+  const month = pickMonth(sp.month, await cycleMonth(supabase, properties[0].property_id, todayInBangkok()));
   const { data } = await supabase.from("invoices")
     .select("id,total,needs_review,source,leases(rooms(code)),invoice_lines(kind,amount,quantity,prev_reading)")
     .eq("property_id", prop.property_id).eq("kind", "monthly").eq("status", "draft").eq("period_month", `${month}-01`);

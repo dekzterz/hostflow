@@ -7,6 +7,7 @@ import { monthName, shiftMonth } from "@/lib/rent";
 import { saveReadingsAction } from "../actions";
 import { can } from "@/lib/perm";
 import { MeterGrid, type GridRow } from "./MeterGrid";
+import { cycleMonth, pickMonth } from "@/lib/cycle";
 
 type Reading = { meter_id: string; period_month: string; read_type: string; reading: number };
 
@@ -17,7 +18,8 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
   const { t, lang } = await getT();
   const prop = properties[0];
   const today = todayInBangkok();
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) && sp.month <= today.slice(0, 7) ? sp.month : today.slice(0, 7);
+  const cycle = await cycleMonth(supabase, prop.property_id, today);
+  const month = pickMonth(sp.month, cycle, cycle);
   const m0 = `${month}-01`;
   const money = can(prop, "finance_view");
   const [{ data: rooms }, { data: meters }, { data: readings }, { data: leases }, { data: pr }] = await Promise.all([
@@ -54,7 +56,7 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
       <nav className="flex items-center justify-between rounded-xl bg-soft p-1">
         <Link href={`/monthly/meters?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
         <span className="font-semibold">{monthName(month, lang)}</span>
-        {month < today.slice(0, 7) ? <Link href={`/monthly/meters?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
+        {month < cycle ? <Link href={`/monthly/meters?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
       </nav>
       <input type="hidden" name="month" value={month} />
       <MeterGrid rows={gridRows} lang={lang} />

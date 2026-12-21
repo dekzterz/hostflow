@@ -7,6 +7,7 @@ import { Notice } from "@/components/Notice";
 import { fmtMoney } from "@/lib/booking";
 import { BILL_STATUS, monthName, pick, shiftMonth } from "@/lib/rent";
 import { addLineAction, generateBillsAction, issueAllAction } from "../actions";
+import { cycleMonth, pickMonth } from "@/lib/cycle";
 
 export default async function Bills({ searchParams }: PageProps<"/monthly/bills">) {
   const sp = await searchParams;
@@ -16,7 +17,7 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
   if (!can(prop, "finance_view")) return <p className="card">{t("คุณไม่มีสิทธิ์ดูบิล", "You don't have permission to see bills")}</p>;
   const edit = can(prop, "finance_edit");
   const today = todayInBangkok();
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : today.slice(0, 7);
+  const month = pickMonth(sp.month, await cycleMonth(supabase, prop.property_id, today));
   const { data: rows } = await supabase.from("invoices")
     .select("id,invoice_no,status,total,paid,needs_review,source,due_date,lease_id,leases(rooms(code))")
     .eq("property_id", prop.property_id).eq("kind", "monthly").eq("period_month", `${month}-01`).order("created_at");

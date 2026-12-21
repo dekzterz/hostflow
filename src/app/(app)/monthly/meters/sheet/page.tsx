@@ -4,6 +4,7 @@ import { getT } from "@/lib/i18n";
 import { monthName, shiftMonth } from "@/lib/rent";
 import { normalizeRound } from "@/lib/meter";
 import { MeterSheet } from "./MeterSheet";
+import { cycleMonth, pickMonth } from "@/lib/cycle";
 
 /** Desktop / tablet sheet: type every room's electric number in one table, with the same checks as the phone screen. */
 export default async function MeterSheetPage({ searchParams }: PageProps<"/monthly/meters/sheet">) {
@@ -12,7 +13,8 @@ export default async function MeterSheetPage({ searchParams }: PageProps<"/month
   const { t, lang } = await getT();
   const prop = properties[0];
   const today = todayInBangkok();
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) && sp.month <= today.slice(0, 7) ? sp.month : today.slice(0, 7);
+  const cycle = await cycleMonth(supabase, prop.property_id, today);
+  const month = pickMonth(sp.month, cycle, cycle);
   const { data, error } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${month}-01`, p_kind: "electric" });
   if (error || !data) return <p className="err">{error?.message ?? "error"}</p>;
   const r = normalizeRound(data as Record<string, unknown>);
@@ -28,7 +30,7 @@ export default async function MeterSheetPage({ searchParams }: PageProps<"/month
         <nav className="flex items-center gap-1 rounded-xl bg-soft p-1">
           <Link href={`/monthly/meters/sheet?month=${shiftMonth(month, -1)}`} className="grid size-10 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
           <span className="px-2 font-semibold">{monthName(month, lang)}</span>
-          {month < today.slice(0, 7) ? <Link href={`/monthly/meters/sheet?month=${shiftMonth(month, 1)}`} className="grid size-10 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-10" />}
+          {month < cycle ? <Link href={`/monthly/meters/sheet?month=${shiftMonth(month, 1)}`} className="grid size-10 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-10" />}
         </nav>
       </div>
       <MeterSheet key={month} month={month} lang={lang} rooms={r.rooms.map((x) => ({
