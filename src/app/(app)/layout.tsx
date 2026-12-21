@@ -12,10 +12,13 @@ import { Bell } from "@/components/Bell";
 import { SideNav, BottomNav, type NavGroup, type NavLink } from "@/components/AppNav";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const { supabase, properties } = await requireUser();
+  const { supabase, properties, userId } = await requireUser();
   const { t, lang } = await getT();
   const prop = properties[0];
   if (!prop || !prop.setup_completed_at) redirect("/setup");
+  // A username made by the Owner starts with a temporary password: choose your own before anything else.
+  const { data: login } = await supabase.from("login_accounts").select("must_change").eq("user_id", userId).maybeSingle();
+  if (login?.must_change) redirect("/reset?first=1");
 
   // Hard separation: the Production app never opens a demo property.
   if (appEnv === "production" && prop.is_demo) {

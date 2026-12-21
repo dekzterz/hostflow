@@ -5,7 +5,8 @@ import { getBrand, SiteBrand } from "@/components/SiteBrand";
 import { NewPasswordForm } from "./NewPasswordForm";
 
 /** Reached from the reset link (which signs the person in): choose a new password. */
-export default async function Reset() {
+export default async function Reset({ searchParams }: PageProps<"/reset">) {
+  const first = (await searchParams).first === "1";
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims?.sub) redirect("/forgot");
@@ -15,6 +16,7 @@ export default async function Reset() {
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-5 py-10">
       <SiteBrand brand={await getBrand()} lang={lang} />
       <h1 className="text-2xl font-semibold">{t("ตั้งรหัสผ่านใหม่", "Set a new password")}</h1>
+      {first && <p className="rounded-xl bg-sage2 p-3 text-sm" data-first-login>{t("คุณเข้าด้วยรหัสชั่วคราวจากเจ้าของที่พัก กรุณาตั้งรหัสผ่านของคุณเองก่อนใช้งาน (อย่างน้อย 10 ตัวอักษร)", "You signed in with a temporary password from the owner. Choose your own password first (at least 10 characters).")}</p>}
       <NewPasswordForm lang={lang} />
     </main>
   );

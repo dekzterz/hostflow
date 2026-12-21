@@ -30,7 +30,7 @@ await shot("01-login");
 // wrong password shows an error, not a crash
 await page.fill("#email", "nobody@example.com"); await page.fill("#password", "wrong-password");
 await page.click("button.btn-primary");
-await page.getByText("อีเมลหรือรหัสผ่านไม่ถูกต้อง").waitFor({ timeout: 10000 });
+await page.getByText("ชื่อผู้ใช้/อีเมล หรือรหัสผ่านไม่ถูกต้อง").waitFor({ timeout: 10000 });
 ok(true, "wrong password shows a clear error");
 
 // 2. Create owner account -> setup wizard
@@ -98,10 +98,13 @@ await page.getByRole("button", { name: "บันทึก" }).click();
 await page.getByText("บันทึกแล้ว").waitFor();
 ok(await page.inputValue("#legal_name") === "TEST NAME (mock)", "receipt header saves");
 await page.goto(BASE + "/settings/team");
+const openAdd = () => page.getByText("เพิ่มคนที่มีบัญชีอีเมลอยู่แล้ว").click();
+await openAdd();
 await page.fill("#email", "nobody-here@example.com");
 await page.getByRole("button", { name: "เพิ่มเข้าทีม" }).click();
 await page.getByText("ยังไม่มีบัญชีที่ใช้อีเมลนี้").waitFor();
 ok(true, "adding an unknown email gives a clear message");
+await openAdd();
 await page.fill("#email", helper.email);
 await page.locator('form:has(#email) input[value="housekeeping"]').check();
 await page.getByRole("button", { name: "เพิ่มเข้าทีม" }).click();

@@ -109,6 +109,11 @@ const EXACT: Record<string, Pair> = {
   prefix_invalid: ["ตัวนำหน้าเลขใบเสร็จใช้ A–Z, 0–9 หรือ - ได้ไม่เกิน 8 ตัว", "Receipt prefix: up to 8 of A–Z, 0–9, -"],
   "no account with this email yet": ["ยังไม่มีบัญชีที่ใช้อีเมลนี้ ให้ผู้ช่วยสร้างบัญชีก่อน", "No account with this email yet. Ask them to create one first."],
   "already a member": ["คนนี้อยู่ในทีมแล้ว", "Already a team member"],
+  // owner-made logins
+  "username taken": ["ชื่อผู้ใช้นี้มีคนใช้แล้ว ลองชื่ออื่น", "That username is taken, try another"],
+  "invalid username": ["ชื่อผู้ใช้ใช้ได้เฉพาะ a-z 0-9 . _ - ยาว 3 ถึง 30 ตัว และขึ้นต้นด้วยตัวอักษรหรือตัวเลข", "Username: a-z 0-9 . _ - only, 3 to 30 characters, starting with a letter or digit"],
+  "password must be 10 to 72 characters": ["รหัสผ่านต้องยาว 10 ถึง 72 ตัวอักษร", "Password must be 10 to 72 characters"],
+  "only admin or housekeeping": ["สร้างได้เฉพาะผู้ดูแลหรือแม่บ้าน เจ้าของที่พักมีคนเดียว", "Only Admin or housekeeping: there is one Owner"],
   "room is required": ["ผู้เช่ากรุณาใส่เลขห้อง", "Tenants: please give your room number"],
   "already approved": ["คำขอนี้อนุมัติแล้ว", "This request is already approved"],
   "already decided": ["คำขอนี้ตัดสินไปแล้ว", "This request was already decided"],

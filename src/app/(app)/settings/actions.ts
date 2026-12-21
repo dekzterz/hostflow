@@ -1,6 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
+import { randomInt } from "node:crypto";
 import { requireUser } from "@/lib/session";
+import { errorText } from "@/lib/errors";
 
 const PERMS = ["bookings", "guests", "finance_view", "finance_edit", "inventory_edit", "tm30", "locker_pin", "settings"] as const;
 const BASES = new Set(["per_guest_per_night", "per_guest_per_stay", "per_room_per_stay"]);
@@ -115,6 +117,51 @@ export async function revokeTenantAction(formData: FormData) {
   const path = "/settings/team";
   const { supabase } = await ctx(path, true);
   const { error } = await supabase.rpc("revoke_tenant_account", { p_user: String(formData.get("user_id") ?? "") });
+  if (error) back(path, `error=${encodeURIComponent(error.message)}`);
+  back(path, "ok=1");
+}
+
+// ---------- Logins made by the Owner (username + temporary password) ----------
+
+export type LoginState = { error?: string; username?: string; password?: string; name?: string };
+
+/** Easy to read aloud and type on a phone: no 0/O, 1/l/I. 12 letters and digits in 3 groups. */
+function tempPassword() {
+  const A = "abcdefghjkmnpqrstuvwxyz23456789";
+  const g = () => Array.from({ length: 4 }, () => A[randomInt(A.length)]).join("");
+  return `${g()}-${g()}-${g()}`;
+}
+
+export async function createLoginAction(_: LoginState, formData: FormData): Promise<LoginState> {
+  const { supabase, prop } = await ctx("/settings/team", true);
+  const lang = formData.get("lang") === "en" ? "en" : "th";
+  const username = String(formData.get("username") ?? "").trim().toLowerCase();
+  const name = String(formData.get("display_name") ?? "").trim();
+  if (!name) return { error: lang === "en" ? "Please enter their name" : "กรุณาใส่ชื่อที่ใช้เรียก" };
+  const password = tempPassword();
+  const { error } = await supabase.rpc("team_create_login", {
+    p_property: prop.property_id, p_username: username, p_display_name: name, p_password: password,
+    p_role: readRole(formData), p_permissions: readPerms(formData),
+  });
+  if (error) return { error: errorText(error.message, lang) };
+  return { username, password, name };
+}
+
+export async function resetLoginAction(_: LoginState, formData: FormData): Promise<LoginState> {
+  const { supabase, prop } = await ctx("/settings/team", true);
+  const lang = formData.get("lang") === "en" ? "en" : "th";
+  const password = tempPassword();
+  const { error } = await supabase.rpc("team_reset_login", { p_property: prop.property_id, p_user: String(formData.get("user_id") ?? ""), p_password: password });
+  if (error) return { error: errorText(error.message, lang) };
+  return { username: String(formData.get("username") ?? ""), password };
+}
+
+export async function suspendLoginAction(formData: FormData) {
+  const path = "/settings/team";
+  const { supabase, prop } = await ctx(path, true);
+  const { error } = await supabase.rpc("team_suspend_login", {
+    p_property: prop.property_id, p_user: String(formData.get("user_id") ?? ""), p_suspend: formData.get("suspend") === "1",
+  });
   if (error) back(path, `error=${encodeURIComponent(error.message)}`);
   back(path, "ok=1");
 }
