@@ -72,3 +72,37 @@ export async function saveMeterCheckAction(f: FormData) {
   revalidatePath("/monthly/meters/round");
   redirect(`${back}${sep}${error ? `error=${encodeURIComponent(error.message)}` : "ok=1"}#check`);
 }
+
+export type SheetResult = { done?: number; errors?: { room: string; code: string; error: string }[]; error?: string };
+
+/** Desktop sheet: save every row that was typed or changed, one by one, through the same database rule as the phone.
+ *  A row that fails (lower than last month, missing reason, issued bill) is reported and the rest still save. Bills are never made here. */
+export async function saveMeterSheetAction(_prev: SheetResult | undefined, f: FormData): Promise<SheetResult> {
+  const month = s(f, "month");
+  if (!/^\d{4}-\d{2}$/.test(month)) return { error: "month" };
+  const rows: { room: string; code: string; reading: string; reason: string }[] = [];
+  for (const [k, v] of f.entries()) {
+    const m = /^v_([0-9a-f-]{36})$/.exec(k);
+    if (!m || !UUID.test(m[1]) || String(v).trim() === "") continue;
+    const reading = parseMoney(String(v));
+    const code = s(f, `c_${m[1]}`).slice(0, 20);
+    if (reading === null) return { errors: [{ room: m[1], code, error: "money_invalid" }] };
+    rows.push({ room: m[1], code, reading, reason: s(f, `why_${m[1]}`).slice(0, 300) });
+  }
+  if (rows.length > 200) return { error: "too many rows" };
+  const { supabase, properties } = await requireUser();
+  const prop = properties[0];
+  const errors: NonNullable<SheetResult["errors"]> = [];
+  let done = 0;
+  for (const r of rows) {
+    const { error } = await supabase.rpc("save_meter_reading", {
+      p_property: prop.property_id, p_month: `${month}-01`, p_room: r.room, p_kind: "electric",
+      p_reading: r.reading, p_reason: r.reason || null, p_replace: null, p_photo_mime: null, p_photo_b64: null,
+    });
+    if (error) errors.push({ room: r.room, code: r.code, error: error.message });
+    else done++;
+  }
+  revalidatePath("/monthly/meters/round");
+  revalidatePath("/monthly/meters/sheet");
+  return { done, errors };
+}

@@ -2,7 +2,7 @@ import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { normalizeRound } from "@/lib/meter";
-import { boardRoom, type BoardInput } from "@/lib/rooms-board";
+import { FILTERS, boardRoom, type BoardInput, type Filter } from "@/lib/rooms-board";
 import { RoomsBoard } from "@/components/RoomsBoard";
 
 type Lease = {
@@ -12,7 +12,9 @@ type Lease = {
 type Stay = { room_code: string; check_in_date: string; check_out_date: string; guests_count: number; status: string };
 
 /** Room overview: every room on one screen, in cards, by floor or as a table. Reads only; every button opens an existing page. */
-export default async function Rooms() {
+export default async function Rooms({ searchParams }: PageProps<"/rooms">) {
+  const sp = await searchParams;
+  const start: Filter = (FILTERS as readonly string[]).includes(String(sp.f)) ? (sp.f as Filter) : "all";
   const { supabase, properties } = await requireUser();
   const { t, lang } = await getT();
   const prop = properties[0];
@@ -68,7 +70,7 @@ export default async function Rooms() {
         <h1 className="text-2xl font-semibold">{t("ผังห้อง", "Room overview")}</h1>
         <p className="text-sm text-mute">{t("ทุกห้องในหน้าเดียว แตะห้องเพื่อดูปุ่มลัด", "Every room on one screen. Tap a room for shortcuts.")}</p>
       </div>
-      <RoomsBoard rooms={list} lang={lang} today={today} month={today.slice(0, 7)} money={money}
+      <RoomsBoard key={start} start={start} rooms={list} lang={lang} today={today} month={today.slice(0, 7)} money={money}
         perms={{ guests: names, money, bookings: can(prop, "bookings"), tm30: can(prop, "tm30"), settings: can(prop, "settings") }} />
     </div>
   );

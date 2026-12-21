@@ -66,6 +66,16 @@ export default async function Home() {
       ] as (Todo | false)[]).filter((x): x is Todo => !!x)
     : [];
 
+  const prepLeft = arrivals.filter((r) => !r.prepared).length;
+  const glance: { href: string; icon: IconName; label: string; value: string; n: number }[] = [
+    ...(round && round.required > 0
+      ? [{ href: "/rooms?f=nometer", icon: "bolt" as IconName, label: t("ห้องที่ยังไม่จดมิเตอร์", "Rooms not metered"), value: `${meterLeft}`, n: meterLeft }]
+      : []),
+    { href: "/calendar", icon: "bed", label: t("Airbnb เข้า / ออก วันนี้", "Airbnb in / out today"), value: `${arrivals.length} / ${departures.length}`, n: arrivals.length + departures.length },
+    { href: "/work", icon: "sparkle", label: t("งานแม่บ้านวันนี้", "Housekeeping today"), value: `${prepLeft + departures.length}`, n: prepLeft + departures.length },
+    ...(o ? [{ href: "/monthly", icon: "calendar" as IconName, label: t("สัญญาใกล้หมด (30 วัน)", "Leases ending (30 days)"), value: `${o.todo.leases_ending}`, n: o.todo.leases_ending }] : []),
+  ];
+
   return (
     <div className="space-y-5">
       <header className="space-y-3">
@@ -94,6 +104,19 @@ export default async function Home() {
           <Link href="/notifications" className="block text-right text-sm text-sage">{t("ดูการแจ้งเตือนทั้งหมด ›", "All notifications ›")}</Link>
         </section>
       )}
+
+      {/* At-a-glance work for today: each tile opens the page where the work is done. */}
+      <section aria-label={t("งานที่ต้องดูวันนี้", "Today at a glance")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {glance.map((g) => (
+          <Link key={g.href} href={g.href} className="card flex items-center gap-3 p-3 transition hover:border-sage">
+            <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${g.n > 0 ? "hero" : "bg-soft text-mute"}`}><Icon name={g.icon} className="size-5" /></span>
+            <span className="min-w-0">
+              <span className="block truncate text-xs text-mute">{g.label}</span>
+              <span className="block text-2xl font-semibold leading-tight">{g.value}</span>
+            </span>
+          </Link>
+        ))}
+      </section>
 
       {o && (
         <section className="space-y-3" aria-label={t("ภาพรวมอาคาร", "Building overview")}>

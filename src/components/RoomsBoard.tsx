@@ -54,11 +54,11 @@ function actions(r: BoardRoom, p: Perms, month: string): Action[] {
   return a.filter((x): x is Action => !!x);
 }
 
-export function RoomsBoard({ rooms, lang, month, money, perms }: { rooms: BoardRoom[]; lang: string; today: string; month: string; money: boolean; perms: Perms }) {
+export function RoomsBoard({ rooms, lang, month, money, perms, start = "all" }: { start?: Filter; rooms: BoardRoom[]; lang: string; today: string; month: string; money: boolean; perms: Perms }) {
   const en = lang === "en";
   const tx = (o: { th: string; en: string }) => (en ? o.en : o.th);
   const [view, setView] = useState<View>("card");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(start);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const counts = useMemo(() => countBy(rooms), [rooms]);
