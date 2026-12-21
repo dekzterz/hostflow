@@ -39,6 +39,9 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vals, rows]);
   const anyPrice = rows.some((r) => r.price !== null);
+  // Water is charged per person, so its columns only appear once a room already has a water meter reading.
+  const showWater = rows.some((r) => r.water.prev !== null);
+  const kinds: Kind[] = showWater ? KINDS : ["electric"];
 
   /** Enter jumps to the same column in the next visible room (Tab already moves across). */
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>, idx: number, k: Kind) => {
@@ -68,7 +71,7 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
             <tr>
               <th className="p-2">{t("ห้อง", "Room")}</th>
               <th className="p-2 text-right">{t("ไฟก่อน", "Elec prev")}</th><th className="p-2">{t("ไฟเดือนนี้", "Elec now")}</th><th className="p-2 text-right">{t("ใช้", "Used")}</th>
-              <th className="p-2 text-right">{t("น้ำก่อน", "Water prev")}</th><th className="p-2">{t("น้ำเดือนนี้", "Water now")}</th><th className="p-2 text-right">{t("ใช้", "Used")}</th>
+              {showWater && <><th className="p-2 text-right">{t("น้ำก่อน", "Water prev")}</th><th className="p-2">{t("น้ำเดือนนี้", "Water now")}</th><th className="p-2 text-right">{t("ใช้", "Used")}</th></>}
               {anyPrice && <th className="p-2 text-right">{t("ค่าไฟประมาณ", "Elec est.")}</th>}
             </tr>
           </thead>
@@ -76,7 +79,7 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
             {visible.map((r, idx) => (
               <tr key={r.id} className="border-t border-line" data-meter-room={r.code} data-done={done(r) ? "1" : "0"}>
                 <th className="p-2 text-left">{r.code}</th>
-                {KINDS.map((k) => {
+                {kinds.map((k) => {
                   const u = units(r, k);
                   const name = `${k}_${r.id}`;
                   const changed = r[k].cur !== null && vals[name] !== String(r[k].cur);
@@ -105,13 +108,13 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
             <tr>
               <td className="p-2">{t("รวม", "Total")}</td>
               <td /><td /><td className="p-2 text-right" data-total="electric">{totals.e}u</td>
-              <td /><td /><td className="p-2 text-right" data-total="water">{totals.w}u</td>
+              {showWater && <><td /><td /><td className="p-2 text-right" data-total="water">{totals.w}u</td></>}
               {anyPrice && <td className="p-2 text-right">฿{totals.baht.toLocaleString()}</td>}
             </tr>
           </tfoot>
         </table>
       </div>
-      {rows.some((r) => KINDS.some((k) => { const u = units(r, k); return u !== null && u < 0; })) && (
+      {rows.some((r) => kinds.some((k) => { const u = units(r, k); return u !== null && u < 0; })) && (
         <p className="err">{t("มีเลขน้อยกว่าเดือนก่อน (ช่องสีแดง) ถ้าเปลี่ยนมิเตอร์ใหม่ ให้ใส่เหตุผลในช่องใต้ตัวเลข", "Some numbers are lower than last month (red). If the meter was replaced, give a reason under the number.")}</p>
       )}
     </div>
