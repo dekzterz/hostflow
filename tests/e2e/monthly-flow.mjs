@@ -170,6 +170,19 @@ try {
   tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");
   ok(tx.includes("หนังสือรับรองรายได้") && tx.includes("เรียน ธนาคารทดสอบ script") && !tx.includes("<script>"), "income letter opens and cleans the 'to' text", tx.slice(0, 200));
 
+  // ---------- 6c. several expenses at once + monthly P&L sheet ----------
+  await page.goto(BASE + "/money/expense");
+  await page.fill("#amt_utilities", "300");
+  await page.fill("#amt_internet", "200");
+  await page.click("[data-multi-save]");
+  await page.waitForURL(/\/money\?month=/, { timeout: 15000 });
+  const exps = (await sb.from("transactions").select("category,amount").eq("property_id", propId).eq("type", "expense").is("voided_at", null)).data ?? [];
+  ok(exps.filter((e) => e.category === "utilities" && Number(e.amount) === 300).length === 1 && exps.filter((e) => e.category === "internet" && Number(e.amount) === 200).length === 1,
+    "several expenses saved at once: one row per filled category, empty rows skipped", JSON.stringify(exps));
+  await page.goto(BASE + "/doc/pnl");
+  tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+  ok(tx.includes("สรุปกำไรขาดทุน") && tx.includes("ค่าน้ำ ค่าไฟ") && tx.includes("อินเทอร์เน็ต") && tx.includes("ไม่รวมเงินประกัน"), "P&L sheet lists the expenses by category and leaves deposits out", tx.slice(0, 300));
+
   // ---------- 6b. Phase B gates: PromptPay QR (made-up number, never a real account) ----------
   const direct = await sb.from("properties").update({ promptpay_id: "0899999999" }).eq("id", propId);
   const still = (await sb.from("properties").select("promptpay_id").eq("id", propId).single()).data;
@@ -433,6 +446,8 @@ try {
   await page.fill('textarea[name="body"]', "ทดสอบประกาศ");
   await page.getByRole("button", { name: "ประกาศ", exact: true }).click();
   await okUrl();
+  const share = await page.locator('a[href^="https://line.me/R/share?text="]').first().getAttribute("href");
+  ok(share && decodeURIComponent(share).includes("Mock: ปิดน้ำ 10 นาที"), "announcement has a share-to-LINE-group link with its text (nothing sent by HostFlow)");
   // tenant page (private link) shows them; tenant reports a repair
   await tp.reload();
   tx = (await tp.locator("body").innerText()).replace(/\s+/g, " ");

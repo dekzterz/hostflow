@@ -4,7 +4,7 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { EXPENSE_CAT } from "@/lib/money";
-import { recordExpenseAction } from "../actions";
+import { recordExpenseAction, recordExpensesAction } from "../actions";
 
 export default async function NewExpense({ searchParams }: PageProps<"/money/expense">) {
   const sp = await searchParams;
@@ -40,6 +40,24 @@ export default async function NewExpense({ searchParams }: PageProps<"/money/exp
         <div><label className="label" htmlFor="note">{t("รายละเอียด (จำเป็นถ้าเลือก อื่น ๆ)", "Details (required for Other)")}</label>
           <input id="note" name="note" className="field" placeholder={t("เช่น ค่าไฟเดือน ธ.ค.", "e.g. December electricity")} /></div>
         <button className="btn-primary w-full">{t("บันทึก", "Save")}</button>
+      </form>
+
+      <form action={recordExpensesAction} className="card space-y-3" aria-labelledby="multi-h">
+        <h2 id="multi-h" className="font-semibold">{t("บันทึกหลายหมวดพร้อมกัน", "Several at once")}</h2>
+        <p className="text-xs text-mute">{t("กรอกเฉพาะหมวดที่จ่าย ช่องที่เว้นว่างจะไม่ถูกบันทึก ทุกรายการใช้วันที่เดียวกัน และไม่ระบุห้อง", "Fill only what you paid; empty rows are skipped. All rows use the same date and no room.")}</p>
+        <div><label className="label" htmlFor="m_date">{t("วันที่จ่าย", "Date paid")}</label>
+          <input id="m_date" name="occurred_on" type="date" className="field" defaultValue={today} max={today} required /></div>
+        <ul className="space-y-2">
+          {(["utilities", "internet", "cleaning", "repair", "laundry", "tax", "other"] as const).map((k) => (
+            <li key={k} className="grid grid-cols-[1fr_7rem] gap-2 sm:grid-cols-[10rem_7rem_1fr]">
+              <input type="hidden" name={`idem_${k}`} value={crypto.randomUUID()} />
+              <label htmlFor={`amt_${k}`} className="self-center text-sm">{lang === "en" ? EXPENSE_CAT[k][1] : EXPENSE_CAT[k][0]}</label>
+              <input id={`amt_${k}`} name={`amt_${k}`} inputMode="decimal" className="field" placeholder={t("บาท", "THB")} />
+              <input name={`note_${k}`} className="field col-span-2 sm:col-span-1" placeholder={k === "other" ? t("รายละเอียด (จำเป็น)", "Details (required)") : t("รายละเอียด (ไม่บังคับ)", "Details (optional)")} aria-label={t("รายละเอียด", "Details")} />
+            </li>
+          ))}
+        </ul>
+        <button className="btn-primary w-full" data-multi-save>{t("บันทึกทุกรายการที่กรอก", "Save all filled rows")}</button>
       </form>
     </div>
   );

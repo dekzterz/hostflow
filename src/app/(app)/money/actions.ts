@@ -72,6 +72,32 @@ export async function recordExpenseAction(f: FormData) {
   done(back);
 }
 
+/** Several expenses of one day in one go (e.g. electricity, water, internet at month end). Each row is its own expense. */
+export async function recordExpensesAction(f: FormData) {
+  const date = s(f, "occurred_on");
+  const back = /^\d{4}-\d{2}/.test(date) ? `/money?month=${date.slice(0, 7)}` : "/money";
+  const rows: { category: string; amount: string; note: string }[] = [];
+  for (const [k, v] of f.entries()) {
+    const m = /^amt_([a-z_]+)$/.exec(k);
+    if (!m || String(v).trim() === "") continue;
+    const amount = parseMoney(String(v));
+    if (!amount) redirect(`/money/expense?error=money_invalid`);
+    rows.push({ category: m[1], amount, note: s(f, `note_${m[1]}`) });
+  }
+  if (rows.length === 0) redirect(`/money/expense?error=money_invalid`);
+  const { supabase, properties } = await requireUser();
+  let saved = 0;
+  for (const r of rows) {
+    const { error } = await supabase.rpc("record_expense", {
+      p_property: properties[0].property_id,
+      p: { ...r, occurred_on: date, idempotency_key: s(f, `idem_${r.category}`), room_id: "" },
+    });
+    if (error) redirect(`/money/expense?error=${encodeURIComponent(error.message)}&saved=${saved}`);
+    saved++;
+  }
+  done(back);
+}
+
 export async function voidExpenseAction(f: FormData) {
   const back = backTo(f);
   const { supabase } = await requireUser();

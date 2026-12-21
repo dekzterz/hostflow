@@ -6,6 +6,7 @@ import { Notice } from "@/components/Notice";
 import { addDays, fmtDate, fmtMoney } from "@/lib/booking";
 import { ViewPhoto } from "../tm30/ViewPhoto";
 import { RepairForm } from "./RepairForm";
+import { ShareText } from "@/components/ShareText";
 import { announcementSaveAction, doorCodesAction, parcelAddAction, parcelPickupAction, repairCostAction, repairUpdateAction } from "./actions";
 
 const REPAIR: Record<string, [string, string, string]> = {
@@ -166,6 +167,7 @@ export default async function Requests({ searchParams }: PageProps<"/requests">)
                 </div>
                 <p className="whitespace-pre-line text-mute">{n.body}</p>
                 <p className="text-xs text-mute">{fmtDate(n.starts_on, lang)}{n.ends_on ? ` → ${fmtDate(n.ends_on, lang)}` : ""}</p>
+                <ShareText text={`📢 ${n.title}\n${n.body}`} lang={lang} />
                 {settings && (
                   <form action={announcementSaveAction}>
                     <input type="hidden" name="tab" value="news" /><input type="hidden" name="id" value={n.id} />
