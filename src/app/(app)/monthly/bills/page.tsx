@@ -106,6 +106,9 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
           {lineLive() && <p className="text-xs text-mute">{t("ผู้เช่าจะได้ลิงก์บิลใหม่ทาง LINE (ลิงก์เก่าของห้องนั้นจะใช้ไม่ได้)", "Each tenant gets a new bill link on LINE (their old link stops working).")}</p>}
         </section>
       )}
+      {openBills.length > 0 && (
+        <Link href={`/monthly/bills/send?month=${month}`} className="btn-primary w-full gap-2" data-send-pictures>🖼️ {t(`ส่งบิลเป็นรูปทาง LINE ส่วนตัว (${openBills.length} ห้อง)`, `Send bills as pictures on your LINE (${openBills.length})`)}</Link>
+      )}
       {issued.length > 0 && (
         <Link href={`/doc/invoices?month=${month}`} className="btn w-full gap-2"><Icon name="printer" className="size-4" />{t(`พิมพ์บิลทั้งหอ (${issued.length} ใบ)`, `Print all bills (${issued.length})`)}</Link>
       )}

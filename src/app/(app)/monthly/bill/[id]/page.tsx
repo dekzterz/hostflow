@@ -10,6 +10,7 @@ import { BILL_STATUS, LINE_KIND, monthName, pick } from "@/lib/rent";
 import { promptPaySvg } from "@/lib/promptpay-qr";
 import { maskPromptPayId } from "@/lib/promptpay";
 import { SendToTenant } from "@/components/SendToTenant";
+import { BillPicture } from "@/components/BillPicture";
 import { addLineAction, billLinkAction, issueBillAction, refreshBillAction, reissueBillAction, removeLineAction, voidBillAction } from "../../actions";
 
 export default async function Bill({ params, searchParams }: PageProps<"/monthly/bill/[id]">) {
@@ -129,6 +130,9 @@ export default async function Bill({ params, searchParams }: PageProps<"/monthly
       {owing && b.lease_id && room && (
         <section className="card space-y-3 text-sm" aria-labelledby="send-h">
           <h2 id="send-h" className="font-semibold">{t("แจ้งผู้เช่าทาง LINE (ส่งเองจากโทรศัพท์)", "Tell the tenant on LINE (you send it)")}</h2>
+          <p className="text-xs text-mute">{t("ผู้เช่าไม่ต้องแอด LINE ของหอ ส่งเป็นรูปบิลหรือข้อความจาก LINE ของคุณได้เลย", "The tenant doesn't need to add the building's LINE: send a picture or a text from your own LINE.")}</p>
+          <BillPicture invoiceId={b.id} room={room} uiLang={lang} />
+          <h3 className="border-t border-line pt-3 font-semibold">{t("หรือส่งเป็นข้อความ", "Or send a text")}</h3>
           <SendToTenant uiLang={lang} msg={{
             room, balance: fmtMoney(balance),
             monthTh: b.period_month ? monthName(b.period_month.slice(0, 7), "th") : (b.invoice_no ?? ""),

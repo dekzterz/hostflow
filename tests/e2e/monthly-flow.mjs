@@ -219,6 +219,23 @@ try {
   ok(/2,500\.00$/.test(qrLabel ?? ""), "bill QR carries the remaining balance after a part payment (2,500)", qrLabel);
   await shot("pb-01-bill-qr");
 
+  // ---------- 6b. bill as a picture for the owner's own LINE (nothing is sent by HostFlow) ----------
+  await page.locator("[data-make-picture]").click();
+  await page.locator("[data-picture-preview]").waitFor({ timeout: 20000 });
+  const pic = await page.locator("[data-picture-preview]").evaluate((img) => ({ src: img.src, w: img.naturalWidth, h: img.naturalHeight }));
+  ok(pic.src.startsWith("blob:") && pic.w === 1080 && pic.h > 1200, "bill picture is made in the browser (1080 px wide, with QR)", JSON.stringify(pic));
+  ok(await page.locator("[data-save-picture]").getAttribute("download").then((d) => /^bill-.+\.png$/.test(d ?? "")), "picture can be saved as a PNG file");
+  await page.screenshot({ path: `${SHOTS}/pb-02-bill-picture.png`, fullPage: false });
+  await page.goto(BASE + "/monthly/bills");
+  await page.locator("[data-send-pictures]").click();
+  await page.waitForURL(/\/monthly\/bills\/send/, { timeout: 15000 });
+  const sendRooms = await page.locator("[data-send-room]").count();
+  ok(sendRooms >= 1, "send-all page lists the unpaid issued bills", String(sendRooms));
+  await page.locator("[data-send-room] [data-make-picture]").first().click();
+  await page.locator("[data-send-room] [data-picture-preview]").first().waitFor({ timeout: 20000 });
+  ok(true, "send-all page makes a picture for a room");
+  await shot("pb-03-send-all");
+
   // ---------- 7. tenant bill link + slip ----------
   await page.goto(BASE + `/monthly/lease/${leaseId}`);
   await page.getByRole("button", { name: "สร้างลิงก์ดูบิล + แนบสลิป" }).click();
