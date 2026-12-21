@@ -24,10 +24,12 @@ export default async function History({ searchParams }: PageProps<"/monthly/hist
     .eq("property_id", prop.property_id).order("period_month", { ascending: false }).order("room_code").limit(1000);
   const rows = all ?? [];
   const months = [...new Set(rows.map((r) => r.period_month.slice(0, 7)))];
-  const month = typeof sp.month === "string" && months.includes(sp.month) ? sp.month : months[0];
-  const list = rows.filter((r) => r.period_month.startsWith(month ?? "-"));
+  const rooms = [...new Set(rows.map((r) => r.room_code))].sort();
+  const room = typeof sp.room === "string" && rooms.includes(sp.room) ? sp.room : null;
+  const month = room ? null : typeof sp.month === "string" && months.includes(sp.month) ? sp.month : months[0];
+  const list = room ? rows.filter((r) => r.room_code === room) : rows.filter((r) => r.period_month.startsWith(month ?? "-"));
   const sum = (k: "total" | "rent") => list.reduce((a, r) => a + Number(r[k] ?? 0), 0);
-  const back = `/monthly/history${month ? `?month=${month}` : ""}`;
+  const back = room ? `/monthly/history?room=${encodeURIComponent(room)}` : `/monthly/history${month ? `?month=${month}` : ""}`;
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
@@ -38,15 +40,24 @@ export default async function History({ searchParams }: PageProps<"/monthly/hist
       <Notice sp={sp} lang={lang} />
       {!months.length ? <p className="card text-sm text-mute">{t("ยังไม่มีประวัติ นำเข้าได้ที่ เมนู → นำเข้าข้อมูล → Excel รายเดือน", "No history yet. Import it in Menu → Import → Monthly Excel.")}</p> : (
         <>
-          <nav className="flex flex-wrap gap-1.5 text-xs">
+          <nav className="flex flex-wrap gap-1.5 text-xs" aria-label={t("เลือกเดือน", "Choose a month")}>
             {months.map((m) => <Link key={m} href={`/monthly/history?month=${m}`} className={`rounded-full px-3 py-1 ${m === month ? "bg-sage text-sage-ink" : "bg-soft"}`}>{monthName(m, lang)}</Link>)}
           </nav>
-          <div className="card flex justify-between text-sm"><span>{list.length} {t("ห้อง", "rooms")} · {t("ค่าห้องรวม", "rent")} ฿{fmtMoney(sum("rent"))}</span><b>{t("ยอดรวมในไฟล์", "File total")} ฿{fmtMoney(sum("total"))}</b></div>
+          <form method="get" className="flex items-center gap-2 text-sm">
+            <label htmlFor="room" className="shrink-0 text-mute">{t("ดูทั้งปีของห้อง", "Whole year for room")}</label>
+            <select id="room" name="room" className="field min-h-9" defaultValue={room ?? ""}>
+              <option value="">-</option>
+              {rooms.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <button className="btn min-h-9">{t("ดู", "Show")}</button>
+          </form>
+          {room && <h2 className="font-semibold">{t("ห้อง", "Room")} {room} · {t("ทุกเดือน", "all months")}</h2>}
+          <div className="card flex justify-between text-sm"><span>{list.length} {room ? t("เดือน", "months") : t("ห้อง", "rooms")} · {t("ค่าห้องรวม", "rent")} ฿{fmtMoney(sum("rent"))}</span><b>{t("ยอดรวมในไฟล์", "File total")} ฿{fmtMoney(sum("total"))}</b></div>
           <ul className="space-y-2">
             {list.map((r) => (
               <li key={r.id} className="card space-y-1 p-3 text-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <b>{t("ห้อง", "Room")} {r.room_code}</b>
+                  <b>{room ? monthName(r.period_month.slice(0, 7), lang) : `${t("ห้อง", "Room")} ${r.room_code}`}</b>
                   <span className={`rounded-full px-2 py-0.5 text-xs ${ST[r.status][2]}`}>{pick(ST, r.status, lang)}</span>
                 </div>
                 <div className="text-xs text-mute">

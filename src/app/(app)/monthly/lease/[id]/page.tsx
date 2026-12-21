@@ -200,6 +200,7 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
       {fin && (
         <section className="card space-y-2 text-sm" id="bills">
           <div className="flex justify-between"><h2 className="font-semibold">{t("บิล", "Bills")}</h2>{owed > 0 && <b className="text-warn">{t("ค้างรวม", "Owed")} ฿{fmtMoney(owed)}</b>}</div>
+          {prop.role === "owner" && room && <Link href={`/monthly/history?room=${encodeURIComponent(room)}`} className="block text-xs text-sage underline">{t(`ดูบิลเก่าของห้อง ${room} (จาก Excel)`, `Old bills of room ${room} (from Excel)`)}</Link>}
           {(bills ?? []).length === 0 ? <p className="text-mute">{t("ยังไม่มีบิล ออกบิลได้ที่ ห้องรายเดือน → ออกบิล", "No bills yet. Make them in Monthly → Bills.")}</p> : (
             <ul className="divide-y divide-line">
               {(bills ?? []).map((b) => (

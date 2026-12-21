@@ -38,7 +38,10 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
   return (
     <div className="space-y-4">
       <Link href="/monthly" className="text-sm text-sage">← {t("ห้องรายเดือน", "Monthly rooms")}</Link>
-      <h1 className="text-2xl font-semibold">{t("ออกบิลรายเดือน", "Monthly bills")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">{t("ออกบิลรายเดือน", "Monthly bills")}</h1>
+        {prop.role === "owner" && <Link href="/monthly/history" className="btn min-h-9 text-sm">{t("ประวัติบิลเก่า (Excel ปี 2569)", "Old bills (Excel)")}</Link>}
+      </div>
       <Notice sp={sp} lang={lang} />
       {sp.made !== undefined && (
         <p className="rounded-xl bg-sage2 px-3 py-2 text-sm">{t(`สร้างบิลร่าง ${sp.made} ใบ · มีอยู่แล้ว ${sp.skip} ใบ (ไม่สร้างซ้ำ) · ต้องตรวจ ${sp.review} ใบ`, `Created ${sp.made} draft(s) · ${sp.skip} already existed (not duplicated) · ${sp.review} need review`)}</p>
