@@ -205,6 +205,13 @@ try {
   ok(hrefs.every((h) => more.includes(h)) && new Set(more).size === more.length, "menu page: lists every sidebar page once", JSON.stringify(more));
   await page.goto(BASE + "/monthly/rent");
   ok(await page.locator("[data-step]").count() === 4 && await page.locator('[data-step="print"] a[href^="/doc/invoices"]').count() === 1, "monthly rent: 4 steps, print-all is there");
+  {
+    const m = issued.period_month.slice(0, 7);
+    await page.goto(BASE + `/doc/invoices?month=${m}&r=T01`);
+    ok(await page.locator('[data-bill-room="T01"]').count() === 1, "print chosen rooms: room T01 only");
+    await page.goto(BASE + `/doc/invoices?month=${m}&r=T02`);
+    ok(await page.locator("[data-bill-room]").count() === 0, "print chosen rooms: a room without an issued bill prints nothing");
+  }
   ok(await page.locator('[data-step="issue"]').getAttribute("data-done") === "1", "monthly rent: bills of this month are issued, step 2 shows done");
 
   // ---------- 6a. tax / income documents (figures only, owner only) ----------

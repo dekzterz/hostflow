@@ -104,6 +104,19 @@ try {
   await op.locator("[data-suspended]").waitFor({ state: "detached", timeout: 15000 });
   ok(!(await client().auth.signInWithPassword({ email: `mom${run}@login.hostflow.invalid`, password: temp2 })).error, "allowed again: she can sign in");
 
+  // 5b. Rename: new username signs in, old one no longer does; the change is in the audit log
+  await op.goto(BASE + "/settings/team");
+  const el = op.locator("[data-edit-login]").first();
+  await el.locator("summary").click();
+  await el.locator('input[name="username"]').fill(`mother${run}`);
+  await el.locator('input[name="display_name"]').fill("คุณแม่ (ทดสอบ)");
+  await el.locator("button").click();
+  await op.waitForURL(/ok=1/, { timeout: 15000 });
+  ok((await op.locator("main").innerText()).includes(`@mother${run}`), "team page shows the new username");
+  ok(!(await client().auth.signInWithPassword({ email: `mother${run}@login.hostflow.invalid`, password: temp2 })).error, "she signs in with the new username and the same password");
+  ok(!!(await client().auth.signInWithPassword({ email: `mom${run}@login.hostflow.invalid`, password: temp2 })).error, "the old username no longer signs in");
+  ok(Number(sql(`select count(*) from audit_logs where entity_id='${uid}' and action ilike '%login%'`)) >= 1 || Number(sql(`select count(*) from audit_logs where entity='login_accounts' and entity_id='${uid}' and action='update'`)) >= 1, "rename is in the audit log");
+
   // 6. Public sign-up closed (as on the real system)
   sql("update app_settings set single_property=true, allow_public_signup=false");
   const lp = await newPage();

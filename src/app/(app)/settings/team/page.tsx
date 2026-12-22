@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { Notice } from "@/components/Notice";
-import { addMemberAction, decideAccessAction, decideTenantAction, removeMemberAction, revokeTenantAction, suspendLoginAction, updateMemberAction } from "../actions";
+import { addMemberAction, decideAccessAction, decideTenantAction, removeMemberAction, revokeTenantAction, suspendLoginAction, updateLoginAction, updateMemberAction } from "../actions";
 import { CreateLoginForm, ResetLoginForm } from "./LoginForms";
 
 const PERMS: [string, string, string][] = [
@@ -150,6 +150,19 @@ export default async function Team({ searchParams }: PageProps<"/settings/team">
                 {roleFields(m)}
                 <button className="btn w-full">{t("บันทึกสิทธิ์", "Save permissions")}</button>
               </form>
+              {loginOf.get(m.user_id) && (
+                <details className="rounded-xl border border-line p-3" data-edit-login>
+                  <summary className="text-sm font-semibold">{t("แก้ชื่อผู้ใช้ / ชื่อที่แสดง", "Edit username / display name")}</summary>
+                  <form action={updateLoginAction} className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <input type="hidden" name="user_id" value={m.user_id} />
+                    <label><span className="label">{t("ชื่อผู้ใช้ (ใช้เข้าสู่ระบบ)", "Username (to sign in)")}</span>
+                      <input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{2,29}" autoCapitalize="none" className="field font-mono" defaultValue={loginOf.get(m.user_id)!.username} /></label>
+                    <label><span className="label">{t("ชื่อที่แสดง", "Display name")}</span>
+                      <input name="display_name" required maxLength={60} className="field" defaultValue={loginOf.get(m.user_id)!.display_name} /></label>
+                    <button className="btn-primary sm:col-span-2">{t("บันทึกชื่อ", "Save name")}</button>
+                  </form>
+                </details>
+              )}
               {loginOf.get(m.user_id) && (
                 <div className="grid gap-2 sm:grid-cols-2">
                   <ResetLoginForm lang={lang} userId={m.user_id} username={loginOf.get(m.user_id)!.username} />

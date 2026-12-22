@@ -165,3 +165,21 @@ export async function suspendLoginAction(formData: FormData) {
   if (error) back(path, `error=${encodeURIComponent(error.message)}`);
   back(path, "ok=1");
 }
+
+/** Owner changes a login's username and/or display name. Passwords are never touched here. */
+export async function updateLoginAction(formData: FormData) {
+  const path = "/settings/team";
+  const { supabase, prop } = await ctx(path, true);
+  const { error } = await supabase.rpc("team_update_login", {
+    p_property: prop.property_id, p_user: String(formData.get("user_id") ?? ""),
+    p_username: String(formData.get("username") ?? "").trim().slice(0, 40),
+    p_display_name: String(formData.get("display_name") ?? "").trim().slice(0, 60) || null,
+  });
+  if (error) {
+    const msg = /taken/.test(error.message) ? "ชื่อผู้ใช้นี้มีคนใช้แล้ว"
+      : /invalid username/.test(error.message) ? "ชื่อผู้ใช้ต้องเป็น a-z 0-9 . _ - ยาว 3-30 ตัว"
+      : /invalid/.test(error.message) ? "ชื่อที่แสดงต้องยาว 1-60 ตัวอักษร" : error.message;
+    back(path, `error=${encodeURIComponent(msg)}`);
+  }
+  back(path, "ok=1");
+}
