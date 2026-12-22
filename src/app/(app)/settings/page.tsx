@@ -44,9 +44,12 @@ export default async function Settings() {
         [t("ค่าเช่าและบิล", "Rent and bills"), [
           ["/monthly/settings#defaults", t("ค่าเช่า ค่าน้ำ ค่าไฟ ค่าส่วนกลาง และรูปแบบบิล", "Rent, water, electricity, common fee, bill format"), adminWith("settings")],
           ["/monthly/settings#rules", t("รอบบิลและการจดมิเตอร์", "Billing cycle and meter reading"), adminWith("settings")],
+          ["/monthly/settings/rooms", t("ประเภทห้องและค่าเช่า", "Room types and rent"), adminWith("settings")],
+          ["/monthly/settings/deductions", t("รายการหักเงินประกันที่ใช้บ่อย", "Usual deposit deductions"), adminWith("settings")],
         ]],
         [t("ห้องรายวัน (Airbnb)", "Daily rooms (Airbnb)"), [
           ["/settings/welcome", t("กฎ Welcome Set", "Welcome Set rules"), true],
+          ["/settings/guide", t("กฎและคู่มือที่พัก (ลิงก์เช็กอิน)", "House rules and guide (check-in link)"), adminWith("settings")],
           ["/settings/ical", "Airbnb iCal", adminWith("settings")],
           ["/tm30", t("ตม.30 แจ้งที่พักคนต่างชาติ", "TM.30 foreign guest reports"), adminWith("tm30")],
         ]],

@@ -209,7 +209,7 @@ export async function rulesSettingsAction(f: FormData) {
 }
 
 export async function presetAction(f: FormData) {
-  const back = "/monthly/settings";
+  const back = "/monthly/settings/deductions";
   const { supabase, properties } = await requireUser();
   if (s(f, "op") === "off" || s(f, "op") === "on") {
     const { error } = await supabase.from("deposit_deduction_presets").update({ active: s(f, "op") === "on" }).eq("id", id(f, "preset"));

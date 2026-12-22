@@ -4,9 +4,8 @@ import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
-import { MODE, pick } from "@/lib/rent";
-import { saveBillingSettingsAction, setRoomModeAction } from "../actions";
-import { presetAction, rulesSettingsAction } from "../actions2b";
+import { saveBillingSettingsAction } from "../actions";
+import { rulesSettingsAction } from "../actions2b";
 import { confirmPromptPayAction, setPromptPayAction } from "../promptpay-actions";
 import { promptPaySvg } from "@/lib/promptpay-qr";
 import { maskPromptPayId } from "@/lib/promptpay";
@@ -17,10 +16,8 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
   const { t, lang } = await getT();
   const prop = properties[0];
   if (!can(prop, "settings")) return <p className="card">{t("คุณไม่มีสิทธิ์แก้การตั้งค่า", "You don't have permission to change settings")}</p>;
-  const [{ data: p }, { data: rooms }, { data: presets }, { data: ppRow, error: ppErr }] = await Promise.all([
-    supabase.from("properties").select("electric_unit_price,water_unit_price,water_flat_fee,common_fee,bill_due_day,bill_note,invoice_prefix,pay_to,house_rules_th,house_rules_en,guest_guide_th,guest_guide_en,water_mode_default,water_per_person,prorate_mode,prorate_daily_rate,partial_month_fees,monthly_billing_from,late_fee_mode,late_fee_per_day,late_fee_grace_days,late_fee_max,contract_landlord_name,contract_landlord_address,contract_place,contract_term_months,contract_notice_days,utility_notice_day,early_exit_forfeit,meter_read_day,meter_high_factor,meter_low_factor,meter_max_units,meter_photo_keep_months").eq("id", prop.property_id).single(),
-    supabase.from("rooms").select("id,code,rental_mode,monthly_rent,meter_enabled,billing_enabled,water_mode,electric_unit_price,common_fee,water_per_person,water_flat,due_day,prorate_mode").eq("property_id", prop.property_id).order("code"),
-    supabase.from("deposit_deduction_presets").select("id,name_th,name_en,amount,active").eq("property_id", prop.property_id).order("sort").order("name_th"),
+  const [{ data: p }, { data: ppRow, error: ppErr }] = await Promise.all([
+    supabase.from("properties").select("electric_unit_price,water_unit_price,water_flat_fee,common_fee,bill_due_day,bill_note,invoice_prefix,pay_to,water_mode_default,water_per_person,prorate_mode,prorate_daily_rate,partial_month_fees,monthly_billing_from,late_fee_mode,late_fee_per_day,late_fee_grace_days,late_fee_max,contract_landlord_name,contract_landlord_address,contract_place,contract_term_months,contract_notice_days,utility_notice_day,early_exit_forfeit,meter_read_day,meter_high_factor,meter_low_factor,meter_max_units,meter_photo_keep_months").eq("id", prop.property_id).single(),
     // Separate query: if the PromptPay columns are not in this database yet, the rest of the page still loads its real values.
     supabase.from("properties").select("promptpay_id,promptpay_name,promptpay_confirmed_at").eq("id", prop.property_id).maybeSingle(),
   ]);
@@ -33,7 +30,11 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
       <Link href="/monthly/rent" className="text-sm text-sage">← {t("จัดการค่าเช่าประจำเดือน", "Monthly rent")}</Link>
-      <h1 className="text-2xl font-semibold">{t("ตั้งค่าบิลและห้อง", "Billing and rooms")}</h1>
+      <h1 className="text-2xl font-semibold">{t("ตั้งค่าบิล", "Billing settings")}</h1>
+      <nav className="flex flex-wrap gap-2 text-sm" aria-label={t("ตั้งค่าที่เกี่ยวข้อง", "Related settings")} data-settings-more>
+        <Link href="/monthly/settings/rooms" className="btn min-h-10">{t("ประเภทห้องและค่าเช่า ›", "Room types and rent ›")}</Link>
+        <Link href="/monthly/settings/deductions" className="btn min-h-10">{t("รายการหักเงินประกัน ›", "Deposit deductions ›")}</Link>
+      </nav>
       <Notice sp={sp} lang={lang} />
       {ppErr ? <p className="card text-sm text-mute" id="promptpay">{t("QR พร้อมเพย์ยังไม่เปิดในฐานข้อมูลนี้ (รออนุมัติการอัปเดตฐานข้อมูล)", "PromptPay QR isn't enabled in this database yet (waiting for approval)")}</p> : (
       <section id="promptpay" className="card scroll-mt-20 space-y-3 text-sm">
@@ -107,11 +108,6 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
             </div>
           ))}
         </fieldset>
-        <div><label className="label" htmlFor="house_rules_th">{t("กฎที่พัก (ภาษาไทย) แสดงในลิงก์เช็กอิน", "House rules (Thai), shown on the check-in link")}</label><textarea id="house_rules_th" name="house_rules_th" rows={4} className="field py-2" defaultValue={p?.house_rules_th ?? ""} /></div>
-        <div><label className="label" htmlFor="house_rules_en">{t("กฎที่พัก (อังกฤษ)", "House rules (English)")}</label><textarea id="house_rules_en" name="house_rules_en" rows={4} className="field py-2" defaultValue={p?.house_rules_en ?? ""} /></div>
-        <div><label className="label" htmlFor="guest_guide_th">{t("คู่มือที่พัก (ภาษาไทย) แสดงในลิงก์เช็กอิน", "Guest guide (Thai), shown on the check-in link")}</label><textarea id="guest_guide_th" name="guest_guide_th" rows={5} maxLength={4000} className="field py-2" placeholder={t("เช่น ทางเข้าตึก ที่จอดรถ ชื่อ Wi-Fi ร้านอาหารใกล้ ๆ", "e.g. building entrance, parking, Wi-Fi name, food nearby")} defaultValue={p?.guest_guide_th ?? ""} /></div>
-        <div><label className="label" htmlFor="guest_guide_en">{t("คู่มือที่พัก (อังกฤษ)", "Guest guide (English)")}</label><textarea id="guest_guide_en" name="guest_guide_en" rows={5} maxLength={4000} className="field py-2" defaultValue={p?.guest_guide_en ?? ""} /></div>
-        <p className="text-xs text-warn">{t("ห้ามใส่รหัส Locker รหัสประตู หรือรหัสผ่าน Wi-Fi ในคู่มือ เพราะลิงก์เช็กอินอาจถูกส่งต่อ", "Don't put locker codes, door codes or the Wi-Fi password in the guide: check-in links can be forwarded.")}</p>
         <button className="btn-primary w-full">{t("บันทึก", "Save")}</button>
       </form>
 
@@ -167,49 +163,6 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
         <button className="btn-primary w-full">{t("บันทึกกฎคิดเงิน", "Save rules")}</button>
       </form>
 
-      <section className="card space-y-2 text-sm" id="presets">
-        <h2 className="font-semibold">{t("รายการหักเงินประกันที่ใช้บ่อย", "Usual deposit deductions")}</h2>
-        <p className="text-xs text-mute">{t("ใช้เป็นตัวช่วยกรอกตอนคืนเงินประกัน ไม่หักเงินเอง", "Helps fill the refund form; nothing is deducted by itself")}</p>
-        <ul className="divide-y divide-line">
-          {(presets ?? []).map((x) => (
-            <li key={x.id} className={`flex items-center justify-between gap-2 py-1.5 ${x.active ? "" : "opacity-50"}`}>
-              <span>{x.name_th}{x.name_en ? ` · ${x.name_en}` : ""} · ฿{x.amount}</span>
-              <form action={presetAction}><input type="hidden" name="preset" value={x.id} /><input type="hidden" name="op" value={x.active ? "off" : "on"} />
-                <button className="btn min-h-8 px-2 text-xs">{x.active ? t("ปิด", "Hide") : t("เปิด", "Show")}</button></form>
-            </li>
-          ))}
-        </ul>
-        <form action={presetAction} className="grid grid-cols-3 gap-2">
-          <input name="name_th" className="field" placeholder={t("ชื่อ (ไทย)", "Name (Thai)")} required aria-label={t("ชื่อ (ไทย)", "Name (Thai)")} />
-          <input name="name_en" className="field" placeholder="English" aria-label="English" />
-          <input name="amount" inputMode="decimal" className="field" placeholder={t("บาท", "Baht")} required aria-label={t("บาท", "Baht")} />
-          <button className="btn col-span-3">{t("เพิ่มรายการ", "Add")}</button>
-        </form>
-      </section>
-      <section className="card space-y-2 text-sm">
-        <h2 className="font-semibold">{t("ประเภทห้อง", "Room types")}</h2>
-        <p className="text-xs text-mute">{t("รายวัน = Airbnb/จองตรง · รายเดือน = ผู้เช่า · ได้ทั้งสองแบบ = ใช้ได้ทั้งคู่ (ระบบกันห้องซ้อนให้) · ห้องเก็บของ = ไม่ให้เช่า", "Daily = Airbnb/direct · Monthly = tenants · Both = either (never double-booked) · Storage = not rented")}</p>
-        <p className="text-xs text-mute">{t("จดมิเตอร์ = อยู่ในรอบจดมิเตอร์ประจำเดือน (ใช้คิดต้นทุน) · ออกบิล = สร้างบิลผู้เช่าอัตโนมัติ (เฉพาะห้องรายเดือนที่มีสัญญา ห้องรายวันและห้องเก็บของไม่ถูกออกบิลแม้ติ๊กไว้)", "Meter = in the monthly meter round (for cost) · Bill = automatic tenant bills (monthly rooms with a lease only; daily and storage rooms are never billed)")}</p>
-        <ul className="divide-y divide-line">
-          {(rooms ?? []).map((r) => (
-            <li key={r.id}>
-              <form action={setRoomModeAction} className="flex flex-wrap items-center gap-2 py-1.5">
-                <input type="hidden" name="room" value={r.id} /><input type="hidden" name="switches" value="1" />
-                <b className="w-12">{r.code}</b>
-                <select name="mode" defaultValue={r.rental_mode} className="field min-h-9" aria-label={`${r.code} ${t("ประเภท", "type")}`}>
-                  {Object.keys(MODE).map((m) => <option key={m} value={m}>{pick(MODE, m, lang)}</option>)}
-                </select>
-                <input name="monthly_rent" inputMode="decimal" defaultValue={r.monthly_rent ?? ""} placeholder={t("ค่าเช่า", "Rent")} className="field min-h-9 w-24" aria-label={`${r.code} ${t("ค่าเช่า", "rent")}`} />
-                <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="meter_enabled" defaultChecked={r.meter_enabled} className="size-4" />{t("จดมิเตอร์", "Meter")}</label>
-                <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="billing_enabled" defaultChecked={r.billing_enabled} className="size-4" />{t("ออกบิล", "Bill")}</label>
-                <button className="btn min-h-9 px-3">{t("บันทึก", "Save")}</button>
-                <Link href={`/monthly/room/${r.id}`} className="text-xs text-sage underline" aria-label={`${r.code} ${t("กฎเฉพาะห้อง", "room rules")}`}>
-                  {r.water_mode || r.electric_unit_price || r.common_fee || r.water_per_person || r.water_flat || r.due_day || r.prorate_mode ? t("กฎเฉพาะห้อง ✓", "Room rules ✓") : t("กฎเฉพาะห้อง", "Room rules")}</Link>
-              </form>
-            </li>
-          ))}
-        </ul>
-      </section>
     </div>
   );
 }

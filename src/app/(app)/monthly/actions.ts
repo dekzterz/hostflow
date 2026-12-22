@@ -284,14 +284,23 @@ export async function saveBillingSettingsAction(f: FormData) {
   const { error } = await supabase.from("properties").update({
     ...vals, bill_due_day: Math.min(28, Math.max(1, Number(s(f, "bill_due_day")) || 5)), bill_note: s(f, "bill_note") || null,
     invoice_prefix: (s(f, "invoice_prefix").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 8)) || "INV",
-    house_rules_th: s(f, "house_rules_th") || null, house_rules_en: s(f, "house_rules_en") || null, pay_to,
-    guest_guide_th: s(f, "guest_guide_th").slice(0, 4000) || null, guest_guide_en: s(f, "guest_guide_en").slice(0, 4000) || null,
+    pay_to,
   }).eq("id", properties[0].property_id);
   done(back, error?.message);
 }
 
+/** House rules and guest guide for the check-in link (Settings → กฎและคู่มือที่พัก). */
+export async function saveGuestGuideAction(f: FormData) {
+  const { supabase, properties } = await requireUser();
+  const { error } = await supabase.from("properties").update({
+    house_rules_th: s(f, "house_rules_th") || null, house_rules_en: s(f, "house_rules_en") || null,
+    guest_guide_th: s(f, "guest_guide_th").slice(0, 4000) || null, guest_guide_en: s(f, "guest_guide_en").slice(0, 4000) || null,
+  }).eq("id", properties[0].property_id);
+  done("/settings/guide", error?.message);
+}
+
 export async function setRoomModeAction(f: FormData) {
-  const back = "/monthly/settings";
+  const back = "/monthly/settings/rooms";
   const rent = money(s(f, "monthly_rent"));
   if (rent === "bad") done(back, "money_invalid");
   const { supabase } = await requireUser();
