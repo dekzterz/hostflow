@@ -1,5 +1,4 @@
 import { requireUser } from "@/lib/session";
-import { can } from "@/lib/perm";
 import { toCsv } from "@/lib/money";
 
 const addMonth = (m: string) => {
@@ -15,7 +14,7 @@ export async function GET(req: Request) {
   if (!/^\d{4}-\d{2}$/.test(month) || !["payments", "expenses", "bookings"].includes(kind)) return new Response("bad request", { status: 400 });
   const { supabase, properties } = await requireUser();
   const prop = properties[0];
-  if (!prop || !can(prop, "finance_view")) return new Response("forbidden", { status: 403 });
+  if (!prop || prop.role !== "owner") return new Response("forbidden: owner only", { status: 403 });
   const m0 = `${month}-01`;
   const m1 = addMonth(month);
   let rows: (string | number | null)[][] = [];

@@ -1,5 +1,5 @@
 "use server";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,6 +27,7 @@ export async function signIn(_: AuthState, formData: FormData): Promise<AuthStat
     if (/banned/i.test(error.message)) return { error: lang === "en" ? "This login is suspended. Ask the owner." : "บัญชีนี้ถูกระงับ กรุณาติดต่อเจ้าของที่พัก" };
     return { error: lang === "en" ? "Username/email or password is incorrect." : "ชื่อผู้ใช้/อีเมล หรือรหัสผ่านไม่ถูกต้อง" };
   }
+  await applySavedPrefs(supabase);
   redirect("/");
 }
 
@@ -85,3 +86,18 @@ export async function resetPassword(_: AuthState, formData: FormData): Promise<A
   redirect("/");
 }
 
+
+/** Bring this account's saved display settings (theme, colour, text size) to this device. */
+async function applySavedPrefs(supabase: Awaited<ReturnType<typeof createClient>>) {
+  try {
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) return;
+    const { data } = await supabase.from("profiles").select("ui_prefs").eq("id", u.user.id).maybeSingle();
+    const p = (data?.ui_prefs ?? {}) as Record<string, string>;
+    const store = await cookies();
+    const opt = { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" as const };
+    if (p.theme === "light" || p.theme === "dark") store.set("hf-theme", p.theme, opt); else if (p.theme === "auto") store.delete("hf-theme");
+    if (p.accent && p.accent !== "blue") store.set("hf-accent", p.accent, opt); else if (p.accent === "blue") store.delete("hf-accent");
+    if (p.fs && p.fs !== "md") store.set("hf-fs", p.fs, opt); else if (p.fs === "md") store.delete("hf-fs");
+  } catch { /* keep this device's settings */ }
+}

@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
-import { can } from "@/lib/perm";
 
 export default async function ExportPage() {
   const { properties } = await requireUser();
   const { t } = await getT();
   const prop = properties[0];
-  if (!can(prop, "finance_view")) return <p className="card">{t("คุณไม่มีสิทธิ์ดูข้อมูลการเงิน", "You don't have finance permission")}</p>;
+  if (prop.role !== "owner") return <p className="card">{t("ดาวน์โหลดข้อมูลได้เฉพาะเจ้าของที่พัก", "Only the owner can download data")}</p>;
   const month = todayInBangkok().slice(0, 7);
   const files: [string, string, string][] = [
     ["/export/csv?kind=rooms", t("ห้องพัก", "Rooms"), t("เลขห้อง ประเภท ค่าเช่า", "Code, type, rent")],
