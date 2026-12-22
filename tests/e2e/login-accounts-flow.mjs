@@ -67,15 +67,43 @@ try {
   await mp.goto(BASE + "/monthly");
   await mp.waitForURL("**/reset?first=1", { timeout: 15000 });
   ok(true, "other pages stay closed until the password is changed");
-  const mine = "my-own-pass-2569";
-  await mp.fill("#password", mine);
+  let mine = "abc";
+  await mp.fill("#password", mine); await mp.fill("#confirm", "abd");
+  await mp.click("button.btn-primary");
+  await mp.locator("[data-password-error]").waitFor({ timeout: 15000 });
+  ok(/ไม่ตรงกัน|not the same/.test(await mp.locator("[data-password-error]").innerText()), "the two new passwords must match");
+  ok(sql(`select count(*) from login_accounts where user_id='${uid}' and must_change`) === "1", "nothing saved when they do not match");
+  await mp.fill("#password", mine); await mp.fill("#confirm", mine);
   await mp.click("button.btn-primary");
   await mp.waitForURL(BASE + "/", { timeout: 30000 });
   ok(sql(`select count(*) from login_accounts where user_id='${uid}' and not must_change`) === "1", "after the change she goes to ภาพรวม and the flag is cleared");
   await shot("la-02-mom-home", mp);
   const c2 = client();
   ok(!!(await c2.auth.signInWithPassword({ email: `mom${run}@login.hostflow.invalid`, password: temp })).error, "the temporary password no longer works");
-  ok(!(await c2.auth.signInWithPassword({ email: `mom${run}@login.hostflow.invalid`, password: mine })).error, "her own password works");
+  ok(!(await c2.auth.signInWithPassword({ email: `mom${run}@login.hostflow.invalid`, password: mine })).error, "her own short password (3 letters) works");
+
+  // 2b. Settings: change the password herself (current once, new twice)
+  await mp.goto(BASE + "/settings#password");
+  const cf = mp.locator("[data-change-password]");
+  await cf.waitFor({ timeout: 30000 });
+  await cf.locator("#current").fill("wrong"); await cf.locator("#new-password").fill("9"); await cf.locator("#new-confirm").fill("9");
+  await cf.locator("button.btn-primary").click();
+  await cf.locator("[data-password-error]").waitFor({ timeout: 15000 });
+  ok(/ไม่ถูกต้อง|not correct/.test(await cf.locator("[data-password-error]").innerText()), "settings: a wrong current password is refused");
+  await cf.locator("#current").fill(mine); await cf.locator("#new-password").fill("9"); await cf.locator("#new-confirm").fill("8");
+  await cf.locator("button.btn-primary").click();
+  await mp.waitForFunction(() => /ไม่ตรงกัน|not the same/.test(document.querySelector("[data-change-password] [data-password-error]")?.textContent ?? ""), null, { timeout: 15000 });
+  ok(true, "settings: the two new passwords must match");
+  await cf.locator("#current").fill(mine); await cf.locator("#new-password").fill("9"); await cf.locator("#new-confirm").fill("9");
+  await cf.locator("button.btn-primary").click();
+  await cf.locator("[data-password-ok]").waitFor({ timeout: 15000 });
+  await shot("la-02b-settings-password", mp);
+  ok(!!(await client().auth.signInWithPassword({ email: `mom${run}@login.hostflow.invalid`, password: mine })).error, "settings: the old password stops working");
+  mine = "9";
+  ok(!(await client().auth.signInWithPassword({ email: `mom${run}@login.hostflow.invalid`, password: mine })).error, "settings: the new one-character password works");
+  ok(sql(`select count(*) from audit_logs where action='change_password' and entity_id='${uid}'`) === "2", "both changes are in the audit log (without the password)");
+  const { error: oe } = await (async () => { const c = client(); await c.auth.signInWithPassword({ email: owner.email, password: owner.password }); return c.rpc("change_my_password", { p_password: "x", p_current: "nope" }); })();
+  ok(!!oe && /wrong current/.test(oe.message), "owner (email account): wrong current password is refused by the database", oe?.message);
 
   // 3. Mom cannot manage the team or make logins
   const { error: e1 } = await c2.rpc("team_create_login", { p_property: propId, p_username: `x${run}`, p_display_name: "x", p_password: "abcdefghijk", p_role: "admin", p_permissions: {} });

@@ -16,7 +16,7 @@ export default async function Reset({ searchParams }: PageProps<"/reset">) {
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-5 py-10">
       <SiteBrand brand={await getBrand()} lang={lang} />
       <h1 className="text-2xl font-semibold">{t("ตั้งรหัสผ่านใหม่", "Set a new password")}</h1>
-      {first && <p className="rounded-xl bg-sage2 p-3 text-sm" data-first-login>{t("คุณเข้าด้วยรหัสชั่วคราวจากเจ้าของที่พัก กรุณาตั้งรหัสผ่านของคุณเองก่อนใช้งาน (อย่างน้อย 10 ตัวอักษร)", "You signed in with a temporary password from the owner. Choose your own password first (at least 10 characters).")}</p>}
+      {first && <p className="rounded-xl bg-sage2 p-3 text-sm" data-first-login>{t("คุณเข้าด้วยรหัสชั่วคราวจากเจ้าของที่พัก กรุณาตั้งรหัสผ่านของคุณเองก่อนใช้งาน จะใช้รหัสแบบไหนก็ได้ พิมพ์ 2 ครั้งให้ตรงกัน", "You signed in with a temporary password from the owner. Choose your own password first. Any password is fine; type it twice.")}</p>}
       <NewPasswordForm lang={lang} />
     </main>
   );

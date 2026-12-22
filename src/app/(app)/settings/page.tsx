@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { appEnv } from "@/lib/env";
 import Link from "next/link";
+import { ChangePasswordForm } from "./ChangePasswordForm";
 import { AccentSwitch, FontSizeSwitch, LangSwitch, ThemeSwitch } from "@/components/LangThemeSwitch";
 
 export default async function Settings() {
@@ -76,8 +77,14 @@ export default async function Settings() {
         <p className="text-mute">{t("สภาพแวดล้อม", "Environment")}: {appEnv === "demo" ? "Demo / Development" : "Production"}</p>
       </section>
 
+      <section className="card space-y-3" id="password">
+        <h2 className="font-semibold">{t("เปลี่ยนรหัสผ่าน", "Change password")}</h2>
+        <p className="text-xs text-mute">{t("ใช้รหัสแบบไหนก็ได้ ไม่จำกัดจำนวนตัวหรือชนิดตัวอักษร", "Any password you like: no length or character rules.")}</p>
+        <ChangePasswordForm lang={lang} />
+      </section>
+
       <section className="card space-y-3 text-sm">
-        <p className="text-mute">{t("เข้าสู่ระบบด้วย", "Signed in as")} {email || "-"}</p>
+        <p className="text-mute">{t("เข้าสู่ระบบด้วย", "Signed in as")} {(email ?? "").replace(/@login\.hostflow\.invalid$/, "") || "-"}</p>
         <form action="/auth/signout" method="post">
           <button className="btn w-full text-bad">{t("ออกจากระบบ", "Sign out")}</button>
         </form>

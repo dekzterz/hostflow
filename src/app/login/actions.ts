@@ -66,24 +66,53 @@ export async function forgotPassword(_: AuthState, formData: FormData): Promise<
   return { info: lang === "en" ? "If this email has an account, a reset link is on its way. Open it on this device." : "ถ้าอีเมลนี้มีบัญชี ระบบส่งลิงก์ตั้งรหัสผ่านใหม่ไปแล้ว กรุณาเปิดลิงก์จากเครื่องนี้" };
 }
 
-/** Set a new password after opening the reset link (the link signs the person in first). */
+/** Check the new password typed twice. Any password is fine: no length or character rules. */
+function newPassword(formData: FormData, en: boolean): { password: string } | { error: string } {
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  if (!password) return { error: en ? "Type a new password." : "กรุณาพิมพ์รหัสผ่านใหม่" };
+  if (password !== confirm) return { error: en ? "The two passwords are not the same. Type them again." : "รหัสผ่านสองช่องไม่ตรงกัน กรุณาพิมพ์ใหม่" };
+  if (new TextEncoder().encode(password).length > 72) return { error: en ? "This password is too long." : "รหัสผ่านยาวเกินไป" };
+  return { password };
+}
+
+/** Set a new password: after a temporary password, or after opening the reset link (which signs the person in first). */
 export async function resetPassword(_: AuthState, formData: FormData): Promise<AuthState> {
-  const { password, lang } = read(formData);
-  const en = lang === "en";
-  if (password.length < 10) return { error: en ? "Use at least 10 characters." : "รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร" };
+  const en = formData.get("lang") === "en";
+  const p = newPassword(formData, en);
+  if ("error" in p) return p;
   const supabase = await createClient();
   // Logins made by the Owner change their password in the database (this also clears "must change").
   const { data: claims } = await supabase.auth.getClaims();
   const uid = claims?.claims?.sub;
-  const { data: me } = uid ? await supabase.from("login_accounts").select("user_id").eq("user_id", uid).limit(1) : { data: [] };
-  if (me?.length) {
-    const { error } = await supabase.rpc("change_my_password", { p_password: password });
+  const { data: me } = uid ? await supabase.from("login_accounts").select("must_change").eq("user_id", uid).limit(1) : { data: [] };
+  if (me?.length && me[0].must_change) {
+    const { error } = await supabase.rpc("change_my_password", { p_password: p.password });
     if (error) return { error: en ? "Could not save the password. Try again." : "บันทึกรหัสผ่านไม่สำเร็จ ลองใหม่อีกครั้ง" };
     redirect("/");
   }
-  const { error } = await supabase.auth.updateUser({ password });
-  if (error) return { error: en ? "The link has expired. Ask for a new one." : "ลิงก์หมดอายุแล้ว กรุณาขอลิงก์ใหม่" };
+  const { error } = await supabase.auth.updateUser({ password: p.password });
+  if (error) {
+    if (/weak|short|at least/i.test(error.message)) return { error: en ? "For a reset link, the password needs at least 6 characters. You can change it to anything later in Settings." : "การตั้งรหัสจากลิงก์อีเมล ต้องมีอย่างน้อย 6 ตัว หลังเข้าระบบแล้วเปลี่ยนเป็นแบบไหนก็ได้ในหน้าตั้งค่า" };
+    return { error: en ? "The link has expired. Ask for a new one." : "ลิงก์หมดอายุแล้ว กรุณาขอลิงก์ใหม่" };
+  }
   redirect("/");
+}
+
+/** Settings: change your own password (current password once, new one twice). */
+export async function changePassword(_: AuthState, formData: FormData): Promise<AuthState> {
+  const en = formData.get("lang") === "en";
+  const p = newPassword(formData, en);
+  if ("error" in p) return p;
+  const current = String(formData.get("current") ?? "");
+  if (!current) return { error: en ? "Type your current password." : "กรุณาพิมพ์รหัสผ่านปัจจุบัน" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("change_my_password", { p_password: p.password, p_current: current });
+  if (error) {
+    if (/wrong current/i.test(error.message)) return { error: en ? "The current password is not correct." : "รหัสผ่านปัจจุบันไม่ถูกต้อง" };
+    return { error: en ? "Could not save the password. Try again." : "บันทึกรหัสผ่านไม่สำเร็จ ลองใหม่อีกครั้ง" };
+  }
+  return { info: en ? "Password changed. Use the new one next time you sign in." : "เปลี่ยนรหัสผ่านแล้ว ครั้งหน้าให้เข้าด้วยรหัสใหม่" };
 }
 
 
