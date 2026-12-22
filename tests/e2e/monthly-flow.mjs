@@ -666,6 +666,40 @@ try {
     ok(await page.locator("[data-source]").count() === 2, "history: tapping a room shows all its months");
     ok(Number(ov0?.income?.monthly ?? 0) === 0 || !JSON.stringify(ov0).includes("4300"), "history: old bills are not counted as income");
     await shot("p2b-history");
+
+    // old bills printed like the Excel sheet: re-importing the same files fills in the name/address, amounts never change
+    const inv0 = q(`select count(*) from invoices where property_id='${propId}'`);
+    const st = await sb.rpc("import_stage", { p_property: propId, p_source: "excel_month", p_file: "ทดสอบ.xlsx", p_expected: { recon: false },
+      p_rows: [{ month: "2026-03-01", room: "T01", tenant_name: "Mock Tenant A", address: "99 Mock Road (test)", rent: "9999", total: "9999", file: "ทดสอบ มี.ค.69.xlsx" },
+               { month: "2026-05-01", room: "T01", tenant_name: "ผู้เช่าจำลอง บี", address: "ที่อยู่จำลอง", rent: "3000", water: "100", e_prev: "1500", e_curr: "1600", e_amount: "600", common: "50", total: "3750", file: "ทดสอบ พ.ค.69.xlsx" }] });
+    ok(!st.error, "stage the monthly Excel again", st.error?.message);
+    await page.goto(BASE + `/import/${st.data}`);
+    ok(await page.locator('[data-fill-names="1"]').count() === 1, "import preview says 1 old bill will get its name filled in (amounts unchanged)");
+    const cm = await sb.rpc("import_commit", { p_job: st.data });
+    ok(!cm.error && cm.data?.written === 1 && cm.data?.names_filled === 1, "import: 1 new month written, 1 old month gets its name", JSON.stringify(cm));
+    ok(q(`select tenant_name || '|' || tenant_address || '|' || total from legacy_bills where property_id='${propId}' and room_code='T01' and period_month='2026-03-01'`) === "Mock Tenant A|99 Mock Road (test)|4300.00",
+      "name and address filled; the old amount stays 4300 (the file's 9999 is ignored)");
+    ok(q(`select tenant_name from legacy_bills where property_id='${propId}' and room_code='T01' and period_month='2026-05-01'`) === "ผู้เช่าจำลอง บี", "a new month keeps the name too");
+    await page.goto(BASE + "/monthly/bills?month=2026-03");
+    ok(await page.locator(`a[data-legacy-print][href="/doc/legacy?month=2026-03"]`).count() === 1, "bills page links to the old-invoice print");
+    await page.goto(BASE + "/doc/legacy?month=2026-03");
+    const sh = page.locator('[data-legacy-sheet="T01"]');
+    tx = await sh.innerText();
+    ok(await sh.getAttribute("data-lang") === "en" && tx.includes("Mock Tenant A") && tx.includes("99 Mock Road (test)"), "foreign tenant's old invoice prints in English with name and address", tx.slice(0, 300));
+    ok(tx.includes("Please make payment by 5") && tx.includes("25 Feb") && tx.includes("Copy from the old records") && tx.includes("4,300"), "dated the 25th of the month before, due on the 5th, total from the file", tx);
+    await shot("p2b-legacy-print-en");
+    await page.goto(BASE + "/doc/legacy?month=2026-05");
+    const sh5 = page.locator('[data-legacy-sheet="T01"]');
+    tx = await sh5.innerText();
+    ok(await sh5.getAttribute("data-lang") === "th" && tx.includes("ใบแจ้งค่าเช่าห้องพัก") && tx.includes("ผู้เช่าจำลอง บี") && tx.includes("1,500 - 1,600") && tx.includes("3,750"),
+      "Thai tenant's old invoice prints in Thai with meter readings", tx);
+    ok(tx.includes("กรุณาชำระภายในวันที่ 5") && tx.includes("สำเนาจากข้อมูลเดิม"), "Thai: due on the 5th and marked as a copy", tx);
+    await shot("p2b-legacy-print-th");
+    await page.goto(BASE + "/doc/legacy?month=2026-05&lang=en");
+    ok(await page.locator('[data-legacy-sheet="T01"]').getAttribute("data-lang") === "en", "language can be switched to all English");
+    ok(q(`select count(*) from invoices where property_id='${propId}'`) === inv0, "printing old invoices creates no bill (not income, not money owed)");
+    const hb = await h.from("legacy_bills").select("tenant_name").eq("property_id", propId);
+    ok((hb.data ?? []).length === 0, "housekeeping cannot read old bills or tenant names");
   }
 
   // ---------- 13. tenant account (single-property mode on just for this part; local DB only) ----------

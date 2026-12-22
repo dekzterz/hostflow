@@ -102,7 +102,10 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
         <section className="card space-y-2 text-sm" aria-label={t("บิลเก่าจาก Excel", "Old bills from Excel")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">{t(`บิลจาก Excel · ${monthName(month, lang)}`, `Bills from Excel · ${monthName(month, lang)}`)}</h2>
-            <Link href={`/monthly/history?month=${month}`} className="text-sage underline">{t("ยืนยันสถานะ / ดูละเอียด", "Set status / details")}</Link>
+            <span className="flex flex-wrap gap-3">
+              <Link href={`/doc/legacy?month=${month}`} className="text-sage underline" data-legacy-print>{t("พิมพ์ใบแจ้งย้อนหลัง", "Print old invoices")}</Link>
+              <Link href={`/monthly/history?month=${month}`} className="text-sage underline">{t("ยืนยันสถานะ / ดูละเอียด", "Set status / details")}</Link>
+            </span>
           </div>
           <p className="rounded-lg bg-warn-bg px-2 py-1 text-xs text-warn">{t("ข้อมูลอ้างอิงจากระบบเดิม ดูอย่างเดียว ไม่นับเป็นรายรับหรือยอดค้าง และไม่ออกบิลซ้ำ",
             "Reference from the old system: view only, never counted as income or money owed, never billed again.")}</p>

@@ -1,10 +1,10 @@
 // Reads the monthly tenant workbook used at Ban Rim Nam (sheet "ฐานข้อมูลผู้เช่า"):
 // ห้อง | ชั้น | ชื่อผู้เช่า | ที่อยู่ | ค่าห้อง | ค่าน้ำ | ค่าไฟ (1) | ค่าไฟ (2) | ค่าไฟฟ้า | ส่วนกลาง | รวมเป็นเงิน | หมายเหตุ
-// The address column is NOT read (not needed for history; kept out of HostFlow on purpose).
+// The name and address go only to the owner-only old-bill copy (legacy_bills) so it can be printed like the Excel sheet.
 import type { Cell, Sheet } from "./xlsx";
 
 export type ExcelRow = {
-  month: string; room: string; floor?: string; tenant_name?: string; rent?: string; water?: string;
+  month: string; room: string; floor?: string; tenant_name?: string; address?: string; rent?: string; water?: string;
   e_prev?: string; e_curr?: string; e_amount?: string; common?: string; total?: string; note?: string; file: string;
 };
 export type ExcelMonth = { month: string | null; rows: ExcelRow[]; fileTotal: number; problems: string[] };
@@ -50,7 +50,7 @@ export function readMonthlyWorkbook(sheets: Sheet[], fileName: string): ExcelMon
     return i >= 0 ? i : fallback;
   };
   const C = {
-    room: 0, floor: col("ชั้น", 1), name: col("ชื่อผู้เช่า", 2), rent: col("ค่าห้อง", 4), water: col("ค่าน้ำ", 5),
+    room: 0, floor: col("ชั้น", 1), name: col("ชื่อผู้เช่า", 2), address: col("ที่อยู่", 3), rent: col("ค่าห้อง", 4), water: col("ค่าน้ำ", 5),
     e1: col("ค่าไฟ (1)", 6), e2: col("ค่าไฟ (2)", 7), eAmt: col("ค่าไฟฟ้า", 8), common: col("ส่วนกลาง", 9), total: col("รวมเป็นเงิน", 10), note: col("หมายเหตุ", 11),
   };
   // month: the cell next to "กรอกเดือนที่จะบันทึกข้อมูล", else the file name
@@ -70,7 +70,7 @@ export function readMonthlyWorkbook(sheets: Sheet[], fileName: string): ExcelMon
     const room = str(r[C.room]).replace(/\.0+$/, "");
     if (!/^\d{2,4}[A-Za-z]?$/.test(room)) continue;
     const row: ExcelRow = {
-      month: month ?? "", room, floor: num(r[C.floor]), tenant_name: str(r[C.name]) || undefined,
+      month: month ?? "", room, floor: num(r[C.floor]), tenant_name: str(r[C.name]) || undefined, address: str(r[C.address]) || undefined,
       rent: num(r[C.rent]), water: num(r[C.water]), e_prev: num(r[C.e1]), e_curr: num(r[C.e2]), e_amount: num(r[C.eAmt]),
       common: num(r[C.common]), total: num(r[C.total]), note: str(r[C.note]) || undefined, file: fileName,
     };

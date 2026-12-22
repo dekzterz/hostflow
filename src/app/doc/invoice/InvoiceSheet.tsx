@@ -28,8 +28,10 @@ const d = (v: string, lang: "th" | "en") =>
 type Inv = { voided_at: string | null; void_reason: string | null; paid: number | string; total: number | string };
 
 /** One printable bill, drawn from the snapshot frozen when it was issued. Used by the single-bill page and the whole-building print. */
-export function InvoiceSheet({ inv, s, qr, ppName, size, lang }: { inv: Inv; s: Snap; qr: string | null; ppName: string | null | undefined; size: Size; lang: "th" | "en" }) {
-  if (size === "excel") return <ExcelSheet inv={inv} s={s} qr={qr} ppName={ppName} lang={lang} />;
+export function InvoiceSheet({ inv, s, qr, ppName, ppId, payee, size, lang }: {
+  inv: Inv; s: Snap; qr: string | null; ppName: string | null | undefined; ppId?: string | null; payee?: string | null; size: Size; lang: "th" | "en";
+}) {
+  if (size === "excel") return <ExcelSheet inv={inv} s={s} qr={qr} ppName={ppName} ppId={ppId} payee={payee} lang={lang} />;
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const Z = SIZES[size];
   const th = Z.thermal;
@@ -107,7 +109,14 @@ const half = (d: string, lang: "th" | "en") => {
   return lang === "en" ? (en ?? th) : th;
 };
 
-export function ExcelSheet({ inv, s, qr, ppName, lang }: { inv: Inv; s: Snap; qr: string | null; ppName: string | null | undefined; lang: "th" | "en" }) {
+/** A PromptPay phone number written the way the Excel sheet does (089-1065577); other IDs as they are. */
+const ppShow = (v: string) => /^0\d{9}$/.test(v) ? `${v.slice(0, 3)}-${v.slice(3)}` : v;
+
+export function ExcelSheet({ inv, s, qr, ppName, ppId, payee, lang, refLabel, address }: {
+  inv: Inv; s: Snap; qr: string | null; ppName: string | null | undefined; ppId?: string | null; payee?: string | null; lang: "th" | "en";
+  /** Shown instead of the bill number (old bills from Excel have none). */ refLabel?: string;
+  address?: string | null;
+}) {
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const balance = Math.round((Number(inv.total) - Number(inv.paid)) * 100) / 100;
   const mname = s.period_month ? new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${s.period_month}T00:00:00Z`)) : "";
@@ -132,11 +141,11 @@ export function ExcelSheet({ inv, s, qr, ppName, lang }: { inv: Inv; s: Snap; qr
       {(s.property.address || s.property.phone) && (
         <p className="text-center">{s.property.address?.replace(/\s*\n\s*/g, " ")}{s.property.phone ? `   ${t("โทร", "Tel.")} ${s.property.phone}` : ""}</p>
       )}
-      <p className="mt-1 text-center">{t("ประจำเดือน", "For")} {mname}<span className="ml-4 text-[11px] text-[#555]">{t("เลขที่", "No.")} {s.number}</span></p>
+      <p className="mt-1 text-center">{t("ประจำเดือน", "For")} {mname}<span className="ml-4 text-[11px] text-[#555]">{refLabel ?? `${t("เลขที่", "No.")} ${s.number}`}</span></p>
       <div className="mt-3 grid grid-cols-[auto_1fr_auto_auto] gap-x-3 gap-y-1">
         <span>{t("ชื่อผู้เช่า", "Name :")}</span><b>{s.customer ?? "-"}</b>
         <span className="text-right">{t("ห้อง", "ROOM No.")}</span><b className="text-lg leading-none">{s.room ?? "-"}</b>
-        <span /><span />
+        <span>{address ? t("ที่อยู่", "Address") : ""}</span><span>{address ?? ""}</span>
         <span className="text-right">{t("ชั้นที่", "FLOOR No.")}</span><span>{floor ?? "-"}</span>
       </div>
       <table className="mt-2 w-full table-fixed border-collapse text-[11px] sm:text-[13px]">
@@ -173,11 +182,11 @@ export function ExcelSheet({ inv, s, qr, ppName, lang }: { inv: Inv; s: Snap; qr
       {lang === "th" && <p className="mt-1 text-right">({bahtText(s.total)})</p>}
       {Number(inv.paid) > 0 && <p className="text-right">{t("ชำระแล้ว", "Paid")} {fmtMoney(Number(inv.paid))} · <b>{t("คงเหลือ", "Balance")} {fmtMoney(balance)}</b></p>}
       <p className="mt-2 text-center text-base font-bold text-red-600">{t("กรุณาชำระภายในวันที่", "Please make payment by")} {d(s.due_date, lang)}</p>
+      <p className="text-center text-[11px] text-[#555]">{t("วันที่ออกใบแจ้ง", "Date")} {d(s.issue_date, lang)}</p>
       <div className="mt-2 flex items-start gap-4">
         <div className="flex-1 space-y-0.5">
-          <div className="font-semibold">{t("การรับชำระ", "Payment")}</div>
-          {qr && ppName && <div>PromptPay · {ppName}</div>}
-          <div>1. {t(`ชำระที่สำนักงาน ${name}`, `Pay at the office, ${name}`)}</div>
+          <div className="flex gap-4"><span className="font-semibold">{t("การรับชำระ", "Payment")}</span>{ppId ? <span>PromptPay {ppShow(ppId)}</span> : qr && ppName ? <span>PromptPay · {ppName}</span> : null}</div>
+          <div>1. {t(`ชำระที่สำนักงาน ${name}${payee ? ` กับ${payee} เท่านั้น` : ""}`, `Pay at the office, ${name}${payee ? ` (to ${payee} only)` : ""}`)}</div>
           {s.pay_to?.length > 0 && (
             <div>2. {t("ชำระเข้าบัญชี", "Bank transfer")}
               {s.pay_to.map((p, i) => <div key={i} className="ml-5">{p.account_name} · {p.bank} · {t("หมายเลขบัญชี", "Account no.")} {p.account_no}</div>)}

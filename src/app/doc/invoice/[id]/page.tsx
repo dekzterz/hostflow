@@ -14,7 +14,7 @@ export default async function InvoiceDoc({ params, searchParams }: PageProps<"/d
   const { supabase, properties } = await requireUser();
   const [{ data: inv }, { data: pp }] = await Promise.all([
     supabase.from("invoices").select("id,status,snapshot,void_reason,voided_at,paid,total").eq("id", id).maybeSingle(),
-    supabase.from("properties").select("promptpay_id,promptpay_name,promptpay_confirmed_at").eq("id", properties[0].property_id).single(),
+    supabase.from("properties").select("promptpay_id,promptpay_name,promptpay_confirmed_at,receipt_payee_name").eq("id", properties[0].property_id).single(),
   ]);
   if (!inv || !inv.snapshot) notFound();
   const size = pickSize(sp.size, (inv.snapshot as Snap).kind === "monthly" ? "excel" : "a4");
@@ -45,7 +45,7 @@ export default async function InvoiceDoc({ params, searchParams }: PageProps<"/d
           ? t("เครื่องพิมพ์สลิป: เลือกเครื่องพิมพ์และขนาดกระดาษม้วนในหน้าต่างพิมพ์ ตั้งระยะขอบเป็น \"ไม่มี\" ถ้ามี", "Receipt printer: choose it and its roll size in the print dialog; set margins to None if offered.")
           : t("กดพิมพ์ แล้วเลือก \"บันทึกเป็น PDF\" (iPhone: แชร์ → บันทึกไปยังไฟล์)", "Press Print, then choose \"Save as PDF\".")}</p>
       </div>
-      <InvoiceSheet inv={inv} s={s} qr={qr} ppName={pp?.promptpay_name} size={size} lang={lang} />
+      <InvoiceSheet inv={inv} s={s} qr={qr} ppName={pp?.promptpay_name} ppId={pp?.promptpay_confirmed_at ? pp.promptpay_id : null} payee={pp?.receipt_payee_name} size={size} lang={lang} />
     </main>
   );
 }
