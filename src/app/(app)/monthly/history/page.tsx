@@ -37,7 +37,10 @@ export default async function History({ searchParams }: PageProps<"/monthly/hist
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
-      <h1 className="text-2xl font-semibold">{t("ประวัติย้อนหลัง", "History")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">{t("ประวัติย้อนหลัง", "History")}</h1>
+        {month && <Link href={`/doc/legacy?month=${month}`} className="btn min-h-10" data-legacy-print>{t("พิมพ์ใบแจ้งย้อนหลังเดือนนี้", "Print this month's old invoices")}</Link>}
+      </div>
       <p className="rounded-xl bg-warn-bg p-3 text-sm text-warn">{t("ข้อมูลอ้างอิงเท่านั้น ไม่นับเป็นรายรับหรือลูกหนี้ ถ้ามีหลักฐานการชำระ (เช่น รายการเดินบัญชี) ยืนยันทีละรายการได้",
         "Reference only: never counted as income or money owed. Confirm a row only when you have evidence (e.g. a bank statement).")}</p>
       <Notice sp={sp} lang={lang} />

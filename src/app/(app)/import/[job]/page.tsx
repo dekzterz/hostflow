@@ -26,10 +26,15 @@ export default async function ImportJob({ params, searchParams }: PageProps<"/im
   const { data: j } = await supabase.from("import_jobs").select("id,source,file_name,status,created_at,committed_at,expected").eq("id", job).maybeSingle();
   if (!j) notFound();
   const filter = typeof sp.f === "string" && sp.f in ACT ? sp.f : null;
-  const [{ data: sum }, { data: rows }] = await Promise.all([
+  const [{ data: sum }, { data: rows }, { count: fillCount }] = await Promise.all([
     j.status === "preview" ? supabase.rpc("import_reconcile", { p_job: job }) : supabase.from("import_jobs").select("summary").eq("id", job).single().then((r) => ({ data: r.data?.summary })),
     (() => { let q = supabase.from("import_rows").select("row_no,data,action,message").eq("job_id", job).order("row_no").limit(300); if (filter) q = q.eq("action", filter); return q; })(),
+    // old bills already imported that will only get the tenant name / address filled in (amounts unchanged)
+    j.source === "excel_month" && j.status === "preview"
+      ? supabase.from("import_rows").select("id", { count: "exact", head: true }).eq("job_id", job).eq("action", "skip_duplicate").like("message", "%เติมชื่อ%")
+      : Promise.resolve({ count: 0 }),
   ]);
+  const fill = fillCount ?? 0;
   const s = (sum ?? {}) as Summary;
   const money = (n: number | null | undefined) => `฿${fmtMoney(Number(n ?? 0))}`;
   const label = (d: Record<string, unknown>) => {
@@ -99,8 +104,9 @@ export default async function ImportJob({ params, searchParams }: PageProps<"/im
           <form action={commitAction} className="space-y-2">
             <input type="hidden" name="job" value={job} />
             <label className="flex items-start gap-2"><input type="checkbox" name="confirm" value="yes" className="mt-1 size-5" />
-              <span>{t(`ตรวจแล้ว นำเข้า ${s.create + s.update} แถว (แถวที่ผิดพลาดหรือมีแล้วจะถูกข้าม)`, `Checked. Import ${s.create + s.update} rows (errors and existing rows are skipped)`)}</span></label>
-            <button className="btn-primary w-full" disabled={s.create + s.update === 0}>{t("ยืนยันนำเข้า", "Import now")}</button>
+              <span>{t(`ตรวจแล้ว นำเข้า ${s.create + s.update} แถว (แถวที่ผิดพลาดหรือมีแล้วจะถูกข้าม)`, `Checked. Import ${s.create + s.update} rows (errors and existing rows are skipped)`)}
+                {fill > 0 && <span className="block text-xs text-mute" data-fill-names={fill}>{t(`และเติมชื่อ/ที่อยู่ผู้เช่าให้บิลเก่า ${fill} แถว (ยอดเงินไม่เปลี่ยน)`, `and fill in the tenant name/address on ${fill} old bill(s) (amounts unchanged)`)}</span>}</span></label>
+            <button className="btn-primary w-full" disabled={s.create + s.update + fill === 0}>{t("ยืนยันนำเข้า", "Import now")}</button>
           </form>
           <form action={discardAction}><input type="hidden" name="job" value={job} /><button className="btn w-full">{t("ยกเลิก และลบข้อมูลไฟล์นี้", "Discard and delete this file's rows")}</button></form>
         </section>

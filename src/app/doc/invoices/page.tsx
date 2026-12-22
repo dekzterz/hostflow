@@ -21,7 +21,7 @@ export default async function InvoicesDoc({ searchParams }: PageProps<"/doc/invo
   const [{ data: rows }, { data: pp }] = await Promise.all([
     supabase.from("invoices").select("id,status,snapshot,void_reason,voided_at,paid,total,leases(rooms(code))")
       .eq("property_id", prop.property_id).eq("kind", "monthly").eq("period_month", `${month}-01`).in("status", ["issued", "partial", "paid"]),
-    supabase.from("properties").select("promptpay_id,promptpay_name,promptpay_confirmed_at").eq("id", prop.property_id).single(),
+    supabase.from("properties").select("promptpay_id,promptpay_name,promptpay_confirmed_at,receipt_payee_name").eq("id", prop.property_id).single(),
   ]);
   const bal = (r: { total: number | string; paid: number | string }) => Math.round((Number(r.total) - Number(r.paid)) * 100) / 100;
   const all = (rows ?? [])
@@ -88,7 +88,7 @@ export default async function InvoicesDoc({ searchParams }: PageProps<"/doc/invo
         <div className="space-y-6 print:space-y-0">
           {list.map((r, i) => (
             <div key={r.id} data-bill-room={r.room} className={i < list.length - 1 ? "break-after-page" : ""}>
-              <InvoiceSheet inv={r} s={r.snapshot as Snap} qr={qrs[i]} ppName={pp?.promptpay_name} size={size} lang={lang} />
+              <InvoiceSheet inv={r} s={r.snapshot as Snap} qr={qrs[i]} ppName={pp?.promptpay_name} ppId={pp?.promptpay_confirmed_at ? pp.promptpay_id : null} payee={pp?.receipt_payee_name} size={size} lang={lang} />
             </div>
           ))}
         </div>
