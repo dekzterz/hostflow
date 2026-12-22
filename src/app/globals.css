@@ -200,6 +200,8 @@ body { font-family: var(--font-sans); font-size: var(--fs); line-height: 1.5; -w
 
 /* Shared hover rules so every clickable thing reacts the same way without per-page classes. */
 @layer base {
+  /* Bigger tap area for small text links (older eyes and fingers) without moving anything on the page. */
+  main a:where(.link, .text-sage) { padding-block: 0.6rem; margin-block: -0.6rem; }
   a { text-underline-offset: 3px; }
   a.text-sage:hover, button.text-sage:hover { text-decoration: underline; }
   a.card, button.card { transition: border-color 150ms, box-shadow 150ms; }

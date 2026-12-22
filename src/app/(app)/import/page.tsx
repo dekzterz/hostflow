@@ -48,7 +48,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/import">)
           <input type="hidden" name="source" value={k} />
           <div className="flex items-start justify-between gap-2">
             <div><h2 className="font-semibold">{lang === "en" ? SRC[k][1] : SRC[k][0]}</h2><p className="text-xs text-mute">{lang === "en" ? SRC[k][3] : SRC[k][2]}</p></div>
-            <a href={sample(k)} download={`hostflow-${k}-sample.csv`} className="shrink-0 text-xs text-sage underline">{t("ไฟล์ตัวอย่าง", "Sample file")}</a>
+            <a href={sample(k)} download={`hostflow-${k}-sample.csv`} className="shrink-0 py-2 text-sm text-sage underline">{t("ไฟล์ตัวอย่าง", "Sample file")}</a>
           </div>
           <p className="break-words text-xs text-mute">{t("คอลัมน์", "Columns")}: {IMPORT_COLUMNS[k].cols.join(", ")}</p>
           <input name="file" type="file" accept=".csv,text/csv" required className="field py-2" aria-label={t("ไฟล์ CSV", "CSV file")} />
