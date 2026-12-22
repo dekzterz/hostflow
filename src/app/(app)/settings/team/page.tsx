@@ -2,7 +2,8 @@ import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { Notice } from "@/components/Notice";
-import { addMemberAction, decideAccessAction, decideTenantAction, removeMemberAction, revokeTenantAction, updateMemberAction } from "../actions";
+import { addMemberAction, decideAccessAction, decideTenantAction, removeMemberAction, revokeTenantAction, suspendLoginAction, updateMemberAction } from "../actions";
+import { CreateLoginForm, ResetLoginForm } from "./LoginForms";
 
 const PERMS: [string, string, string][] = [
   ["bookings", "การจอง", "Bookings"],
@@ -25,12 +26,14 @@ export default async function Team({ searchParams }: PageProps<"/settings/team">
   if (prop.role !== "owner") {
     return <p className="card">{t("เฉพาะเจ้าของที่พักจัดการทีมได้", "Only the Owner can manage the team")}</p>;
   }
-  const [{ data }, { data: reqs }, { data: choiceData }, { data: tenantRows }] = await Promise.all([
+  const [{ data }, { data: reqs }, { data: choiceData }, { data: tenantRows }, { data: logins }] = await Promise.all([
     supabase.rpc("list_members", { p_property: prop.property_id }),
     supabase.from("access_requests").select("id,user_id,full_name,phone,wanted,note,room_code,status,created_at").eq("property_id", prop.property_id).in("status", ["pending", "approved"]).order("created_at"),
     supabase.rpc("tenant_lease_choices", { p_property: prop.property_id }),
     supabase.from("tenant_accounts").select("user_id,lease_id,created_at").eq("property_id", prop.property_id).is("revoked_at", null).order("created_at"),
+    supabase.from("login_accounts").select("user_id,username,display_name,must_change,suspended_at").eq("property_id", prop.property_id),
   ]);
+  const loginOf = new Map((logins ?? []).map((l) => [l.user_id, l]));
   const members = (data ?? []) as Member[];
   type Req = { id: string; user_id: string; full_name: string; phone: string | null; wanted: "admin" | "housekeeping" | "tenant"; note: string | null; room_code: string | null; status: string; created_at: string };
   const allReqs = (reqs ?? []) as Req[];
@@ -133,7 +136,11 @@ export default async function Team({ searchParams }: PageProps<"/settings/team">
       {members.map((m) => (
         <section key={m.user_id} className="card space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-medium">{m.email}</span>
+            {loginOf.get(m.user_id)
+              ? <span className="min-w-0 truncate"><b>{loginOf.get(m.user_id)!.display_name}</b> <span className="font-mono text-sm text-mute">@{loginOf.get(m.user_id)!.username}</span>
+                  {loginOf.get(m.user_id)!.suspended_at ? <span className="ml-2 rounded-full bg-bad-bg px-2 text-xs text-bad" data-suspended>{t("ระงับอยู่", "Suspended")}</span>
+                    : loginOf.get(m.user_id)!.must_change ? <span className="ml-2 rounded-full bg-warn-bg px-2 text-xs text-warn">{t("ยังใช้รหัสชั่วคราว", "Temporary password")}</span> : null}</span>
+              : <span className="truncate font-medium">{m.email}</span>}
             <span className="rounded-full bg-sage2 px-2 py-0.5 text-xs">{m.role === "owner" ? t("เจ้าของที่พัก", "Owner") : m.role === "admin" ? t("ผู้ดูแลระบบ", "Admin") : t("พนักงาน / แม่บ้าน", "Staff / housekeeper")}</span>
           </div>
           {m.role !== "owner" && m.user_id !== userId && (
@@ -143,6 +150,16 @@ export default async function Team({ searchParams }: PageProps<"/settings/team">
                 {roleFields(m)}
                 <button className="btn w-full">{t("บันทึกสิทธิ์", "Save permissions")}</button>
               </form>
+              {loginOf.get(m.user_id) && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <ResetLoginForm lang={lang} userId={m.user_id} username={loginOf.get(m.user_id)!.username} />
+                  <form action={suspendLoginAction}>
+                    <input type="hidden" name="user_id" value={m.user_id} />
+                    <input type="hidden" name="suspend" value={loginOf.get(m.user_id)!.suspended_at ? "0" : "1"} />
+                    <button className={`btn w-full ${loginOf.get(m.user_id)!.suspended_at ? "" : "text-bad"}`}>{loginOf.get(m.user_id)!.suspended_at ? t("เปิดให้เข้าได้อีกครั้ง", "Allow sign-in again") : t("ระงับการเข้าใช้", "Suspend sign-in")}</button>
+                  </form>
+                </div>
+              )}
               <form action={removeMemberAction}>
                 <input type="hidden" name="user_id" value={m.user_id} />
                 <button className="btn w-full text-bad">{t("นำออกจากทีม", "Remove from team")}</button>
@@ -152,9 +169,11 @@ export default async function Team({ searchParams }: PageProps<"/settings/team">
         </section>
       ))}
 
-      <form action={addMemberAction} className="card space-y-3">
-        <h2 className="font-semibold">{t("เพิ่มผู้ช่วย", "Add a team member")}</h2>
-        <p className="text-sm text-mute">{t("วิธีที่ง่ายที่สุด: ให้เขากด \"สมัครสมาชิก\" ที่หน้าเข้าสู่ระบบ แล้วคำขอจะมาโผล่ด้านบนให้กดอนุมัติ หรือถ้าเขามีบัญชีแล้ว ใส่อีเมลด้านล่าง", "Easiest: they tap \"Register\" on the sign-in page and their request appears above for you to approve. If they already have an account, enter their email below.")}</p>
+      <CreateLoginForm lang={lang} perms={PERMS} />
+
+      <details className="card">
+      <summary className="cursor-pointer font-semibold">{t("เพิ่มคนที่มีบัญชีอีเมลอยู่แล้ว", "Add someone who already has an email account")}</summary>
+      <form action={addMemberAction} className="mt-3 space-y-3">
         <div>
           <label className="label" htmlFor="email">{t("อีเมลผู้ช่วย", "Their email")}</label>
           <input id="email" name="email" type="email" required className="field" />
@@ -162,6 +181,7 @@ export default async function Team({ searchParams }: PageProps<"/settings/team">
         {roleFields()}
         <button className="btn-primary w-full">{t("เพิ่มเข้าทีม", "Add to team")}</button>
       </form>
+      </details>
     </div>
   );
 }

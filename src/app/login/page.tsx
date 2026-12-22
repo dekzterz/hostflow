@@ -5,6 +5,7 @@ import { LoginForm } from "./LoginForm";
 import { ProductFooter } from "@/components/ProductFooter";
 import { SITE } from "@/lib/product";
 import { getBrand, SiteBrand } from "@/components/SiteBrand";
+import { createClient } from "@/lib/supabase/server";
 
 /** Sign-in for Ban Rim Nam Apartment: the property's own name, logo and cover picture. */
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -12,6 +13,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const lang = await getLang();
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const brand = await getBrand();
+  const { data: open } = await (await createClient()).rpc("signup_open");
   const cover = brand?.images.includes("cover");
   const sceneLabel = t("ภาพวาดบ้านริมน้ำ (ภาพประกอบ)", "Drawing of a riverside house (illustration)");
   return (
@@ -34,7 +36,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <SiteBrand brand={brand} lang={lang} size="lg" />
           <p className="text-mute">{t(SITE.tagline.th, SITE.tagline.en)}</p>
         </div>
-        <LoginForm lang={lang} initialMode={sp.mode === "up" ? "up" : "in"} />
+        <LoginForm lang={lang} initialMode={sp.mode === "up" ? "up" : "in"} allowSignup={open === true} />
         <ProductFooter className="text-center" lang={lang} />
       </section>
     </main>
