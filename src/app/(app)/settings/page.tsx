@@ -50,6 +50,7 @@ export default async function Settings() {
         [t("ห้องรายวัน (Airbnb)", "Daily rooms (Airbnb)"), [
           ["/settings/welcome", t("กฎ Welcome Set", "Welcome Set rules"), true],
           ["/settings/guide", t("กฎและคู่มือที่พัก (ลิงก์เช็กอิน)", "House rules and guide (check-in link)"), adminWith("settings")],
+          ["/settings/bikes", t("จักรยาน (ประจำห้อง รหัสล็อก)", "Bicycles (rooms, lock codes)"), adminWith("settings")],
           ["/settings/ical", "Airbnb iCal", adminWith("settings")],
           ["/tm30", t("ตม.30 แจ้งที่พักคนต่างชาติ", "TM.30 foreign guest reports"), adminWith("tm30")],
         ]],

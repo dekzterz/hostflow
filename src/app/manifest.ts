@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "บ้านริมน้ำอพาร์ทเม้นท์",
     short_name: "บ้านริมน้ำ",
-    description: "Baan Rim Nam Apartment · ระบบจัดการห้องพักรายวันและรายเดือน",
+    description: "Ban Rim Nam Apartment · ระบบจัดการห้องพักรายวันและรายเดือน",
     start_url: "/",
     display: "standalone",
     background_color: "#f7fafc",

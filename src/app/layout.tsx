@@ -10,7 +10,7 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const thai = Noto_Sans_Thai({ variable: "--font-thai", subsets: ["thai"], weight: ["400", "500", "600", "700"] });
 
 export const metadata: Metadata = {
-  title: "บ้านริมน้ำอพาร์ทเม้นท์ | Baan Rim Nam Apartment",
+  title: "บ้านริมน้ำอพาร์ทเม้นท์ | Ban Rim Nam Apartment",
   description: "บ้านริมน้ำอพาร์ทเม้นท์ · ระบบจัดการห้องพักรายวันและรายเดือน",
   appleWebApp: { capable: true, title: "บ้านริมน้ำ", statusBarStyle: "default" },
 };

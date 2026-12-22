@@ -790,6 +790,14 @@ try {
     await page.waitForURL(/\/doc\/legacy\?month=2026-03&r=T01/, { timeout: 15000 });
     ok(await page.locator("[data-legacy-sheet]").count() === 1, "tick rooms on the bills page to print just those");
     q(`update properties set monthly_billing_from = ${bf0 ? `'${bf0}'` : "null"} where id='${propId}'`);
+    // ---------- 12e. one rule for occupied rooms: a tenant still living after the contract end date is not "empty" ----------
+    const oc0 = (await sb.rpc("building_overview", { p_property: propId, p_month: today })).data;
+    const lz = q(`select id || '|' || coalesce(end_date::text, '') from leases where property_id='${propId}' and status='active' and move_out_date is null and start_date <= '${today}' limit 1`).split("|");
+    q(`update leases set end_date = '${plus(-20)}' where id='${lz[0]}'`);
+    const oc1 = (await sb.rpc("building_overview", { p_property: propId, p_month: today })).data;
+    q(`update leases set end_date = ${lz[1] ? `'${lz[1]}'` : "null"} where id='${lz[0]}'`);
+    ok(oc1.rooms.monthly_occupied === oc0.rooms.monthly_occupied && oc1.todo.leases_expired === (oc0.todo.leases_expired ?? 0) + 1,
+      "a contract past its end date still counts as occupied and shows as waiting to renew", JSON.stringify([oc0.rooms, oc1.rooms, oc1.todo]));
   }
 
   // ---------- 13. tenant account (single-property mode on just for this part; local DB only) ----------

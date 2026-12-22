@@ -1,10 +1,11 @@
 import { PRODUCT } from "@/lib/product";
 
-/** The copyright lines, in the page language. Small and quiet on purpose. */
-export function ProductFooter({ className = "", lang = "th" }: { className?: string; lang?: "th" | "en" }) {
+/** The copyright line (the owner's wording, Thai on every page). Small and quiet on purpose. */
+export function ProductFooter({ className = "" }: { className?: string; lang?: "th" | "en" }) {
+  const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Bangkok", year: "numeric" }).format(new Date()));
   return (
     <footer className={`text-xs leading-relaxed text-mute ${className}`}>
-      {PRODUCT.copyright[lang].map((l) => <p key={l}>{l}</p>)}
+      <p>{PRODUCT.copyright(year)}</p>
     </footer>
   );
 }

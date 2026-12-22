@@ -25,7 +25,7 @@ export function BrandName({ className = "" }: { className?: string }) {
       <BrandMark className="size-10" />
       <span className="flex flex-col leading-tight">
         <span className="text-xl font-semibold tracking-tight">บ้านริมน้ำอพาร์ทเม้นท์</span>
-        <span className="text-xs font-normal opacity-75">Baan Rim Nam Apartment</span>
+        <span className="text-xs font-normal opacity-75">Ban Rim Nam Apartment</span>
       </span>
     </span>
   );

@@ -30,7 +30,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <div className="flex justify-end"><LangSwitch lang={lang} /></div>
         {cover && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src="/api/brand/cover" alt={t("ภาพบ้านริมน้ำอพาร์ทเม้นท์", "Baan Rim Nam Apartment")} className="aspect-[16/8] w-full rounded-2xl object-cover lg:hidden" />
+          <img src="/api/brand/cover" alt={t("ภาพบ้านริมน้ำอพาร์ทเม้นท์", "Ban Rim Nam Apartment")} className="aspect-[16/8] w-full rounded-2xl object-cover lg:hidden" />
         )}
         <div className="space-y-2" data-site-brand>
           <SiteBrand brand={brand} lang={lang} size="lg" />

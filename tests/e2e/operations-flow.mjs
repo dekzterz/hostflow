@@ -124,6 +124,36 @@ ok(!(await page.content()).includes(`>${pin}<`), "the code is not shown until as
 await page.getByRole("button", { name: "ดูรหัส" }).click();
 await page.locator("span.font-mono").waitFor();
 ok(await page.locator("span.font-mono").innerText() === pin, "Show code reveals the saved code");
+// 4b. Bicycles per room + guest messages built from the booking (nothing sent, codes only on request)
+await page.goto(BASE + "/settings/bikes");
+const bf = page.locator('[data-bike-form="Bike 1"]');
+await bf.locator('select[name="room"]').selectOption({ label: "101" });
+await bf.locator('input[name="parking"]').fill("by the front gate");
+await bf.locator('textarea[name="how_to"]').fill("Turn the dial to the code and pull.");
+await bf.locator('input[name="code"]').fill("4567");
+await bf.locator("button.btn-primary").click();
+await page.waitForURL(/\?ok=1/);
+ok(!!(await sb.from("bicycles").select("code_enc").eq("property_id", propId)).error, "the bicycle lock code can't be read with a plain query");
+await page.goto(BASE + `/bookings/${rid}`);
+const gm = page.locator("[data-guest-messages]");
+let en = await gm.locator('[data-msg-text="en"]').inputValue();
+ok(en.includes("Hello Mock,") && en.includes("host you both") && en.includes("Lock Box B — Code: [[LOCKER_CODE]]") && en.includes("Room 101 key"),
+  "self check-in message is built from this booking, with the code left out", en.slice(0, 300));
+await gm.locator("[data-fill-codes]").click();
+await page.waitForFunction((p) => document.querySelector('[data-msg-text="en"]')?.value.includes(`Code: ${p}`), pin, { timeout: 10000 });
+ok(true, "the real locker code is filled in only when asked");
+await gm.locator('[data-msg="bicycle"]').click();
+ok(await gm.locator('[data-bike="Bike 1"]').isChecked(), "the room's own bicycle is picked by default");
+if (await gm.locator("[data-fill-codes]").count()) await gm.locator("[data-fill-codes]").click();
+await page.waitForFunction(() => document.querySelector('[data-msg-text="en"]')?.value.includes("Lock code: 4567"), null, { timeout: 10000 });
+en = await gm.locator('[data-msg-text="en"]').inputValue();
+ok(en.includes("Bike 1") && en.includes("by the front gate") && en.includes("Turn the dial"), "bicycle message uses the bicycle's own details", en.slice(0, 300));
+ok(await gm.locator('[data-msg-text="th"]').inputValue().then((v) => v.includes("รายละเอียดจักรยาน")), "Thai version follows");
+await gm.locator("[data-mark-sent]").click();
+await page.waitForFunction(() => document.body.innerText.includes("บันทึกว่าส่งแล้ว"), null, { timeout: 10000 });
+ok((await sb.from("guest_message_log").select("template").eq("reservation_id", rid)).data?.[0]?.template === "bicycle", "the owner marks a message as sent herself");
+await gm.locator('[data-msg-tab="ai"]').click();
+ok(await gm.getByText("ยังไม่ได้เปิดใช้ AI").count() + await gm.locator("[data-ai-helper]").count() >= 1, "reply helper shows (or says AI is off)");
 await page.getByRole("button", { name: "✓ เช็กอินแล้ว (บันทึกเวลาจริง)" }).click();
 await page.waitForURL(/\?ok=1/);
 await page.locator("form", { hasText: "Bike 1" }).getByRole("button", { name: "ให้ยืม" }).click();
@@ -172,6 +202,8 @@ const { data: ob } = await other.rpc("work_board", { p_property: propId, p_from:
 const { data: oe } = await other.rpc("equipment_status", { p_property: propId });
 const { data: op } = await other.from("purchases").select("id").eq("property_id", propId);
 const { data: files } = await other.storage.from("receipts").list(propId);
+const { data: om } = await other.from("guest_message_log").select("id").eq("property_id", propId);
+ok(!om?.length, "another account sees no guest message history");
 ok(!ob?.length && !oe?.length && !op?.length && !files?.length, "another account sees no work, equipment, purchases or receipt photos");
 
 ok(errors.length === 0, "no errors in the browser console", errors.join(" | "));

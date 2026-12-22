@@ -183,3 +183,27 @@ export async function updateLoginAction(formData: FormData) {
   }
   back(path, "ok=1");
 }
+
+/** Bicycles: name, which room they belong to, status, where they are parked, how to use them, and the lock code
+ *  (encrypted; written through a function only). One form per bicycle. */
+export async function saveBikeAction(formData: FormData) {
+  const path = "/settings/bikes";
+  const { supabase, prop } = await ctx(path);
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim().slice(0, 60);
+  const room = String(formData.get("room") ?? "");
+  const status = String(formData.get("status") ?? "");
+  if (!/^[0-9a-f-]{36}$/.test(id) || !name || !["available", "repair", "inactive"].includes(status) || (room && !/^[0-9a-f-]{36}$/.test(room))) back(path, "error=invalid");
+  const { error } = await supabase.from("bicycles").update({
+    name, status, room_id: room || null,
+    parking: String(formData.get("parking") ?? "").trim().slice(0, 300) || null,
+    how_to: String(formData.get("how_to") ?? "").trim().slice(0, 1000) || null,
+  }).eq("id", id).eq("property_id", prop.property_id);
+  if (error) back(path, `error=${encodeURIComponent(error.message)}`);
+  const code = String(formData.get("code") ?? "").trim();
+  if (code || formData.get("clear_code")) {
+    const r = await supabase.rpc("set_bicycle_code", { p_bike: id, p_code: formData.get("clear_code") ? "" : code });
+    if (r.error) back(path, `error=${encodeURIComponent(r.error.message)}`);
+  }
+  back(path, "ok=1");
+}
