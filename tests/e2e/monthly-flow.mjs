@@ -133,6 +133,7 @@ try {
   const iform = page.locator("[data-issue-all]").first();
   await iform.waitFor({ timeout: 15000 });
   ok(await iform.locator("[data-issue-date]").inputValue() === today && await iform.locator("[data-issue-reason]").count() === 0, "issue-all form: date defaults to today, no reason box");
+  ok(await iform.locator("[data-issue-date]").getAttribute("max") === plus(31), "issue-all form: a date up to 31 days ahead can be picked");
   await iform.locator("[data-issue-date]").fill(plus(-3));
   await iform.locator("[data-issue-reason]").waitFor({ timeout: 5000 });
   ok(true, "an earlier date shows the reason box");

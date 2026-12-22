@@ -4,7 +4,7 @@ import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
-import { fmtMoney } from "@/lib/booking";
+import { addDays, fmtMoney } from "@/lib/booking";
 import { BILL_STATUS, monthName, pick, shiftMonth } from "@/lib/rent";
 import { addLineAction, generateBillsAction } from "../actions";
 import { IssueAllForm } from "./IssueAllForm";
@@ -159,7 +159,7 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
           </div>
           {drafts.length > 0 && <Link href={`/monthly/bills/review?month=${month}`} className="btn w-full">{t(`ตรวจร่างทั้งหอ (${drafts.length} ใบ) ก่อนออกจริง`, `Check all ${drafts.length} drafts before issuing`)}</Link>}
           {ready.length > 0 && (
-            <IssueAllForm month={month} today={today} count={ready.length} lang={lang} note={t("ห้องที่มีคำเตือนจะยังเป็นร่าง", "Rooms with warnings stay drafts")} />
+            <IssueAllForm month={month} today={today} maxDate={addDays(today, 31)} count={ready.length} lang={lang} note={t("ห้องที่มีคำเตือนจะยังเป็นร่าง", "Rooms with warnings stay drafts")} />
           )}
           <p className="text-xs text-mute">{t("กดสร้างซ้ำได้ ระบบไม่ออกบิลห้องเดียวกันเดือนเดียวกันซ้ำ", "Safe to press again: one bill per room per month.")}</p>
         </div>

@@ -5,7 +5,7 @@ import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
-import { fmtDate, fmtMoney } from "@/lib/booking";
+import { addDays, fmtDate, fmtMoney } from "@/lib/booking";
 import { BILL_STATUS, LINE_KIND, monthName, pick } from "@/lib/rent";
 import { promptPaySvg } from "@/lib/promptpay-qr";
 import { maskPromptPayId } from "@/lib/promptpay";
@@ -186,7 +186,7 @@ export default async function Bill({ params, searchParams }: PageProps<"/monthly
           <form action={issueBillAction} className="space-y-2 border-t border-line pt-3">
             <input type="hidden" name="back" value={back} /><input type="hidden" name="invoice" value={id} />
             <div className="grid grid-cols-2 gap-2">
-              <div><label className="label" htmlFor="issue_date">{t("วันที่ออกบิล", "Issue date")}</label><input id="issue_date" name="issue_date" type="date" className="field" defaultValue={today} max={today} /></div>
+              <div><label className="label" htmlFor="issue_date">{t("วันที่ออกบิล", "Issue date")}</label><input id="issue_date" name="issue_date" type="date" className="field" defaultValue={today} max={addDays(today, 31)} /></div>
               <div><label className="label" htmlFor="reason">{t("เหตุผล (ถ้าย้อนหลัง)", "Reason (if backdated)")}</label><input id="reason" name="reason" className="field" /></div>
             </div>
             <button className="btn-primary w-full">{t("ออกบิล (ได้เลขที่ แก้ไม่ได้อีก)", "Issue (gets a number, then locked)")}</button>

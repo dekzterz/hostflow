@@ -3,8 +3,8 @@ import { useState } from "react";
 import { issueAllAction } from "../actions";
 
 /** Issue every ready draft of the month, with the date the owner picks for the bills ("ลงวันที่"). */
-export function IssueAllForm({ month, today, count, lang, primary, note }: {
-  month: string; today: string; count: number; lang: "th" | "en"; primary?: boolean; note?: string;
+export function IssueAllForm({ month, today, maxDate, count, lang, primary, note }: {
+  month: string; today: string; maxDate: string; count: number; lang: "th" | "en"; primary?: boolean; note?: string;
 }) {
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const [date, setDate] = useState(today);
@@ -15,7 +15,7 @@ export function IssueAllForm({ month, today, count, lang, primary, note }: {
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor={`issue-date-${month}`}>{t("ลงวันที่ในบิล", "Date on the bills")}</label>
-          <input id={`issue-date-${month}`} name="issue_date" type="date" className="field" value={date} max={today}
+          <input id={`issue-date-${month}`} name="issue_date" type="date" className="field" value={date} max={maxDate}
             onChange={(e) => setDate(e.target.value || today)} data-issue-date />
         </div>
         {back && (
@@ -26,7 +26,7 @@ export function IssueAllForm({ month, today, count, lang, primary, note }: {
         )}
       </div>
       <button className={`${primary ? "btn-primary" : "btn"} w-full`}>{t(`ออกบิลที่พร้อม ${count} ใบ`, `Issue ${count} ready bill(s)`)}</button>
-      {note && <p className="text-xs text-mute">{note}</p>}
+      <p className="text-xs text-mute">{t("ลงวันที่ย้อนหลังต้องใส่เหตุผล ลงวันที่ล่วงหน้าได้ไม่เกิน 31 วัน", "An earlier date needs a reason. Up to 31 days ahead is allowed.")}{note ? ` ${note}` : ""}</p>
     </form>
   );
 }

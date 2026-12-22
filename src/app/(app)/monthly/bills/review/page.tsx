@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
-import { fmtMoney } from "@/lib/booking";
+import { addDays, fmtMoney } from "@/lib/booking";
 import { monthName, shiftMonth } from "@/lib/rent";
 import { IssueAllForm } from "../IssueAllForm";
 import { cycleMonth, pickMonth } from "@/lib/cycle";
@@ -92,7 +92,7 @@ export default async function ReviewDrafts({ searchParams }: PageProps<"/monthly
       )}
       {rows.length > own.length && <p className="text-xs text-mute">{t(`ไม่รวมบิลนำเข้าจากระบบเดิม ${rows.length - own.length} ใบ (ยังไม่ยืนยันยอด)`, `${rows.length - own.length} imported bill(s) are left out (not confirmed)`)}</p>}
       {edit && ready.length > 0 && (
-        <IssueAllForm month={month} today={todayInBangkok()} count={ready.length} lang={lang} primary
+        <IssueAllForm month={month} today={todayInBangkok()} maxDate={addDays(todayInBangkok(), 31)} count={ready.length} lang={lang} primary
           note={t("ห้องที่มีคำเตือนจะยังเป็นร่าง ออกแล้วได้เลขที่และแก้ไม่ได้ ระบบไม่ออกบิลห้องเดียวกันเดือนเดียวกันซ้ำ", "Rooms with warnings stay drafts. Issued bills get a number and are locked. One bill per room per month.")} />
       )}
     </div>
