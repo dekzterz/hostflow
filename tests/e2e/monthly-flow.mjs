@@ -133,6 +133,19 @@ try {
   await page.locator("[data-made]").waitFor({ timeout: 15000 });
   ok((await page.locator("[data-made]").innerText()).includes("บิลร่าง 1 ใบ"), "saving the last billable room makes the draft bill");
   await shot("p2a-03-meters");
+  // the meter page locks a saved number: it shows the old number, editing needs a press, and a change is listed before saving
+  await page.goto(BASE + `/monthly/meters`);
+  const lockedRow = page.locator(`[data-meter-room="T01"]`);
+  ok((await lockedRow.locator("[data-locked=electric]").innerText()).includes("150") && await page.locator(`input[name="r_electric_${R.T01}"][type=hidden]`).count() === 1, "meter page: saved number 150 is shown locked");
+  ok(/\d/.test(await lockedRow.locator("[data-prev=electric]").innerText()), "meter page: the previous reading is shown");
+  await lockedRow.locator("[data-edit=electric]").click();
+  ok((await lockedRow.locator("[data-old=electric]").innerText()).includes("150"), "editing shows the saved number above the box");
+  await lockedRow.getByLabel("T01 ไฟ").fill("151");
+  ok((await page.locator("[data-change-summary]").innerText()).includes("150 → 151"), "the change is listed before saving: 150 → 151");
+  ok(await lockedRow.locator(`input[name="why_electric_${R.T01}"]`).count() === 1, "a changed number asks for a reason");
+  await lockedRow.locator("[data-cancel=electric]").click();
+  ok(await page.locator("[data-change-summary]").count() === 0 && (await lockedRow.locator("[data-locked=electric]").innerText()).includes("150"), "cancel puts the saved number back");
+  await shot("p2a-03b-meters-locked");
 
   // ---------- 5. bills: make drafts, issue, no duplicates ----------
   await page.goto(BASE + "/monthly/bills");
