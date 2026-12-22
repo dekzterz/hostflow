@@ -109,3 +109,15 @@ export function ColourQuick({ lang, current }: { lang: "th" | "en"; current: str
     </details>
   );
 }
+
+/** Night mode in the top bar: one tap between light and dark. */
+export function NightQuick({ lang, current }: { lang: "th" | "en"; current: string }) {
+  const dark = current === "dark";
+  const label = dark ? (lang === "en" ? "Day mode" : "โหมดกลางวัน") : (lang === "en" ? "Night mode" : "โหมดกลางคืน");
+  return (
+    <form action={setTheme}>
+      <input type="hidden" name="theme" value={dark ? "light" : "dark"} />
+      <button className="icon-btn text-xl" aria-label={label} title={label} aria-pressed={dark} data-night-toggle>{dark ? "☀" : "☾"}</button>
+    </form>
+  );
+}

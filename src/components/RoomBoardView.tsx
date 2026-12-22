@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
@@ -44,7 +45,9 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
   const month = await cycleMonth(supabase, prop.property_id, today);
   const filter = FILTERS.find((f) => f.key === sp.f) ?? FILTERS[0];
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 40) : "";
-  const view = sp.view === "table" ? "table" : "cards";
+  // Card or table: the last choice is remembered (cookie + account), a link with ?view= wins.
+  const saved = (await cookies()).get("hf-view")?.value;
+  const view = sp.view === "table" || sp.view === "cards" ? sp.view : saved === "table" ? "table" : "cards";
   const floorQ = typeof sp.floor === "string" && /^\d{1,2}$/.test(sp.floor) ? Number(sp.floor) : null;
   const typeQ = typeof sp.type === "string" && /^[0-9a-f-]{36}$/.test(sp.type) ? sp.type : "";
 
@@ -214,8 +217,8 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
         <button className="btn rounded-2xl"><Icon name="search" className="size-5" /><span className="sr-only">{t("ค้นหา", "Search")}</span></button>
         {(q || floorQ !== null || typeQ) && <Link href={href({ q: "", floor: "", type: "" })} className="btn rounded-2xl">{t("ล้าง", "Clear")}</Link>}
         <span className="flex overflow-hidden rounded-2xl border border-line" data-view-toggle>
-          <Link href={href({ view: "" })} className={`px-3 py-2 text-sm ${view === "cards" ? "bg-ink text-bg" : ""}`}>{t("การ์ด", "Cards")}</Link>
-          <Link href={href({ view: "table" })} className={`px-3 py-2 text-sm ${view === "table" ? "bg-ink text-bg" : ""}`}>{t("ตาราง", "Table")}</Link>
+          <Link href={`/prefs/view?v=cards&next=${encodeURIComponent(href({ view: "cards" }))}`} prefetch={false} data-view="cards" className={`px-3 py-2 text-sm ${view === "cards" ? "bg-ink text-bg" : ""}`}>{t("การ์ด", "Cards")}</Link>
+          <Link href={`/prefs/view?v=table&next=${encodeURIComponent(href({ view: "table" }))}`} prefetch={false} data-view="table" className={`px-3 py-2 text-sm ${view === "table" ? "bg-ink text-bg" : ""}`}>{t("ตาราง", "Table")}</Link>
         </span>
       </form>
 

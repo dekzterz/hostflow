@@ -99,5 +99,6 @@ async function applySavedPrefs(supabase: Awaited<ReturnType<typeof createClient>
     if (p.theme === "light" || p.theme === "dark") store.set("hf-theme", p.theme, opt); else if (p.theme === "auto") store.delete("hf-theme");
     if (p.accent && p.accent !== "blue") store.set("hf-accent", p.accent, opt); else if (p.accent === "blue") store.delete("hf-accent");
     if (p.fs && p.fs !== "md") store.set("hf-fs", p.fs, opt); else if (p.fs === "md") store.delete("hf-fs");
+    if (p.view === "table" || p.view === "cards") store.set("hf-view", p.view, opt);
   } catch { /* keep this device's settings */ }
 }
