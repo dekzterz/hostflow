@@ -132,8 +132,19 @@ try {
   await shot("p2a-04-bill");
   await page.goto(BASE + `/doc/invoice/${billId}`);
   tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");
-  ok(tx.includes(issued.invoice_no) && tx.includes("3,500.00"), "printable invoice shows number and total", tx.slice(0, 200));
+  ok(tx.includes(issued.invoice_no) && tx.includes("3,500"), "printable invoice shows number and total", tx.slice(0, 200));
+  const xl = page.locator("[data-excel-invoice]");
+  const kinds = await xl.locator("[data-line]").evaluateAll((els) => els.map((e) => e.getAttribute("data-line")));
+  ok(await xl.count() === 1 && tx.includes("ใบแจ้งค่าเช่าห้องพัก") && tx.includes("รวมเป็นเงินทั้งสิ้น") && tx.includes("กรุณาชำระภายในวันที่"),
+    "monthly bill opens in the Excel layout (ใบแจ้งค่าเช่าห้องพัก)", tx.slice(0, 200));
+  ok(kinds.join(",") === [...kinds].sort((a, b) => ({ rent: 1, water: 2, common: 3, electric: 4 }[a] ?? 9) - ({ rent: 1, water: 2, common: 3, electric: 4 }[b] ?? 9)).join(",")
+    && kinds[0] === "rent", "Excel row order: rent, water, common fee, electricity", kinds.join(","));
+  ok((await xl.locator("[data-total]").innerText()).includes("3,500"), "Excel layout total matches the bill");
   await shot("p2a-05-invoice-doc");
+  await page.goto(BASE + `/doc/invoice/${billId}?lang=en&size=excel`);
+  ok((await page.locator("[data-excel-invoice]").innerText()).includes("Please make payment by"), "Excel layout in English (like the ENG sheet)");
+  await page.goto(BASE + `/doc/invoice/${billId}?size=a4`);
+  ok(await page.locator("[data-excel-invoice]").count() === 0, "other paper sizes still available");
   // whole-building print: only issued bills, one per page, each with its room
   await page.goto(BASE + "/monthly/bills");
   await page.getByRole("link", { name: /พิมพ์บิลทั้งหอ/ }).click();
@@ -144,6 +155,7 @@ try {
   ok(await sheets.count() === nIssued && nIssued >= 1, "print-all shows every issued bill of the month and nothing else", `${await sheets.count()} vs ${nIssued}`);
   tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");
   ok(tx.includes(issued.invoice_no) && !tx.includes("ร่าง ยังไม่ออก"), "print-all includes the issued bill number, no drafts", tx.slice(0, 200));
+  ok(await page.locator("[data-bill-room] [data-excel-invoice]").count() === nIssued, "print-all uses the Excel layout by default");
   await page.getByRole("link", { name: "สลิป 58 มม." }).click();
   await page.waitForURL(/size=58/, { timeout: 15000 });
   ok(await page.locator("[data-bill-room]").count() === nIssued, "print-all keeps the same bills on 58 mm paper");

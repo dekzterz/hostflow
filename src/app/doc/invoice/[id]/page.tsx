@@ -11,15 +11,15 @@ export default async function InvoiceDoc({ params, searchParams }: PageProps<"/d
   const sp = await searchParams;
   const lang = sp.lang === "en" ? "en" : "th";
   const t = (th: string, en: string) => (lang === "en" ? en : th);
-  const size = pickSize(sp.size);
-  const Z = SIZES[size];
-  const th = Z.thermal;
   const { supabase, properties } = await requireUser();
   const [{ data: inv }, { data: pp }] = await Promise.all([
     supabase.from("invoices").select("id,status,snapshot,void_reason,voided_at,paid,total").eq("id", id).maybeSingle(),
     supabase.from("properties").select("promptpay_id,promptpay_name,promptpay_confirmed_at").eq("id", properties[0].property_id).single(),
   ]);
   if (!inv || !inv.snapshot) notFound();
+  const size = pickSize(sp.size, (inv.snapshot as Snap).kind === "monthly" ? "excel" : "a4");
+  const Z = SIZES[size];
+  const th = Z.thermal;
   const balance = Math.round((Number(inv.total) - Number(inv.paid)) * 100) / 100;
   const qr = (inv.status === "issued" || inv.status === "partial") && balance > 0 && pp?.promptpay_id && pp.promptpay_confirmed_at
     ? await promptPaySvg(pp.promptpay_id, balance).catch(() => null) : null;
