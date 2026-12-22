@@ -70,7 +70,7 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
           <thead className="bg-soft text-left text-xs text-mute">
             <tr>
               <th className="p-2">{t("ห้อง", "Room")}</th>
-              <th className="p-2 text-right">{t("ไฟก่อน", "Elec prev")}</th><th className="p-2">{t("ไฟเดือนนี้", "Elec now")}</th><th className="p-2 text-right">{t("ใช้", "Used")}</th>
+              <th className="p-2 text-right">{t("ค่าไฟ (1) ครั้งก่อน", "Elec (1) prev")}</th><th className="p-2">{t("ค่าไฟ (2) ครั้งนี้", "Elec (2) now")}</th><th className="p-2 text-right">{t("ใช้", "Used")}</th>
               {showWater && <><th className="p-2 text-right">{t("น้ำก่อน", "Water prev")}</th><th className="p-2">{t("น้ำเดือนนี้", "Water now")}</th><th className="p-2 text-right">{t("ใช้", "Used")}</th></>}
               {anyPrice && <th className="p-2 text-right">{t("ค่าไฟประมาณ", "Elec est.")}</th>}
             </tr>

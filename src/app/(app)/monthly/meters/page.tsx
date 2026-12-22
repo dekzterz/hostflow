@@ -4,7 +4,7 @@ import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { Notice } from "@/components/Notice";
-import { shiftMonth } from "@/lib/rent";
+import { monthName, shiftMonth } from "@/lib/rent";
 import { saveReadingsAction } from "../actions";
 import { can } from "@/lib/perm";
 import { MeterGrid, type GridRow } from "./MeterGrid";
@@ -54,7 +54,11 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
       <h1 className="text-2xl font-semibold">{t("จดมิเตอร์", "Meter readings")}</h1>
       <Link href={`/monthly/meters/round?month=${month}`} className="block rounded-xl bg-sage2 p-3 text-sm"><Icon name="camera" className="inline size-[1.1em] align-[-0.15em]" /> {t("จดทีละห้องบนมือถือ (ถ่ายรูป เตือนค่าผิดปกติ เปลี่ยนมิเตอร์) ›", "Room-by-room on the phone (photo, warnings, meter replacement) ›")}</Link>
       <Notice sp={sp} lang={lang} />
-      <MonthPicker month={month} current={cycle} max={cycle} base="/monthly/meters" lang={lang} />
+      <MonthPicker month={month} current={cycle} max={cycle} base="/monthly/meters" lang={lang} label={t("บิลเดือน", "Bill month")} />
+      <p className="rounded-xl border border-line bg-panel p-3 text-sm" data-meter-round-note>
+        {t(`บิลเดือน${monthName(month, lang)} ใช้เลขที่จดวันที่ 24 ${monthName(shiftMonth(month, -1), lang)} · ค่าไฟ (1) = เลขครั้งก่อน (จดวันที่ 24 ${monthName(shiftMonth(month, -2), lang)}) · ค่าไฟ (2) = เลขครั้งนี้`,
+           `The ${monthName(month, lang)} bill uses the reading taken on 24 ${monthName(shiftMonth(month, -1), lang)} · Elec (1) = previous reading (24 ${monthName(shiftMonth(month, -2), lang)}) · Elec (2) = this reading`)}
+      </p>
       <input type="hidden" name="month" value={month} />
       <MeterGrid rows={gridRows} lang={lang} />
       <p className="text-xs text-mute">{t("เลขเดิมจะไม่ถูกลบ การแก้ไขจะเก็บประวัติพร้อมเหตุผล ถ้าเลขน้อยกว่าเดือนก่อน (เปลี่ยนมิเตอร์) ให้ใส่เหตุผล", "Old numbers are never deleted. Changes keep history with a reason. If lower than last month (new meter), give a reason.")}</p>
