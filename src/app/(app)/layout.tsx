@@ -8,7 +8,7 @@ import { menus, bottomBar, label, type MenuItem } from "@/lib/nav";
 import { getPropertyImages, logoFor } from "@/lib/images";
 import { getBrand, SiteBrand } from "@/components/SiteBrand";
 import { ProductFooter } from "@/components/ProductFooter";
-import { FontStepper, ColourQuick } from "@/components/LangThemeSwitch";
+import { FontStepper, ColourQuick, NightQuick } from "@/components/LangThemeSwitch";
 import { cookies } from "next/headers";
 import { Bell } from "@/components/Bell";
 import { SideNav, BottomNav, type NavGroup, type NavLink } from "@/components/AppNav";
@@ -75,6 +75,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <div className="ml-auto flex items-center gap-2">
               <FontStepper lang={lang} />
               <ColourQuick lang={lang} current={(await cookies()).get("hf-accent")?.value ?? "blue"} />
+              <NightQuick lang={lang} current={(await cookies()).get("hf-theme")?.value ?? "auto"} />
               <Bell title={t("การแจ้งเตือน", "Notifications")} label={(n) => t(`ยังไม่อ่าน ${n} รายการ`, `${n} unread`)} />
               <Link href="/settings" className="icon-btn" aria-label={t("ตั้งค่า", "Settings")} title={t("ตั้งค่า", "Settings")}><Icon name="settings" className="size-6" /></Link>
             </div>
