@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { MonthPicker } from "@/components/MonthPicker";
 import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { Notice } from "@/components/Notice";
-import { monthName, shiftMonth } from "@/lib/rent";
+import { shiftMonth } from "@/lib/rent";
 import { saveReadingsAction } from "../actions";
 import { can } from "@/lib/perm";
 import { MeterGrid, type GridRow } from "./MeterGrid";
@@ -53,11 +54,7 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
       <h1 className="text-2xl font-semibold">{t("จดมิเตอร์", "Meter readings")}</h1>
       <Link href={`/monthly/meters/round?month=${month}`} className="block rounded-xl bg-sage2 p-3 text-sm"><Icon name="camera" className="inline size-[1.1em] align-[-0.15em]" /> {t("จดทีละห้องบนมือถือ (ถ่ายรูป เตือนค่าผิดปกติ เปลี่ยนมิเตอร์) ›", "Room-by-room on the phone (photo, warnings, meter replacement) ›")}</Link>
       <Notice sp={sp} lang={lang} />
-      <nav className="flex items-center justify-between rounded-xl bg-soft p-1">
-        <Link href={`/monthly/meters?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
-        <span className="font-semibold">{monthName(month, lang)}</span>
-        {month < cycle ? <Link href={`/monthly/meters?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
-      </nav>
+      <MonthPicker month={month} current={cycle} max={cycle} base="/monthly/meters" lang={lang} />
       <input type="hidden" name="month" value={month} />
       <MeterGrid rows={gridRows} lang={lang} />
       <p className="text-xs text-mute">{t("เลขเดิมจะไม่ถูกลบ การแก้ไขจะเก็บประวัติพร้อมเหตุผล ถ้าเลขน้อยกว่าเดือนก่อน (เปลี่ยนมิเตอร์) ให้ใส่เหตุผล", "Old numbers are never deleted. Changes keep history with a reason. If lower than last month (new meter), give a reason.")}</p>

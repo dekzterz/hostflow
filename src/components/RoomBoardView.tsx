@@ -1,12 +1,12 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
+import { MonthPicker } from "@/components/MonthPicker";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { fmtDate, fmtMoney } from "@/lib/booking";
-import { monthName, shiftMonth } from "@/lib/rent";
 import { normalizeRound } from "@/lib/meter";
 import { BOARD_STATE, boardState, daysUntil, type BoardState } from "@/lib/board";
 import { cycleMonth, pickMonth } from "@/lib/cycle";
@@ -227,14 +227,10 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
         </span>
       </div>
       <Notice sp={sp} lang={lang} />
-      <nav className="flex items-center justify-between gap-1 rounded-2xl border border-line bg-panel p-1" data-board-month={month}>
-        <Link href={href({ month: shiftMonth(month, -1) })} prefetch={false} className="grid size-11 place-items-center rounded-xl text-xl hover:bg-hover" aria-label={t("เดือนก่อน", "Previous month")} data-month-prev>‹</Link>
-        <div className="text-center">
-          <span className="font-semibold">{t("รอบบิล", "Billing round")} {monthName(month, lang)}</span>
-          {month !== current && <Link href={href({ month: "" })} prefetch={false} className="block text-xs text-sage underline" data-month-now>{t(`กลับเดือนปัจจุบัน (${monthName(current, lang)})`, `Back to this round (${monthName(current, lang)})`)}</Link>}
-        </div>
-        <Link href={href({ month: shiftMonth(month, 1) })} prefetch={false} className="grid size-11 place-items-center rounded-xl text-xl hover:bg-hover" aria-label={t("เดือนถัดไป", "Next month")} data-month-next>›</Link>
-      </nav>
+      <div data-board-month={month}>
+        <MonthPicker month={month} current={current} base={base} lang={lang} label={t("รอบบิล", "Billing round")}
+          query={Object.fromEntries(Object.entries({ k: kind !== "all" ? kind : "", f: filter.key !== "all" ? filter.key : "", q, view: view !== "cards" ? view : "", floor: floorQ !== null ? String(floorQ) : "", type: typeQ }).filter(([, v]) => v))} />
+      </div>
       {month !== current && <p className="rounded-xl bg-warn-bg px-3 py-2 text-sm text-warn" data-month-note>{t("กำลังดูเดือนอื่น: บิลและมิเตอร์เป็นของเดือนนี้ ส่วนชื่อผู้เช่าและยอดค้างรวมเป็นข้อมูลปัจจุบัน", "Another month: bills and meters are for this month; tenant names and total owed are as of today.")}</p>}
       {top}
 

@@ -321,3 +321,78 @@ export async function roomDocumentTrashAction(f: FormData) {
   const { error } = await supabase.rpc("room_document_trash", { p_doc: id(f, "doc"), p_reason: s(f, "reason"), p_restore: s(f, "restore") === "1" });
   done(back, error?.message);
 }
+
+// ---------------- back bills (บิลย้อนหลัง): owner only, checked again in the database ----------------
+const LEGACY_FIELDS = ["tenant_name", "tenant_address", "rent", "water", "electric_prev", "electric_curr", "electric_amount", "common_fee"] as const;
+const MONEY_FIELDS = new Set(["rent", "water", "electric_prev", "electric_curr", "electric_amount", "common_fee"]);
+function legacyFields(f: FormData) {
+  const p: Record<string, string> = {};
+  for (const k of LEGACY_FIELDS) {
+    if (!f.has(k)) continue;
+    const v = s(f, k);
+    if (MONEY_FIELDS.has(k)) {
+      const m = v.replace(/[,\s฿]/g, "");
+      if (m !== "" && !/^\d{1,10}(\.\d{1,2})?$/.test(m)) return null; // 0 is allowed (e.g. no water this month); "" = not on the bill
+      p[k] = m;
+    } else p[k] = v;
+  }
+  return p;
+}
+
+export async function legacyUpdateAction(f: FormData) {
+  const back = backTo(f);
+  const p = legacyFields(f);
+  if (!p) done(back, "please enter numbers only");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("legacy_bill_update", { p_bill: id(f, "bill"), p, p_reason: s(f, "reason") });
+  done(back, error?.message);
+}
+
+export async function legacyCreateAction(f: FormData) {
+  const back = backTo(f);
+  const month = s(f, "month");
+  const p = legacyFields(f);
+  if (!p) done(back, "please enter numbers only");
+  if (!/^\d{4}-\d{2}$/.test(month)) done(back, "please enter numbers only");
+  const { supabase, properties } = await requireUser();
+  const { data, error } = await supabase.rpc("legacy_bill_create", {
+    p_property: properties[0].property_id, p_room: s(f, "room"), p_month: `${month}-01`, p, p_reason: s(f, "reason"),
+  });
+  if (error) done(back, error.message);
+  done(`/monthly/history/${data}`);
+}
+
+export async function legacyIssueAction(f: FormData) {
+  const back = backTo(f);
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("legacy_bill_issue", { p_bill: id(f, "bill") });
+  done(back, error?.message);
+}
+
+export async function legacyDiscardAction(f: FormData) {
+  const back = backTo(f);
+  const month = s(f, "month");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("legacy_bill_discard", { p_bill: id(f, "bill") });
+  if (error) done(back, error.message);
+  done(/^\d{4}-\d{2}$/.test(month) ? `/monthly/bills?month=${month}` : "/monthly/bills");
+}
+
+export async function legacyPayAction(f: FormData) {
+  const back = backTo(f);
+  const amount = parseMoney(s(f, "amount"));
+  const on = s(f, "paid_on");
+  if (amount === null || amount === "" || !DATE.test(on)) done(back, "please enter the amount received");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("legacy_payment_record", {
+    p_bill: id(f, "bill"), p_amount: Number(amount), p_paid_on: on, p_method: s(f, "method"), p_evidence: s(f, "evidence"),
+  });
+  done(back, error?.message);
+}
+
+export async function legacyPayVoidAction(f: FormData) {
+  const back = backTo(f);
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("legacy_payment_void", { p_payment: id(f, "payment"), p_reason: s(f, "reason") });
+  done(back, error?.message);
+}

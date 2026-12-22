@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MonthPicker } from "@/components/MonthPicker";
 import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
@@ -41,11 +42,7 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
       <Link href={`/monthly/meters/sheet?month=${month}`} className="hidden items-center gap-2 rounded-xl border border-line bg-panel p-3 text-sm text-sage md:flex">
         <Icon name="bill" className="size-5" />{t("ใช้คอมพิวเตอร์? จดแบบตาราง พิมพ์ทุกห้องในหน้าเดียว ›", "On a computer? Use the meter sheet: every room on one page ›")}
       </Link>
-      <nav className="flex items-center justify-between rounded-xl bg-soft p-1">
-        <Link href={`/monthly/meters/round?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
-        <span className="font-semibold">{monthName(month, lang)}</span>
-        {month < cycle ? <Link href={`/monthly/meters/round?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
-      </nav>
+      <MonthPicker month={month} current={cycle} max={cycle} base="/monthly/meters/round" lang={lang} />
 
       <section className="card space-y-2">
         <div className="flex items-baseline justify-between">
