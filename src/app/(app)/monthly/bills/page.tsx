@@ -6,7 +6,8 @@ import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { fmtMoney } from "@/lib/booking";
 import { BILL_STATUS, monthName, pick, shiftMonth } from "@/lib/rent";
-import { addLineAction, generateBillsAction, issueAllAction } from "../actions";
+import { addLineAction, generateBillsAction } from "../actions";
+import { IssueAllForm } from "./IssueAllForm";
 import { cycleMonth, pickMonth } from "@/lib/cycle";
 
 export default async function Bills({ searchParams }: PageProps<"/monthly/bills">) {
@@ -158,8 +159,7 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
           </div>
           {drafts.length > 0 && <Link href={`/monthly/bills/review?month=${month}`} className="btn w-full">{t(`ตรวจร่างทั้งหอ (${drafts.length} ใบ) ก่อนออกจริง`, `Check all ${drafts.length} drafts before issuing`)}</Link>}
           {ready.length > 0 && (
-            <form action={issueAllAction}><input type="hidden" name="month" value={month} />
-              <button className="btn w-full">{t(`ออกบิลที่พร้อม ${ready.length} ใบ (ไม่มีคำเตือน)`, `Issue ${ready.length} ready bill(s)`)}</button></form>
+            <IssueAllForm month={month} today={today} count={ready.length} lang={lang} note={t("ห้องที่มีคำเตือนจะยังเป็นร่าง", "Rooms with warnings stay drafts")} />
           )}
           <p className="text-xs text-mute">{t("กดสร้างซ้ำได้ ระบบไม่ออกบิลห้องเดียวกันเดือนเดียวกันซ้ำ", "Safe to press again: one bill per room per month.")}</p>
         </div>

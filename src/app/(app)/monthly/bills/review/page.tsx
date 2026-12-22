@@ -4,7 +4,7 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { fmtMoney } from "@/lib/booking";
 import { monthName, shiftMonth } from "@/lib/rent";
-import { issueAllAction } from "../../actions";
+import { IssueAllForm } from "../IssueAllForm";
 import { cycleMonth, pickMonth } from "@/lib/cycle";
 
 type Ln = { kind: string; amount: number; quantity: number | null; prev_reading: number | null };
@@ -92,10 +92,8 @@ export default async function ReviewDrafts({ searchParams }: PageProps<"/monthly
       )}
       {rows.length > own.length && <p className="text-xs text-mute">{t(`ไม่รวมบิลนำเข้าจากระบบเดิม ${rows.length - own.length} ใบ (ยังไม่ยืนยันยอด)`, `${rows.length - own.length} imported bill(s) are left out (not confirmed)`)}</p>}
       {edit && ready.length > 0 && (
-        <form action={issueAllAction}><input type="hidden" name="month" value={month} />
-          <button className="btn-primary w-full">{t(`ออกบิลที่พร้อม ${ready.length} ใบ (ห้องที่มีคำเตือนจะยังเป็นร่าง)`, `Issue ${ready.length} ready bill(s) (rooms with warnings stay drafts)`)}</button>
-          <p className="mt-1 text-xs text-mute">{t("ออกแล้วได้เลขที่และแก้ไม่ได้ ระบบไม่ออกบิลห้องเดียวกันเดือนเดียวกันซ้ำ", "Issued bills get a number and are locked. One bill per room per month.")}</p>
-        </form>
+        <IssueAllForm month={month} today={todayInBangkok()} count={ready.length} lang={lang} primary
+          note={t("ห้องที่มีคำเตือนจะยังเป็นร่าง ออกแล้วได้เลขที่และแก้ไม่ได้ ระบบไม่ออกบิลห้องเดียวกันเดือนเดียวกันซ้ำ", "Rooms with warnings stay drafts. Issued bills get a number and are locked. One bill per room per month.")} />
       )}
     </div>
   );

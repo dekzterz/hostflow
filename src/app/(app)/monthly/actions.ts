@@ -116,15 +116,17 @@ export async function issueBillAction(f: FormData) {
   done(back, error?.message);
 }
 
-/** Issue every draft bill of the month that has no warning. */
+/** Issue every draft bill of the month that has no warning, all with the date the owner picked (today if none). */
 export async function issueAllAction(f: FormData) {
   const month = s(f, "month");
   const back = `/monthly/bills?month=${/^\d{4}-\d{2}$/.test(month) ? month : ""}`;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(s(f, "issue_date")) ? s(f, "issue_date") : null;
+  const reason = s(f, "reason") || null;
   const { supabase, properties } = await requireUser();
   const { data: drafts } = await supabase.from("invoices").select("id").eq("property_id", properties[0].property_id)
     .eq("status", "draft").eq("kind", "monthly").eq("source", "hostflow").eq("period_month", `${month}-01`).is("needs_review", null);
   for (const d of drafts ?? []) {
-    const { error } = await supabase.rpc("issue_invoice", { p_invoice: d.id });
+    const { error } = await supabase.rpc("issue_invoice", { p_invoice: d.id, p_issue_date: date, p_reason: reason });
     if (error) done(back, error.message);
   }
   done(back);
