@@ -4,13 +4,15 @@ import { bahtText } from "@/lib/money";
 
 /** Print Studio paper styles. Thermal rolls use a narrow single-column layout. */
 export const SIZES = {
+  excel: { th: "แบบ Excel (A5 แนวนอน)", en: "Excel style (A5 landscape)", page: "@page { size: A5 landscape; margin: 8mm; }", box: "max-w-3xl", thermal: false },
   a4: { th: "A4", en: "A4", page: "@page { size: A4; margin: 12mm; }", box: "max-w-2xl", thermal: false },
   a5: { th: "A5 (ครึ่ง A4)", en: "A5 (half A4)", page: "@page { size: A5; margin: 8mm; }", box: "max-w-md", thermal: false },
   "80": { th: "สลิป 80 มม.", en: "80 mm roll", page: "@page { size: 80mm 297mm; margin: 3mm; }", box: "w-[74mm] max-w-full", thermal: true },
   "58": { th: "สลิป 58 มม.", en: "58 mm roll", page: "@page { size: 58mm 297mm; margin: 2mm; }", box: "w-[54mm] max-w-full", thermal: true },
 } as const;
 export type Size = keyof typeof SIZES;
-export const pickSize = (v: unknown): Size => (typeof v === "string" && v in SIZES ? (v as Size) : "a4");
+/** Monthly bills open in the same layout as the Excel "ใบแจ้งค่าเช่าห้องพัก" sheet unless another paper is chosen. */
+export const pickSize = (v: unknown, fallback: Size = "a4"): Size => (typeof v === "string" && v in SIZES ? (v as Size) : fallback);
 
 export type Snap = {
   number: string; issue_date: string; due_date: string; kind: string; period_month: string | null; customer: string | null; room: string | null;
@@ -18,7 +20,7 @@ export type Snap = {
   property: { name: string; legal_name: string | null; address: string | null; phone: string | null; tax_id: string | null };
   pay_to: { bank: string; account_name: string; account_no: string }[];
   stay: { check_in: string; check_out: string } | null;
-  lines: { description: string; quantity: number; unit_price: number; amount: number; prev: number | null; curr: number | null }[];
+  lines: { kind?: string; description: string; quantity: number; unit_price: number; amount: number; prev: number | null; curr: number | null }[];
 };
 const d = (v: string, lang: "th" | "en") =>
   new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${v}T00:00:00Z`));
@@ -27,6 +29,7 @@ type Inv = { voided_at: string | null; void_reason: string | null; paid: number 
 
 /** One printable bill, drawn from the snapshot frozen when it was issued. Used by the single-bill page and the whole-building print. */
 export function InvoiceSheet({ inv, s, qr, ppName, size, lang }: { inv: Inv; s: Snap; qr: string | null; ppName: string | null | undefined; size: Size; lang: "th" | "en" }) {
+  if (size === "excel") return <ExcelSheet inv={inv} s={s} qr={qr} ppName={ppName} lang={lang} />;
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const Z = SIZES[size];
   const th = Z.thermal;
@@ -93,6 +96,103 @@ export function InvoiceSheet({ inv, s, qr, ppName, size, lang }: { inv: Inv; s: 
       )}
       {s.note && <p className="mt-3 whitespace-pre-line text-sm">{s.note}</p>}
       {inv.voided_at && <p className="mt-4 text-sm text-red-700">{t("ยกเลิกแล้ว", "Voided")}: {inv.void_reason}</p>}
+    </article>
+  );
+}
+
+/** Same rows and order as the Excel sheet: rent, water, common fee, electricity (old - new meter), then anything else. */
+const ORDER: Record<string, number> = { rent: 1, room: 1, water: 2, common: 3, electric: 4 };
+const half = (d: string, lang: "th" | "en") => {
+  const [th, en] = d.split(" · ");
+  return lang === "en" ? (en ?? th) : th;
+};
+
+export function ExcelSheet({ inv, s, qr, ppName, lang }: { inv: Inv; s: Snap; qr: string | null; ppName: string | null | undefined; lang: "th" | "en" }) {
+  const t = (th: string, en: string) => (lang === "en" ? en : th);
+  const balance = Math.round((Number(inv.total) - Number(inv.paid)) * 100) / 100;
+  const mname = s.period_month ? new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${s.period_month}T00:00:00Z`)) : "";
+  const floor = s.room && /^\d{3,}$/.test(s.room) ? s.room.slice(0, -2) : null;
+  const lines = [...s.lines].sort((a, b) => (ORDER[a.kind ?? ""] ?? 9) - (ORDER[b.kind ?? ""] ?? 9));
+  const name = s.property.legal_name ?? s.property.name;
+  const cell = "border border-[#333] px-0.5 py-1 sm:px-2";
+  // Like the Excel sheet: whole numbers without ".00"
+  const qty = (n: number) => (Number.isInteger(Number(n)) ? Number(n).toLocaleString("en-US") : fmtMoney(n));
+  const label = (l: Snap["lines"][number]) => {
+    const h = half(l.description, lang);
+    return l.kind === "rent" && mname && /^(ค่าเช่า|Rent)$/.test(h.trim()) ? `${h}${t(` (เดือน${mname})`, ` (${mname})`)}` : h;
+  };
+  return (
+    <article data-excel-invoice className="relative mx-auto max-w-3xl overflow-hidden bg-white p-3 text-[13px] sm:p-6 leading-snug text-[#111] shadow-sm print:p-0 print:shadow-none">
+      {(inv.voided_at || appEnv === "demo") && (
+        <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
+          <span className="-rotate-12 text-5xl font-bold text-red-600/25">{inv.voided_at ? t("ยกเลิกแล้ว", "VOID") : t("ตัวอย่าง (ทดลอง)", "SAMPLE (DEMO)")}</span>
+        </div>
+      )}
+      <h1 className="text-center text-base font-bold">{t(`ใบแจ้งค่าเช่าห้องพัก ${name}`, `${name} Invoice`)}</h1>
+      {(s.property.address || s.property.phone) && (
+        <p className="text-center">{s.property.address?.replace(/\s*\n\s*/g, " ")}{s.property.phone ? `   ${t("โทร", "Tel.")} ${s.property.phone}` : ""}</p>
+      )}
+      <p className="mt-1 text-center">{t("ประจำเดือน", "For")} {mname}<span className="ml-4 text-[11px] text-[#555]">{t("เลขที่", "No.")} {s.number}</span></p>
+      <div className="mt-3 grid grid-cols-[auto_1fr_auto_auto] gap-x-3 gap-y-1">
+        <span>{t("ชื่อผู้เช่า", "Name :")}</span><b>{s.customer ?? "-"}</b>
+        <span className="text-right">{t("ห้อง", "ROOM No.")}</span><b className="text-lg leading-none">{s.room ?? "-"}</b>
+        <span /><span />
+        <span className="text-right">{t("ชั้นที่", "FLOOR No.")}</span><span>{floor ?? "-"}</span>
+      </div>
+      <table className="mt-2 w-full table-fixed border-collapse text-[11px] sm:text-[13px]">
+        <thead>
+          <tr className="text-center">
+            <th className={`${cell} w-[9%] font-normal`}>{t("ลำดับที่", "List")}</th>
+            <th className={`${cell} font-normal`}>{t("รายการ", "Details")}</th>
+            <th className={`${cell} w-[11%] font-normal`}>{t("จำนวนหน่วย", "Unit")}</th>
+            <th className={`${cell} w-[18%] font-normal`}>{t("ราคาต่อหน่วย", "Price / Unit")}</th>
+            <th className={`${cell} w-[21%] font-normal`}>{t("จำนวนเงิน (บาท)", "Total (bht.)")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l, i) => (
+            <tr key={i} data-line={l.kind ?? "other"} className="text-center">
+              <td className={cell}>{i + 1}</td>
+              <td className={`${cell} text-left`}>
+                {label(l)}
+                {l.prev !== null && l.curr !== null && <span className="block tabular-nums sm:ml-3 sm:inline">{qty(l.prev)} - {qty(l.curr)}</span>}
+              </td>
+              <td className={`${cell} tabular-nums`}>{qty(l.quantity)}</td>
+              <td className={`${cell} tabular-nums ${l.kind === "electric" ? "font-bold" : ""}`}>{qty(l.unit_price)}</td>
+              <td className={`${cell} tabular-nums`}>{qty(l.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="text-sm font-bold sm:text-base">
+            <td className={`${cell} text-center`} colSpan={4}>{t("รวมเป็นเงินทั้งสิ้น", "Total")}</td>
+            <td className={`${cell} text-center tabular-nums`} data-total><span className="underline">{qty(s.total)}</span></td>
+          </tr>
+        </tfoot>
+      </table>
+      {lang === "th" && <p className="mt-1 text-right">({bahtText(s.total)})</p>}
+      {Number(inv.paid) > 0 && <p className="text-right">{t("ชำระแล้ว", "Paid")} {fmtMoney(Number(inv.paid))} · <b>{t("คงเหลือ", "Balance")} {fmtMoney(balance)}</b></p>}
+      <p className="mt-2 text-center text-base font-bold text-red-600">{t("กรุณาชำระภายในวันที่", "Please make payment by")} {d(s.due_date, lang)}</p>
+      <div className="mt-2 flex items-start gap-4">
+        <div className="flex-1 space-y-0.5">
+          <div className="font-semibold">{t("การรับชำระ", "Payment")}</div>
+          {qr && ppName && <div>PromptPay · {ppName}</div>}
+          <div>1. {t(`ชำระที่สำนักงาน ${name}`, `Pay at the office, ${name}`)}</div>
+          {s.pay_to?.length > 0 && (
+            <div>2. {t("ชำระเข้าบัญชี", "Bank transfer")}
+              {s.pay_to.map((p, i) => <div key={i} className="ml-5">{p.account_name} · {p.bank} · {t("หมายเลขบัญชี", "Account no.")} {p.account_no}</div>)}
+            </div>
+          )}
+          {s.note && <p className="whitespace-pre-line">{s.note}</p>}
+        </div>
+        {qr && (
+          <div className="w-28 shrink-0 text-center text-[11px]">
+            <div dangerouslySetInnerHTML={{ __html: qr }} />
+            {t("สแกนจ่าย", "Scan to pay")} {fmtMoney(balance)}
+          </div>
+        )}
+      </div>
+      {inv.voided_at && <p className="mt-3 text-red-700">{t("ยกเลิกแล้ว", "Voided")}: {inv.void_reason}</p>}
     </article>
   );
 }

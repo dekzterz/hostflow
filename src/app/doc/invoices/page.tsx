@@ -11,7 +11,7 @@ export default async function InvoicesDoc({ searchParams }: PageProps<"/doc/invo
   const sp = await searchParams;
   const lang = sp.lang === "en" ? "en" : "th";
   const t = (th: string, en: string) => (lang === "en" ? en : th);
-  const size = pickSize(sp.size);
+  const size = pickSize(sp.size, "excel");
   const owingOnly = sp.only === "owing";
   const Z = SIZES[size];
   const { supabase, properties } = await requireUser();
