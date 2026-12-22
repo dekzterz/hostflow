@@ -211,6 +211,7 @@ try {
     ok(await page.locator('[data-bill-room="T01"]').count() === 1, "print chosen rooms: room T01 only");
     await page.goto(BASE + `/doc/invoices?month=${m}&r=T02`);
     ok(await page.locator("[data-bill-room]").count() === 0, "print chosen rooms: a room without an issued bill prints nothing");
+    await page.goto(BASE + "/monthly/rent");
   }
   ok(await page.locator('[data-step="issue"]').getAttribute("data-done") === "1", "monthly rent: bills of this month are issued, step 2 shows done");
 
@@ -648,7 +649,14 @@ try {
   // ---------- 13. tenant account (single-property mode on just for this part; local DB only) ----------
   const psql = (q) => execFileSync("docker", ["exec", process.env.DB_CONTAINER ?? "supabase_db_hf", "psql", "-U", "postgres", "-d", "postgres", "-tAc", q]).toString().trim();
   const settingsBefore = psql("select single_property::text || ',' || coalesce(primary_property::text,'') from app_settings");
-  psql(`update app_settings set single_property=true, primary_property='${propId}'`);
+  psql(`update app_settings set single_property=true, primary_property='${propId}', tenant_portal_enabled=false`);
+  {
+    const r404 = await page.request.get(BASE + "/tenant", { maxRedirects: 0 });
+    ok(r404.status() === 404 || r404.status() === 307, "single property: tenant self-service is off by default", String(r404.status()));
+    const anonPortal = await createClient(SB_URL, SB_KEY, { auth: { persistSession: false } }).rpc("tenant_portal_open");
+    ok(anonPortal.data === false, "tenant_portal_open() is false until the owner turns it on");
+  }
+  psql("update app_settings set tenant_portal_enabled=true");
   try {
     const tenant = { email: `mf-tenant-${run}@example.com`, password: "test-password-555" };
     const tctx = await browser.newContext(mobile);
@@ -733,7 +741,7 @@ try {
     ok(psql(`select count(*) from audit_logs where property_id='${propId}' and action in ('approve_tenant','revoke_tenant')`) === "2", "approve and revoke are in the audit log");
   } finally {
     const [s0, p0] = settingsBefore.split(",");
-    psql(`update app_settings set single_property=${s0}${p0 ? `, primary_property='${p0}'` : ""}`);
+    psql(`update app_settings set single_property=${s0}, tenant_portal_enabled=false${p0 ? `, primary_property='${p0}'` : ""}`);
   }
 } catch (e) {
   ok(false, "test crashed", e.message.split("\n")[0]);
