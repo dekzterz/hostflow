@@ -1,5 +1,6 @@
 import { Icon } from "@/components/Icon";
 import Link from "next/link";
+import { MonthPicker } from "@/components/MonthPicker";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
@@ -52,7 +53,6 @@ export default async function Money({ searchParams }: PageProps<"/money">) {
   const { data: bal } = ids.length ? await supabase.from("reservation_balances").select("reservation_id,outstanding").in("reservation_id", ids) : { data: [] };
   const owed = new Map((bal ?? []).map((x) => [x.reservation_id as string, Number(x.outstanding)]));
   const due = (open ?? []).filter((b) => b.gross_amount !== null && (owed.get(b.id) ?? 0) > 0);
-  const monthName = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${m0}T00:00:00Z`));
 
   return (
     <div className="space-y-4">
@@ -65,11 +65,7 @@ export default async function Money({ searchParams }: PageProps<"/money">) {
       </div>
       <Notice sp={sp} lang={lang} />
 
-      <nav className="flex items-center justify-between rounded-xl bg-soft p-1" aria-label={t("เลือกเดือน", "Choose month")}>
-        <Link href={`/money?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
-        <span className="font-semibold">{monthName}</span>
-        <Link href={`/money?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link>
-      </nav>
+      <MonthPicker month={month} base="/money" lang={lang} />
 
       <section className="card space-y-2">
         <h2 className="font-semibold">{t("เงินเข้า–ออกจริงในเดือนนี้", "Cash in and out this month")}</h2>

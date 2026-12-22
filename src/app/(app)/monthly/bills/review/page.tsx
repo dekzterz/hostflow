@@ -1,9 +1,9 @@
 import Link from "next/link";
+import { MonthPicker } from "@/components/MonthPicker";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { addDays, fmtMoney } from "@/lib/booking";
-import { monthName, shiftMonth } from "@/lib/rent";
 import { IssueAllForm } from "../IssueAllForm";
 import { cycleMonth, pickMonth } from "@/lib/cycle";
 
@@ -42,11 +42,7 @@ export default async function ReviewDrafts({ searchParams }: PageProps<"/monthly
     <div className="space-y-4">
       <Link href={`/monthly/bills?month=${month}`} className="text-sm text-sage">← {t("ออกบิลรายเดือน", "Monthly bills")}</Link>
       <h1 className="text-2xl font-semibold">{t("ตรวจร่างบิลทั้งหอ", "Check all draft bills")}</h1>
-      <nav className="flex items-center justify-between rounded-xl bg-soft p-1">
-        <Link href={`/monthly/bills/review?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl hover:bg-hover" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
-        <span className="font-semibold">{monthName(month, lang)}</span>
-        <Link href={`/monthly/bills/review?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl hover:bg-hover" aria-label={t("เดือนถัดไป", "Next month")}>›</Link>
-      </nav>
+      <MonthPicker month={month} base="/monthly/bills/review" lang={lang} />
       <p className="text-sm text-mute">{t("หน้านี้แสดงบิลร่างเท่านั้น ยังไม่มีเลขที่ ผู้เช่ายังไม่เห็น และยังไม่นับเป็นยอดค้าง แก้แต่ละห้องได้โดยกดเลขห้อง", "Drafts only: no number yet, tenants can't see them and they aren't counted as owed. Tap a room to fix it.")}</p>
 
       <div className="grid grid-cols-3 gap-2 text-center text-sm">

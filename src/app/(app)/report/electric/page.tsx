@@ -1,11 +1,11 @@
 import Link from "next/link";
+import { MonthPicker } from "@/components/MonthPicker";
 import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { fmtMoney } from "@/lib/booking";
-import { monthName, shiftMonth } from "@/lib/rent";
 import { saveCostRateAction, saveUtilityBillAction, voidUtilityBillAction } from "./actions";
 
 type Group = { rooms: number; with_units: number; units: number; cost: number | null };
@@ -50,11 +50,7 @@ export default async function ElectricPage({ searchParams }: PageProps<"/report/
       <Link href="/report" className="text-sm text-sage">← {t("รายงาน", "Reports")}</Link>
       <h1 className="text-2xl font-semibold"><Icon name="bolt" className="inline size-[1.1em] align-[-0.15em]" /> {t("ภาพรวมค่าไฟทั้งอาคาร", "Building electricity")}</h1>
       <Notice sp={sp} lang={lang} />
-      <nav className="flex items-center justify-between rounded-xl bg-soft p-1">
-        <Link href={`/report/electric?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
-        <span className="font-semibold">{monthName(month, lang)}</span>
-        {month < today.slice(0, 7) ? <Link href={`/report/electric?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
-      </nav>
+      <MonthPicker month={month} max={today.slice(0, 7)} base="/report/electric" lang={lang} />
 
       <section className="card space-y-2 text-sm">
         <div className="flex items-center justify-between">

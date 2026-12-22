@@ -23,6 +23,28 @@ const EXACT: Record<string, Pair> = {
   "invalid date range": ["ช่วงวันที่ไม่ถูกต้อง (วันเริ่มต้องไม่เกินวันสิ้นสุด และไม่เกิน 10 ปี)", "Invalid date range (start must not be after end, at most 10 years)"],
   "too many days: choose weekly or monthly": ["ช่วงเกิน 1 ปี ดูแบบรายวันไม่ได้ ให้เลือกรายสัปดาห์หรือรายเดือน", "More than a year: choose weekly or monthly"],
   // Phase 2B
+  // Back bills (บิลย้อนหลัง)
+  "please say why this is changed": ["กรุณาระบุเหตุผลที่แก้ไข", "Please say why this is changed"],
+  "please say why this back bill is made": ["กรุณาระบุเหตุผลที่สร้างบิลย้อนหลัง", "Please say why this back bill is made"],
+  "this bill has a recorded payment; cancel the payment before changing the amounts": ["บิลนี้บันทึกรับเงินแล้ว ต้องยกเลิกรายการรับเงินก่อนจึงแก้ยอดได้", "This bill has a recorded payment; cancel it before changing the amounts"],
+  "the meter number this month is lower than last month": ["เลขมิเตอร์เดือนนี้น้อยกว่าเดือนก่อน", "This month's meter number is lower than last month's"],
+  "cannot make a bill for a future month": ["สร้างบิลของเดือนที่ยังไม่ถึงไม่ได้", "Can't make a bill for a future month"],
+  "from this month on, make bills with the normal monthly bills": ["เดือนนี้ใช้การออกบิลปกติของระบบ ไม่ใช่บิลย้อนหลัง", "From this month on, use the normal monthly bills"],
+  "this room already has a bill for this month": ["ห้องนี้มีบิลของเดือนนี้แล้ว (กันสร้างยอดซ้ำ) ให้จัดการจากบิลเดิม", "This room already has a bill this month; use that one"],
+  "please enter at least one amount": ["กรุณาใส่ยอดอย่างน้อย 1 รายการ", "Please enter at least one amount"],
+  "amounts cannot be negative": ["ยอดเงินติดลบไม่ได้", "Amounts can't be negative"],
+  "please enter numbers only": ["กรุณาใส่เป็นตัวเลข", "Please enter numbers only"],
+  "this bill is not a draft": ["บิลนี้ไม่ใช่บิลร่าง", "This bill is not a draft"],
+  "the bill has no amount": ["บิลนี้ไม่มียอดเงิน", "The bill has no amount"],
+  "only a back bill draft can be deleted": ["ลบได้เฉพาะบิลย้อนหลังที่ยังเป็นร่าง", "Only a back bill draft can be deleted"],
+  "issue the back bill before recording money": ["ต้องออกบิลย้อนหลังก่อน จึงบันทึกรับเงินได้", "Issue the back bill before recording money"],
+  "this row is marked not used": ["รายการนี้ถูกตั้งเป็น ไม่ใช้", "This row is marked not used"],
+  "please enter the amount received": ["กรุณาใส่จำนวนเงินที่ได้รับ", "Please enter the amount received"],
+  "the payment date cannot be in the future": ["วันที่รับเงินเป็นวันในอนาคตไม่ได้", "The payment date can't be in the future"],
+  "please say what the evidence is (e.g. bank statement line)": ["กรุณาระบุหลักฐาน เช่น รายการเดินบัญชีวันที่เท่าไร", "Please say what the evidence is (e.g. bank statement line)"],
+  "this payment is already recorded": ["รายการรับเงินนี้บันทึกไปแล้ว (กันรับเงินซ้ำ)", "This payment is already recorded"],
+  "already cancelled": ["ยกเลิกไปแล้ว", "Already cancelled"],
+  "please say why": ["กรุณาระบุเหตุผล", "Please say why"],
   "please say what the evidence is": ["กรุณาระบุหลักฐาน เช่น รายการเดินบัญชี", "Please say what the evidence is (e.g. bank statement)"],
   "already applied": ["รายการนี้แก้ข้อมูลไปแล้ว", "This decision was already applied"],
   "nothing to apply": ["เลือก ไว้ทีหลัง จึงไม่มีอะไรต้องแก้", "\"Later\" has nothing to apply"],
@@ -198,6 +220,7 @@ export function errorText(e: string, lang: "th" | "en"): string {
     return pick(["ห้องนี้มีผู้เช่ารายเดือนหรือการจองรายวันในช่วงนั้นแล้ว (กันห้องซ้อน)", "This room already has a monthly tenant or a daily booking on those dates"]);
   if (e.includes("one_live_bill_per")) return pick(["มีบิลของเดือนนี้แล้ว (กันออกบิลซ้ำ)", "A bill for this period already exists"]);
   if (e.includes("one_live_slip_file")) return pick(EXACT["this slip was already sent"]);
+  if (e.startsWith("more than what is left on this bill")) return pick([`ยอดเงินมากกว่ายอดที่เหลือของบิลนี้ ${e.match(/\((.*)\)/)?.[1] ?? ""} บาท (กันรับเงินซ้ำ)`, `More than what is left on this bill (${e.match(/\((.*)\)/)?.[1] ?? ""})`]);
   if (e.startsWith("months before ")) return pick([`เดือนก่อน ${e.slice(14, 21)} ออกบิลในระบบเดิมแล้ว ระบบจะไม่ออกซ้ำ`, `Months before ${e.slice(14, 21)} were billed in the old system; the system won't bill them again`]);
   if (e.startsWith("data changed since preview")) return pick(["ข้อมูลเปลี่ยนไปหลังดูตัวอย่าง กรุณาอัปโหลดไฟล์ใหม่เพื่อดูตัวอย่างอีกครั้ง", "Data changed since the preview; upload the file again"]);
   if (e.startsWith("missing column: ")) return pick([`ไฟล์ไม่มีคอลัมน์ ${e.slice(16)} (ดูหัวคอลัมน์จากไฟล์ตัวอย่าง)`, `The file has no "${e.slice(16)}" column (see the sample file)`]);

@@ -6,11 +6,8 @@
 export const PRODUCT = {
   name: "บ้านริมน้ำอพาร์ทเม้นท์",
   tagline: "ระบบจัดการห้องพักรายวันและรายเดือน",
-  // The owner's exact wording (23 Dec 2569). Shown once, at the bottom of each page.
-  copyright: {
-    th: ["© 2026 บ้านริมน้ำอพาร์ทเม้นท์ | ออกแบบและพัฒนาระบบโดย นางสาวพิชชาภา ปั้นตระกูล — สงวนลิขสิทธิ์"],
-    en: ["© 2026 บ้านริมน้ำอพาร์ทเม้นท์ | ออกแบบและพัฒนาระบบโดย นางสาวพิชชาภา ปั้นตระกูล — สงวนลิขสิทธิ์"],
-  },
+  // The owner's exact wording (23 Dec 2569). Shown once, at the bottom of each page. The year follows the current year.
+  copyright: (year: number) => `© ${year} บ้านริมน้ำอพาร์ทเม้นท์ | พัฒนาโดย นางสาวพิชชาภา ปั้นตระกูล — สงวนลิขสิทธิ์`,
 } as const;
 
 /**
@@ -19,6 +16,6 @@ export const PRODUCT = {
  */
 export const SITE = {
   th: "บ้านริมน้ำอพาร์ทเม้นท์",
-  en: "Baan Rim Nam Apartment",
+  en: "Ban Rim Nam Apartment",
   tagline: { th: "ระบบจัดการห้องพักรายวันและรายเดือน", en: "Daily and monthly room management" },
 } as const;

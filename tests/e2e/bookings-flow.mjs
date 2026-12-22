@@ -134,8 +134,18 @@ await shot("d4-list");
 
 // 8. Calendar
 await page.goto(BASE + "/calendar");
-ok(await page.locator("table tbody tr").count() === 2, "calendar shows rooms 101 and 103");
+ok(await page.locator("[data-cal-room]").count() === 2, "calendar shows rooms 101 and 103");
 ok(await page.locator('a[href^="/bookings/new?room="]').count() > 0, "empty future days link to a new booking");
+ok(await page.locator("[data-cal-bar]").count() >= 1 && await page.locator('[data-cal-bar] a[href^="/bookings/"]').count() >= 1, "bookings show as bars that open the booking");
+ok(await page.locator("[data-month-picker]").count() === 1, "calendar uses the month and year picker");
+await page.locator("[data-month-open]").click();
+await page.locator("[data-year-next]").click();
+const ny = String(Number(today.slice(0, 4)) + 1);
+await page.locator(`[data-month-cell="${ny}-01"]`).click();
+await page.waitForURL(new RegExp(`m=${ny}-01`), { timeout: 15000 });
+ok(true, "picker: change the year, then pick a month (any year, nothing fixed)");
+await page.goto(BASE + `/calendar?view=week&d=${today}`);
+ok(await page.locator("[data-cal-room]").first().locator("[data-cal-free], [data-cal-bar]").count() >= 1 && await page.locator('[data-cal-view="week"][aria-current="page"]').count() === 1, "week view works");
 await shot("d5-calendar");
 
 // 9. iCal settings

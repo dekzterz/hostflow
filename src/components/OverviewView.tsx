@@ -18,7 +18,7 @@ type Overview = {
   receivable: { monthly: number; monthly_overdue: number; overdue_bills: number; daily: number };
   unconfirmed_import: { bills: number; total: number };
   deposits_held: number; drafts: number;
-  todo: { slips: number; checkins: number; tm30_overdue: number; leases_ending: number };
+  todo: { slips: number; checkins: number; tm30_overdue: number; leases_ending: number; leases_expired?: number };
 };
 
 type BoardRow = { room_code: string; check_in_date: string; check_out_date: string; guests_count: number; prepared: boolean; status: string };
@@ -85,6 +85,7 @@ export async function OverviewView() {
       o.todo.slips > 0 && { href: "/monthly/slips", icon: "card", tone: "warn", text: t(`สลิปรอตรวจ ${o.todo.slips} รายการ`, `${o.todo.slips} slip(s) to check`) },
       o.todo.checkins > 0 && { href: "/tm30", icon: "idcard", tone: "warn", text: t(`ข้อมูลเช็กอินออนไลน์รอตรวจ ${o.todo.checkins} รายการ`, `${o.todo.checkins} online check-in(s) to review`) },
       draftsN > 0 && { href: `/monthly/bills/review?month=${cycle}`, icon: "bill", tone: "info", text: t(`บิลร่างยังไม่ออก ${draftsN} ใบ`, `${draftsN} draft bill(s) not issued`) },
+      (o.todo.leases_expired ?? 0) > 0 && { href: "/monthly/review", icon: "calendar", tone: "warn", text: t(`สัญญาหมดแล้วแต่ยังพักอยู่ รอยืนยันการต่อสัญญา ${o.todo.leases_expired} ห้อง`, `${o.todo.leases_expired} tenant(s) still living after the contract ended: confirm renewal`) },
       o.todo.leases_ending > 0 && { href: "/monthly/documents", icon: "calendar", tone: "info", text: t(`สัญญาจะหมด/ย้ายออกใน 30 วัน ${o.todo.leases_ending} ห้อง`, `${o.todo.leases_ending} lease(s) ending within 30 days`) },
     ] as (Todo | false)[]).filter((x): x is Todo => !!x) : []),
   ];

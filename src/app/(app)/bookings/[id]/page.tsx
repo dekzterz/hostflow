@@ -14,6 +14,8 @@ import { NationalityEdit } from "../../tm30/NationalityEdit";
 import { LinkList, type LinkRow } from "@/components/LinkList";
 import { bookingInvoiceAction, checkinLinkAction, revokeCheckinLinkAction } from "../../monthly/actions";
 import { nowMs } from "@/lib/rent";
+import { GuestMessages } from "./GuestMessages";
+import { suggestMessage, type MsgBike } from "@/lib/guest-messages";
 
 export default async function BookingDetail({ params, searchParams }: PageProps<"/bookings/[id]">) {
   const { id } = await params;
@@ -38,10 +40,31 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
   const canEdit = can(prop, "finance_edit");
   const back = `/bookings/${b.id}`;
   const now = nowMs();
-  const [{ data: clinks }, { data: inv }] = await Promise.all([
+  const roomId = b.reservation_rooms[0]?.room_id ?? null;
+  const [{ data: clinks }, { data: inv }, { data: pr }, { data: room }, { data: lockA }, { data: bikeRows }, { data: sentRows }, { data: threadRows }] = await Promise.all([
     canTm30 ? supabase.from("checkin_links").select("id,expires_at,revoked_at,submissions,max_submissions,created_at").eq("reservation_id", b.id).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
     can(prop, "finance_view") ? supabase.from("invoices").select("id,invoice_no,status").eq("reservation_id", b.id).neq("status", "void").maybeSingle() : Promise.resolve({ data: null }),
+    supabase.from("properties").select("check_in_time,check_out_time").eq("id", prop.property_id).single(),
+    roomId ? supabase.from("rooms").select("code,floor").eq("id", roomId).maybeSingle() : Promise.resolve({ data: null }),
+    supabase.from("locker_assignments").select("locker_id,code_reset_confirmed_at").eq("reservation_id", b.id).eq("active", true).maybeSingle(),
+    supabase.from("bicycles").select("id,name,status,room_id,parking,how_to,code_set_at").eq("property_id", prop.property_id).neq("status", "inactive").order("name"),
+    supabase.from("guest_message_log").select("id,template,sent_at").eq("reservation_id", b.id).order("sent_at", { ascending: false }),
+    supabase.from("guest_thread").select("id,direction,body,created_at").eq("reservation_id", b.id).order("created_at"),
   ]);
+  // a locker is always given with a code (assign_locker); the code itself is never read here
+  const la = lockA as { locker_id: string; code_reset_confirmed_at: string | null } | null;
+  const lockerCode = la ? (await supabase.from("lockers").select("code").eq("id", la.locker_id).maybeSingle()).data?.code ?? null : null;
+  const bikesAll: MsgBike[] = (bikeRows ?? []).map((x) => ({ id: x.id, name: x.name, status: x.status, parking: x.parking, how_to: x.how_to, hasCode: !!x.code_set_at }));
+  const roomBikes = (bikeRows ?? []).filter((x) => x.room_id && x.room_id === roomId).map((x) => x.id);
+  const msgInput = {
+    guestName: primary?.full_name ?? null, people: Math.max(1, b.adults + b.children), peopleConfirmed: !!b.guest_count_confirmed,
+    room: room?.code ?? b.reservation_rooms[0]?.rooms?.code ?? "", streetLevel: room?.floor === 1,
+    checkIn: b.check_in_date, checkOut: b.check_out_date,
+    checkInTime: (b.early_check_in_time ?? String(pr?.check_in_time ?? "14:00")).slice(0, 5),
+    checkOutTime: (b.late_check_out_time ?? String(pr?.check_out_time ?? "12:00")).slice(0, 5),
+    arrival: b.expected_arrival_time ? b.expected_arrival_time.slice(0, 5) : null,
+    locker: la && lockerCode ? { code: lockerCode, hasPin: !la.code_reset_confirmed_at } : null, today,
+  };
 
   return (
     <div className="space-y-4">
@@ -135,6 +158,13 @@ export default async function BookingDetail({ params, searchParams }: PageProps<
       )}
 
       <Payments supabase={supabase} prop={prop} b={b} lang={lang} dupError={sp.error === "possible duplicate payment"} />
+
+      {b.status !== "cancelled" && b.status !== "no_show" && (
+        <GuestMessages res={b.id} input={msgInput} bikes={bikesAll} roomBikes={roomBikes} suggest={suggestMessage(b.status, b.check_in_date, b.check_out_date, today)}
+          sent={(sentRows ?? []) as { id: string; template: string; sent_at: string }[]}
+          thread={(threadRows ?? []) as { id: string; direction: "guest" | "host"; body: string; created_at: string }[]}
+          canCodes={can(prop, "locker_pin")} aiOn={!!process.env.ANTHROPIC_API_KEY && (prop.role === "owner" || prop.role === "admin")} lang={lang} />
+      )}
 
       <Operations supabase={supabase} prop={prop} b={b} lang={lang} />
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MonthPicker } from "@/components/MonthPicker";
 import { Icon, type IconName } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
@@ -81,11 +82,7 @@ export default async function MonthlyRent({ searchParams }: PageProps<"/monthly/
         <p className="text-sm text-mute">{t("ทำตามลำดับ 1 → 4 ทุกเดือน", "Do steps 1 → 4 every month")}</p>
       </div>
       <Notice sp={sp} lang={lang} />
-      <nav className="flex items-center justify-between rounded-xl bg-soft p-1" aria-label={t("เลือกเดือน", "Choose month")}>
-        <Link href={`/monthly/rent?month=${shiftMonth(month, -1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
-        <span className="text-center font-semibold" data-rent-month={month}>{t("บิลเดือน", "Bills for")} {monthName(month, lang)}</span>
-        {month < cycle ? <Link href={`/monthly/rent?month=${shiftMonth(month, 1)}`} className="grid size-11 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-11" />}
-      </nav>
+      <div data-rent-month={month}><MonthPicker month={month} current={cycle} max={cycle} base="/monthly/rent" lang={lang} label={t("บิลเดือน", "Bills for")} /></div>
 
       {money && issued.length > 0 && (
         <div className="grid grid-cols-2 gap-3">

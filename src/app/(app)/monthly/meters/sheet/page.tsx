@@ -1,7 +1,7 @@
 import Link from "next/link";
+import { MonthPicker } from "@/components/MonthPicker";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
-import { monthName, shiftMonth } from "@/lib/rent";
 import { normalizeRound } from "@/lib/meter";
 import { MeterSheet } from "./MeterSheet";
 import { cycleMonth, pickMonth } from "@/lib/cycle";
@@ -46,11 +46,7 @@ export default async function MeterSheetPage({ searchParams }: PageProps<"/month
           <h1 className="text-2xl font-semibold">{t("จดมิเตอร์แบบตาราง", "Meter sheet")}</h1>
           <p className="text-sm text-mute">{t("พิมพ์เลขแล้วกด Enter เพื่อไปห้องถัดไป ระบบคิดหน่วยและเตือนค่าผิดปกติให้ทันที", "Type a number and press Enter for the next room. Units and warnings show as you type.")}</p>
         </div>
-        <nav className="flex items-center gap-1 rounded-xl bg-soft p-1">
-          <Link href={`/monthly/meters/sheet?month=${shiftMonth(month, -1)}`} className="grid size-10 place-items-center rounded-xl" aria-label={t("เดือนก่อน", "Previous month")}>‹</Link>
-          <span className="px-2 font-semibold">{monthName(month, lang)}</span>
-          {month < cycle ? <Link href={`/monthly/meters/sheet?month=${shiftMonth(month, 1)}`} className="grid size-10 place-items-center rounded-xl" aria-label={t("เดือนถัดไป", "Next month")}>›</Link> : <span className="size-10" />}
-        </nav>
+        <div className="w-full sm:w-80"><MonthPicker month={month} current={cycle} max={cycle} base="/monthly/meters/sheet" lang={lang} /></div>
       </div>
       <MeterSheet key={month} month={month} lang={lang} rooms={r.rooms.map((x) => ({
         room_id: x.room_id, code: x.code, mode: x.mode, required: x.required, state: x.state, prev: x.prev, avg3: x.avg3,

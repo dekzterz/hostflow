@@ -55,12 +55,12 @@ try {
   const lp = await newPage();
   await lp.goto(BASE + "/login");
   ok(await lp.locator("[data-site-brand]").getByText("บ้านริมน้ำอพาร์ทเม้นท์").isVisible(), "login shows the Thai name");
-  ok(await lp.locator("[data-site-brand]").getByText("Baan Rim Nam Apartment").isVisible(), "login shows the English name");
+  ok(await lp.locator("[data-site-brand]").getByText("Ban Rim Nam Apartment").isVisible(), "login shows the English name");
   ok(await lp.locator("[data-site-brand]").getByText("ระบบจัดการห้องพักรายวันและรายเดือน").isVisible(), "login shows the tagline");
   ok(await lp.locator('[data-mode="in"]').isVisible() && await lp.locator('[data-mode="up"]').isVisible(), "sign in and register tabs");
   ok(await lp.getByRole("link", { name: "ขอลิงก์ทางอีเมล" }).isVisible(), "forgot password link");
   ok(!(await lp.locator("[data-contact-admin], [data-line-login]").count()) && !(await lp.locator("body").innerText()).includes("LINE"), "login has no LINE button or LINE contact link");
-  ok(await lp.getByText("© 2026 บ้านริมน้ำอพาร์ทเม้นท์ | ออกแบบและพัฒนาระบบโดย นางสาวพิชชาภา ปั้นตระกูล — สงวนลิขสิทธิ์").isVisible(), "footer text");
+  ok(await lp.getByText(`© ${new Date().getFullYear()} บ้านริมน้ำอพาร์ทเม้นท์ | พัฒนาโดย นางสาวพิชชาภา ปั้นตระกูล — สงวนลิขสิทธิ์`).isVisible(), "footer text");
   ok(!(await lp.getByText(/สร้างบัญชีเจ้าของ|สร้างที่พัก/).count()), "no create-owner or create-property option");
   await shot("ac1-login", lp);
   await lp.goto(BASE + "/forgot");

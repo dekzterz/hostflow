@@ -689,7 +689,7 @@ try {
     const { data: ov0 } = await sb.rpc("building_overview", { p_property: propId, p_month: "2026-04-01" });
     await page.goto(BASE + "/monthly/history?month=2026-04");
     tx = await text();
-    ok(await page.locator('[data-year="2026"]').count() === 1 && tx.includes("ปี 2569"), "history: months grouped by year (Buddhist year shown)");
+    ok(await page.locator('[data-month-picker="2026-04"]').count() === 1 && tx.includes("เมษายน 2569"), "history: month and year picker shows the Buddhist year");
     ok(tx.includes("ทดสอบ เม.ย.69.xlsx") && tx.includes("ใช้ไฟ 150 หน่วย"), "history: each row shows its source file and the units used", tx.slice(0, 400));
     await page.locator('a[href="/monthly/history?room=T01"]').first().click();
     await page.waitForURL("**/monthly/history?room=T01");
@@ -730,6 +730,74 @@ try {
     ok(q(`select count(*) from invoices where property_id='${propId}'`) === inv0, "printing old invoices creates no bill (not income, not money owed)");
     const hb = await h.from("legacy_bills").select("tenant_name").eq("property_id", propId);
     ok((hb.data ?? []).length === 0, "housekeeping cannot read old bills or tenant names");
+    // ---------- 12d. back bills from the monthly bills page: correct, make, issue, pay with evidence, receipt (no double counting) ----------
+    const bf0 = q(`select coalesce(monthly_billing_from::text, '') from properties where id='${propId}'`);
+    q(`update properties set monthly_billing_from = '2026-06-01' where id='${propId}'`);
+    const invN = q(`select count(*) from invoices where property_id='${propId}'`), payN = q(`select count(*) from payments where property_id='${propId}'`);
+    await page.goto(BASE + "/monthly/bills?month=2026-03");
+    ok(await page.locator('[data-bill-row="T01"][data-source="excel"]').count() === 1 && (await page.locator("[data-bill-summary]").innerText()).includes("4,300"), "bills page lists the Excel bill with its source and the month total");
+    ok((await page.locator("[data-bill-summary]").innerText()).match(/ค้างชำระ\s*฿0\.00/) !== null, "an unverified Excel bill is not counted as owed");
+    const oldId = q(`select id from legacy_bills where property_id='${propId}' and room_code='T01' and period_month='2026-03-01'`);
+    await page.goto(BASE + `/monthly/history/${oldId}`);
+    await page.locator("[data-edit] summary").click();
+    await page.locator('[data-edit] input[name="water"]').fill("150");
+    await page.locator('[data-edit] input[name="reason"]').fill("ค่าน้ำในไฟล์ผิด (ทดสอบ)");
+    await page.locator("[data-edit] button.btn-primary").click();
+    await okUrl();
+    ok(q(`select total from legacy_bills where id='${oldId}'`) === "4350.00" && await page.locator("[data-edits]").count() === 1 && (await page.locator("[data-edits]").innerText()).includes("ค่าน้ำในไฟล์ผิด"),
+      "correcting an old bill needs a reason, recomputes the total and keeps the before/after");
+    const pf = page.locator("[data-pay-form]");
+    await pf.locator('input[name="amount"]').fill("1000");
+    await pf.locator('input[name="paid_on"]').fill("2026-03-04");
+    await pf.locator('input[name="evidence"]').fill("เดินบัญชี 4 มี.ค. (ทดสอบ)");
+    await pf.locator("button").click();
+    await okUrl();
+    await page.locator("[data-pay-form] input[name=amount]").fill("1000");
+    await page.locator("[data-pay-form] input[name=paid_on]").fill("2026-03-04");
+    await page.locator("[data-pay-form] input[name=evidence]").fill("เดินบัญชี 4 มี.ค. (ทดสอบ)");
+    await page.locator("[data-pay-form] button").click();
+    await page.waitForURL(/error=/, { timeout: 15000 });
+    ok(q(`select count(*) from legacy_payments where bill_id='${oldId}'`) === "1", "the same payment can't be recorded twice");
+    ok(!!(await sb.rpc("legacy_payment_record", { p_bill: oldId, p_amount: 99999, p_paid_on: "2026-03-05", p_method: "cash", p_evidence: "ทดสอบเกินยอด" })).error, "a payment can't be more than what is left");
+    ok(!!(await sb.rpc("legacy_bill_update", { p_bill: oldId, p: { rent: "1" }, p_reason: "ทดสอบ" })).error, "amounts are locked once money is recorded");
+    const rid = q(`select id from legacy_payments where bill_id='${oldId}'`);
+    await page.goto(BASE + `/doc/legacy/receipt/${rid}`);
+    tx = await text();
+    ok(tx.includes("ใบเสร็จรับเงิน") && tx.includes("1,000.00") && tx.includes("RB202603-T01-1"), "a receipt prints after the payment is recorded", tx.slice(0, 300));
+    // a back bill for a month with no bill: a draft first, then the real date when issued
+    await page.goto(BASE + "/monthly/bills?month=2026-02");
+    const bc = page.locator('[data-back-room="T01"]');
+    await bc.locator("summary").click();
+    await bc.locator('input[name="rent"]').fill("3000");
+    await bc.locator('input[name="water"]').fill("100");
+    await bc.locator('input[name="reason"]').fill("ไม่มีในไฟล์เดิม (ทดสอบ)");
+    await bc.locator("button").click();
+    await page.waitForURL(/\/monthly\/history\/[0-9a-f-]{36}/, { timeout: 15000 });
+    ok(await page.locator('[data-back-state="draft"]').count() === 1 && await page.locator("[data-print-one]").count() === 0, "a new back bill starts as a draft and can't be printed yet");
+    await page.locator("[data-issue]").click();
+    await okUrl();
+    ok(q(`select doc_no || '|' || doc_date from legacy_bills where property_id='${propId}' and room_code='T01' and period_month='2026-02-01'`) === `BK202602-T01|${today}`, "issuing gets a number and today's date (never back-dated)");
+    ok(!!(await sb.rpc("legacy_bill_create", { p_property: propId, p_room: "T01", p_month: "2026-02-01", p: { rent: "1" }, p_reason: "ซ้ำ" })).error, "a second bill for the same room and month is refused");
+    ok(!!(await sb.rpc("legacy_bill_create", { p_property: propId, p_room: "T01", p_month: "2026-07-01", p: { rent: "1" }, p_reason: "ทดสอบ" })).error, "months the system bills itself can't get a back bill");
+    await page.goto(BASE + "/doc/legacy?month=2026-02");
+    tx = await page.locator('[data-legacy-sheet="T01"]').innerText();
+    ok(tx.includes("BK202602-T01") && tx.includes("3,100"), "the back bill prints with its number and total", tx.slice(0, 300));
+    ok(q(`select count(*) from invoices where property_id='${propId}'`) === invN && q(`select count(*) from payments where property_id='${propId}'`) === payN, "back bills and their payments never create system bills or income entries");
+    ok(!!(await h.rpc("legacy_payment_record", { p_bill: oldId, p_amount: 1, p_paid_on: "2026-03-05", p_method: "cash", p_evidence: "ทดสอบสิทธิ์" })).error, "housekeeping cannot record back payments");
+    await page.goto(BASE + "/monthly/bills?month=2026-03");
+    await page.locator('[data-bill-row="T01"] input[name="r"]').check();
+    await page.locator('[data-print-picked="legacy"]').click();
+    await page.waitForURL(/\/doc\/legacy\?month=2026-03&r=T01/, { timeout: 15000 });
+    ok(await page.locator("[data-legacy-sheet]").count() === 1, "tick rooms on the bills page to print just those");
+    q(`update properties set monthly_billing_from = ${bf0 ? `'${bf0}'` : "null"} where id='${propId}'`);
+    // ---------- 12e. one rule for occupied rooms: a tenant still living after the contract end date is not "empty" ----------
+    const oc0 = (await sb.rpc("building_overview", { p_property: propId, p_month: today })).data;
+    const lz = q(`select id || '|' || coalesce(end_date::text, '') from leases where property_id='${propId}' and status='active' and move_out_date is null and start_date <= '${today}' limit 1`).split("|");
+    q(`update leases set end_date = '${plus(-20)}' where id='${lz[0]}'`);
+    const oc1 = (await sb.rpc("building_overview", { p_property: propId, p_month: today })).data;
+    q(`update leases set end_date = ${lz[1] ? `'${lz[1]}'` : "null"} where id='${lz[0]}'`);
+    ok(oc1.rooms.monthly_occupied === oc0.rooms.monthly_occupied && oc1.todo.leases_expired === (oc0.todo.leases_expired ?? 0) + 1,
+      "a contract past its end date still counts as occupied and shows as waiting to renew", JSON.stringify([oc0.rooms, oc1.rooms, oc1.todo]));
   }
 
   // ---------- 13. tenant account (single-property mode on just for this part; local DB only) ----------
