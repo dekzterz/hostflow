@@ -8,7 +8,8 @@ import { menus, bottomBar, label, type MenuItem } from "@/lib/nav";
 import { getPropertyImages, logoFor } from "@/lib/images";
 import { getBrand, SiteBrand } from "@/components/SiteBrand";
 import { ProductFooter } from "@/components/ProductFooter";
-import { FontStepper } from "@/components/LangThemeSwitch";
+import { FontStepper, ColourQuick } from "@/components/LangThemeSwitch";
+import { cookies } from "next/headers";
 import { Bell } from "@/components/Bell";
 import { SideNav, BottomNav, type NavGroup, type NavLink } from "@/components/AppNav";
 
@@ -55,7 +56,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex flex-1">
       {/* The sidebar always uses the dark (Midnight Navy) set of colours, in light and dark mode alike. */}
-      <aside className="scheme-dark print:hidden sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[#0b1830] text-ink lg:flex">
+      <aside className="scheme-dark print:hidden sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[var(--side,#0b1830)] text-ink lg:flex">
         <div className="px-5 pb-3 pt-5"><SiteBrand brand={brand} lang={lang} /></div>
         <div className="mx-3 mb-4 rounded-xl border border-line bg-soft px-3 py-2 text-xs text-mute">{role}</div>
         <SideNav groups={groups} footer={footer} />
@@ -73,6 +74,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             </div>
             <div className="ml-auto flex items-center gap-2">
               <FontStepper lang={lang} />
+              <ColourQuick lang={lang} current={(await cookies()).get("hf-accent")?.value ?? "blue"} />
               <Bell title={t("การแจ้งเตือน", "Notifications")} label={(n) => t(`ยังไม่อ่าน ${n} รายการ`, `${n} unread`)} />
               <Link href="/settings" className="icon-btn" aria-label={t("ตั้งค่า", "Settings")} title={t("ตั้งค่า", "Settings")}><Icon name="settings" className="size-6" /></Link>
             </div>

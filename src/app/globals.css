@@ -104,6 +104,13 @@
 :root[data-accent="amber"][data-theme="dark"], :root[data-accent="amber"] .scheme-dark { --bg: #0b1830; --line: #22406a; --sage: #fbbf24; --sage2: #3d2c0c; --hover: #4a350f; --focus: #fbbf24; --chart1: #fbbf24; --river-hi: #fbbf24; }
 :root[data-accent="violet"][data-theme="dark"], :root[data-accent="violet"] .scheme-dark { --bg: #0b1830; --line: #22406a; --sage: #a78bfa; --sage2: #2e2155; --hover: #382866; --focus: #a78bfa; --chart1: #a78bfa; --river-hi: #a78bfa; }
 :root[data-accent="rose"][data-theme="dark"], :root[data-accent="rose"] .scheme-dark { --bg: #0b1830; --line: #22406a; --sage: #fb7185; --sage2: #45182a; --hover: #521d33; --focus: #fb7185; --chart1: #fb7185; --river-hi: #fb7185; }
+/* The left menu takes a deep shade of the chosen colour, so a change of colour is easy to see. */
+:root[data-accent="emerald"] .scheme-dark { --side: #052e22; --soft: #0a3d2e; --line: #145340; }
+:root[data-accent="champagne"] .scheme-dark { --side: #2b2110; --soft: #3a2d17; --line: #574423; }
+:root[data-accent="sky"] .scheme-dark { --side: #072a42; --soft: #0b3a5a; --line: #145179; }
+:root[data-accent="amber"] .scheme-dark { --side: #2e1b06; --soft: #40270b; --line: #5e3a12; }
+:root[data-accent="violet"] .scheme-dark { --side: #1e1142; --soft: #2a1a5a; --line: #3d2a7c; }
+:root[data-accent="rose"] .scheme-dark { --side: #330a1a; --soft: #461126; --line: #651c38; }
 @media (prefers-color-scheme: dark) {
   :root[data-accent="emerald"]:not([data-theme="light"]) { --bg: #0b1830; --line: #22406a; --sage: #34d399; --sage2: #0f3a2e; --hover: #134535; --focus: #34d399; --chart1: #34d399; --river-hi: #34d399; }
   :root[data-accent="champagne"]:not([data-theme="light"]) { --bg: #0b1830; --line: #22406a; --sage: #e0c48a; --sage2: #3a2f18; --hover: #46391d; --focus: #e0c48a; --chart1: #e0c48a; --river-hi: #e0c48a; }

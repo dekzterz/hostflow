@@ -86,3 +86,26 @@ export function AccentSwitch({ lang, current }: { lang: "th" | "en"; current: st
     </div>
   );
 }
+
+/** Colour in the top bar: one tap opens the seven colours, one more tap changes the whole app. */
+export function ColourQuick({ lang, current }: { lang: "th" | "en"; current: string }) {
+  const cur = ACCENT_OPTS.find(([v]) => v === current) ?? ACCENT_OPTS[0];
+  return (
+    <details className="relative" data-colour-quick>
+      <summary className="icon-btn list-none [&::-webkit-details-marker]:hidden" aria-label={lang === "en" ? "Theme colour" : "เปลี่ยนสีธีม"} title={lang === "en" ? "Theme colour" : "เปลี่ยนสีธีม"}>
+        <span aria-hidden className="size-6 rounded-full ring-2 ring-line" style={{ background: cur[1] }} />
+      </summary>
+      <div className="absolute right-0 z-30 mt-2 w-60 space-y-1 rounded-xl border border-line bg-panel p-2 shadow-lg">
+        <p className="px-2 pb-1 text-xs text-mute">{lang === "en" ? "Theme colour" : "สีธีม"}</p>
+        {ACCENT_OPTS.map(([v, hex, th, en]) => (
+          <form action={setAccent} key={v}>
+            <input type="hidden" name="accent" value={v} />
+            <button className={`flex min-h-10 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-hover ${current === v ? "bg-sage2 font-semibold" : ""}`} aria-pressed={current === v} data-colour-btn={v}>
+              <span aria-hidden className="size-5 shrink-0 rounded-full" style={{ background: hex }} />{lang === "en" ? en : th}{current === v && <span aria-hidden className="ml-auto">✓</span>}
+            </button>
+          </form>
+        ))}
+      </div>
+    </details>
+  );
+}
