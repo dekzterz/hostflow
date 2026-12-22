@@ -82,6 +82,24 @@ try {
   const p = (await sb.from("properties").select("electric_unit_price,water_flat_fee").eq("id", propId).single()).data;
   ok(Number(p.electric_unit_price) === 8 && Number(p.water_flat_fee) === 100, "electric 8/unit and water 100/month saved", JSON.stringify(p));
 
+  // billing settings page kept short: rooms, deposit deductions and the check-in guide live on their own pages
+  ok(await page.locator("#house_rules_th, #guest_guide_th, [data-room-types], #presets").count() === 0, "billing settings no longer shows house rules, guide, room types or deductions");
+  await page.goto(BASE + "/settings/guide");
+  await page.fill("#house_rules_th", "ห้ามสูบบุหรี่ (ทดสอบ)");
+  await Promise.all([okUrl(), page.locator("[data-guest-guide] button.btn-primary").click()]);
+  await page.goto(BASE + "/monthly/settings");
+  await Promise.all([okUrl(), page.locator("form").filter({ has: page.locator("#electric_unit_price") }).getByRole("button", { name: "บันทึก" }).click()]);
+  const g = (await sb.from("properties").select("house_rules_th,electric_unit_price").eq("id", propId).single()).data;
+  ok(g?.house_rules_th === "ห้ามสูบบุหรี่ (ทดสอบ)" && Number(g?.electric_unit_price) === 8, "house rules saved on their own page and kept when billing defaults are saved", JSON.stringify(g));
+  await page.goto(BASE + "/monthly/settings/rooms");
+  ok(await page.locator("[data-room-types] li").count() >= 1, "room types page lists the rooms");
+  await page.goto(BASE + "/monthly/settings/deductions");
+  await page.fill('input[name="name_th"]', "ค่าทำความสะอาด (ทดสอบ)"); await page.fill('input[name="amount"]', "300");
+  await Promise.all([okUrl(), page.getByRole("button", { name: "เพิ่มรายการ" }).click()]);
+  ok(((await sb.from("deposit_deduction_presets").select("id").eq("property_id", propId).eq("name_th", "ค่าทำความสะอาด (ทดสอบ)")).data ?? []).length === 1, "deposit deduction added on its own page");
+  await page.goto(BASE + "/settings");
+  ok(await page.locator('a[href="/monthly/settings/rooms"], a[href="/monthly/settings/deductions"], a[href="/settings/guide"]').count() === 3, "settings menu links to the moved pages");
+
   // ---------- 3. new tenant (move-in) ----------
   await page.goto(BASE + `/monthly/new?room=${R.T01}`);
   await page.fill("#start_date", month1);

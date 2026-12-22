@@ -22,7 +22,7 @@ export default async function RoomRules({ params, searchParams }: PageProps<"/mo
   const back = `/monthly/room/${id}`;
   return (
     <div className="space-y-4">
-      <Link href="/monthly/settings" className="text-sm text-sage">← {t("ตั้งค่าบิลและห้อง", "Billing and rooms")}</Link>
+      <Link href="/monthly/settings/rooms" className="text-sm text-sage">← {t("ประเภทห้องและค่าเช่า", "Room types and rent")}</Link>
       <h1 className="text-2xl font-semibold">{t("กฎเฉพาะห้อง", "Room rules")} {r.code}</h1>
       <p className="text-sm text-mute">{t("ใช้กับสัญญาใหม่และสัญญาที่ไม่ได้ตั้งค่าเอง ถ้าสัญญาตั้งค่าเองไว้ ค่าของสัญญาจะชนะ", "Used by leases that don't set their own value. A lease's own value wins.")}</p>
       <Notice sp={sp} lang={lang} />
