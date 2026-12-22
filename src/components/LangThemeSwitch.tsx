@@ -1,3 +1,4 @@
+import { Icon } from "@/components/Icon";
 import { setAccent, setFontSize, setLang, setTheme, stepFontSize } from "@/app/prefs-actions";
 
 export function LangSwitch({ lang }: { lang: "th" | "en" }) {
@@ -117,7 +118,7 @@ export function NightQuick({ lang, current }: { lang: "th" | "en"; current: stri
   return (
     <form action={setTheme}>
       <input type="hidden" name="theme" value={dark ? "light" : "dark"} />
-      <button className="icon-btn text-xl" aria-label={label} title={label} aria-pressed={dark} data-night-toggle>{dark ? "☀" : "☾"}</button>
+      <button className="icon-btn" aria-label={label} title={label} aria-pressed={dark} data-night-toggle><Icon name={dark ? "sun" : "moon"} className="size-6" /></button>
     </form>
   );
 }

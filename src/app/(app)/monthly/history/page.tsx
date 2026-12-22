@@ -47,7 +47,7 @@ export default async function History({ searchParams }: PageProps<"/monthly/hist
             <nav key={y} className="space-y-1" aria-label={t(`เลือกเดือน ปี ${be(y)}`, `Choose a month of ${y}`)} data-year={y}>
               <p className="text-xs font-semibold text-mute">{t("ปี", "Year")} {be(y)}</p>
               <div className="flex flex-wrap gap-1.5 text-xs">
-                {months.filter((m) => m.startsWith(y)).map((m) => <Link key={m} href={`/monthly/history?month=${m}`} className={`rounded-full px-3 py-1 ${m === month ? "bg-sage text-sage-ink" : "bg-soft"}`}>{monthName(m, lang)}</Link>)}
+                {months.filter((m) => m.startsWith(y)).map((m) => <Link key={m} href={`/monthly/history?month=${m}`} className={`rounded-full px-3 py-2 ${m === month ? "bg-sage text-sage-ink" : "bg-soft"}`}>{monthName(m, lang)}</Link>)}
               </div>
             </nav>
           ))}

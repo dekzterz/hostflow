@@ -1,4 +1,5 @@
 "use client";
+import { Icon } from "@/components/Icon";
 
 import Link from "next/link";
 import { useActionState, useRef, useState, useTransition } from "react";
@@ -144,7 +145,7 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
         <section className="card space-y-2 p-3 print:hidden" data-meter-photo>
           <div className="flex flex-wrap items-center gap-3">
             <label className={`btn cursor-pointer ${reading ? "pointer-events-none opacity-50" : ""}`}>
-              <span aria-hidden>📷</span> {reading ? (en ? "Reading the photo…" : "AI กำลังอ่านรูป…") : en ? "Fill from a photo of the paper sheet" : "กรอกจากรูปใบจดมิเตอร์"}
+              <Icon name="camera" className="size-5" /> {reading ? (en ? "Reading the photo…" : "AI กำลังอ่านรูป…") : en ? "Fill from a photo of the paper sheet" : "กรอกจากรูปใบจดมิเตอร์"}
               <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={reading}
                 onChange={(e) => { readPhoto(e.target.files?.[0]); e.target.value = ""; }} data-meter-photo-input />
             </label>
@@ -168,7 +169,7 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
         const list = shownRooms.filter((r) => groupOf(r.mode) === g.key);
         if (!list.length) return null;
         return (
-          <section key={g.key} className="card overflow-x-auto p-0">
+          <section key={g.key} className="card relative overflow-x-auto p-0">
             <h2 className="border-b border-line bg-soft px-3 py-2 text-sm font-semibold">{en ? g.en : g.th} · {list.length}
               {g.key !== "monthly" && <span className="ml-2 font-normal text-mute">{en ? "No monthly bill. Electricity is an internal cost." : "ไม่ออกบิลรายเดือน ค่าไฟเป็นต้นทุนของที่พัก"}</span>}</h2>
             <table className="w-full min-w-[1040px] table-fixed text-sm print:min-w-0">
@@ -223,7 +224,7 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
                       <td className="px-3 py-1.5 print:hidden">
                         {!r.replaced && (
                           <label className={`inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-lg border px-2 text-xs ${photos[r.room_id] ? "border-sage text-sage" : "border-line text-mute"}`} title={en ? "Take or choose a photo" : "ถ่ายรูปหรือเลือกจากอัลบั้ม"}>
-                            <span aria-hidden>📷</span>{photos[r.room_id] ? (en ? "Added" : "แนบแล้ว") : (en ? "Photo" : "รูป")}
+                            <Icon name="camera" className="size-4" />{photos[r.room_id] ? (en ? "Added" : "แนบแล้ว") : (en ? "Photo" : "รูป")}
                             <input type="file" accept="image/*" className="sr-only" data-row-photo={r.code} aria-label={`${en ? "Photo" : "รูป"} ${r.code}`}
                               onChange={(e) => { void addPhoto(r.room_id, e.target.files?.[0]); e.target.value = ""; }} />
                           </label>

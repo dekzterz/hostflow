@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { RestoreForm } from "./RestoreForm";
@@ -27,7 +28,7 @@ export default async function ExportPage() {
       <ul className="card divide-y divide-line p-0 text-sm">
         {files.map(([href, name, hint]) => (
           <li key={href}><a href={href} className="flex items-center gap-3 px-4 py-3" download>
-            <span aria-hidden className="grid size-10 place-items-center rounded-xl bg-soft">⇩</span>
+            <span aria-hidden className="grid size-10 place-items-center rounded-xl bg-soft"><Icon name="download" className="size-5" /></span>
             <span className="flex-1"><span className="block font-medium">{name}</span><span className="block text-xs text-mute">{hint}</span></span>
           </a></li>
         ))}
@@ -36,7 +37,7 @@ export default async function ExportPage() {
         <h2 className="font-semibold">{t("ไฟล์สำรองข้อมูลของที่พัก และการกู้คืน", "Property backup file and restore")}</h2>
         <p className="text-mute">{t("ไฟล์นี้มีห้อง ผู้เช่า สัญญา และเลขมิเตอร์ (มีชื่อผู้เช่า เก็บไว้ในเครื่องของคุณเท่านั้น ห้ามส่งต่อ) ใช้กู้ข้อมูลที่หายไปกลับมาได้ ระบบจะไม่เขียนทับหรือลบข้อมูลที่มีอยู่",
           "Rooms, tenants, leases and meter readings (holds tenant names: keep it on your own computer). Restore only puts back missing rows; nothing is overwritten or deleted.")}</p>
-        <a href="/export/backup" download className="btn-primary inline-flex" data-backup-download>⇩ {t("ดาวน์โหลดไฟล์สำรอง", "Download backup file")}</a>
+        <a href="/export/backup" download className="btn-primary inline-flex items-center gap-2" data-backup-download><Icon name="download" className="size-5" /> {t("ดาวน์โหลดไฟล์สำรอง", "Download backup file")}</a>
         <RestoreForm />
       </section>
       <section className="card space-y-1 text-sm">

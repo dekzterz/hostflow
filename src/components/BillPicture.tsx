@@ -46,7 +46,7 @@ export function BillPicture({ invoiceId, room, uiLang, compact = false }: { invo
     <div className="space-y-2" data-bill-picture={room}>
       {!url && (
         <button type="button" className={compact ? "btn min-h-9 w-full text-sm" : "btn w-full"} disabled={busy} onClick={() => make(lang)} data-make-picture>
-          {busy ? t("กำลังสร้างรูป…", "Making the picture…") : t("🖼️ สร้างรูปบิล", "🖼️ Make bill picture")}
+          {busy ? t("กำลังสร้างรูป…", "Making the picture…") : t("สร้างรูปบิล", "Make bill picture")}
         </button>
       )}
       {err && <p className="err" role="alert">{err === "not issued" ? t("ต้องออกบิลก่อนจึงทำรูปได้", "Issue the bill first") : t("ทำรูปไม่สำเร็จ ลองใหม่อีกครั้ง", "Could not make the picture. Try again.")}</p>}
