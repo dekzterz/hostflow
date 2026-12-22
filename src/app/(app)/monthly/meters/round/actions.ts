@@ -73,23 +73,29 @@ export async function saveMeterCheckAction(f: FormData) {
   redirect(`${back}${sep}${error ? `error=${encodeURIComponent(error.message)}` : "ok=1"}#check`);
 }
 
-export type SheetResult = { done?: number; errors?: { room: string; code: string; error: string }[]; error?: string };
+export type SheetResult = { done?: number; made?: number; errors?: { room: string; code: string; error: string }[]; error?: string };
 
 /** Desktop sheet: save every row that was typed or changed, one by one, through the same database rule as the phone.
- *  A row that fails (lower than last month, missing reason, issued bill) is reported and the rest still save. Bills are never made here. */
+ *  A row that fails (lower than last month, missing reason, issued bill) is reported and the rest still save.
+ *  Once every billable room is read, finance staff get the draft bills made (never issued: a person checks them first). */
 export async function saveMeterSheetAction(_prev: SheetResult | undefined, f: FormData): Promise<SheetResult> {
   const month = s(f, "month");
   if (!/^\d{4}-\d{2}$/.test(month)) return { error: "month" };
-  const rows: { room: string; code: string; reading: string; reason: string }[] = [];
+  const rows: { room: string; code: string; reading: string; reason: string; photo: string }[] = [];
+  let photoBytes = 0;
   for (const [k, v] of f.entries()) {
     const m = /^v_([0-9a-f-]{36})$/.exec(k);
     if (!m || !UUID.test(m[1]) || String(v).trim() === "") continue;
     const reading = parseMoney(String(v));
     const code = s(f, `c_${m[1]}`).slice(0, 20);
     if (reading === null) return { errors: [{ room: m[1], code, error: "money_invalid" }] };
-    rows.push({ room: m[1], code, reading, reason: s(f, `why_${m[1]}`).slice(0, 300) });
+    const photo = s(f, `p_${m[1]}`);
+    if (photo && (photo.length > 4_200_000 || !/^[A-Za-z0-9+/=]+$/.test(photo))) return { errors: [{ room: m[1], code, error: "invalid file" }] };
+    photoBytes += photo.length;
+    rows.push({ room: m[1], code, reading, reason: s(f, `why_${m[1]}`).slice(0, 300), photo });
   }
   if (rows.length > 200) return { error: "too many rows" };
+  if (photoBytes > 11_000_000) return { error: "photos too large: save in two rounds" };
   const { supabase, properties } = await requireUser();
   const prop = properties[0];
   const errors: NonNullable<SheetResult["errors"]> = [];
@@ -97,12 +103,23 @@ export async function saveMeterSheetAction(_prev: SheetResult | undefined, f: Fo
   for (const r of rows) {
     const { error } = await supabase.rpc("save_meter_reading", {
       p_property: prop.property_id, p_month: `${month}-01`, p_room: r.room, p_kind: "electric",
-      p_reading: r.reading, p_reason: r.reason || null, p_replace: null, p_photo_mime: null, p_photo_b64: null,
+      p_reading: r.reading, p_reason: r.reason || null, p_replace: null,
+      p_photo_mime: r.photo ? "image/jpeg" : null, p_photo_b64: r.photo || null,
     });
     if (error) errors.push({ room: r.room, code: r.code, error: error.message });
     else done++;
   }
+  let made: number | undefined;
+  if (done > 0 && can(prop, "finance_edit")) {
+    const { data } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${month}-01`, p_kind: "electric" });
+    const round = data ? normalizeRound(data as Record<string, unknown>) : null;
+    if (round && billingReady(round) && round.bills && round.bills.draft + round.bills.issued === 0 && (!round.billing_from || month >= round.billing_from)) {
+      const { data: g, error: ge } = await supabase.rpc("generate_bills", { p_property: prop.property_id, p_month: `${month}-01` });
+      if (!ge && g) made = Number((g as { created?: number }).created ?? 0);
+    }
+  }
   revalidatePath("/monthly/meters/round");
   revalidatePath("/monthly/meters/sheet");
-  return { done, errors };
+  revalidatePath("/monthly/bills");
+  return { done, errors, made };
 }

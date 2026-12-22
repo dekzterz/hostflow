@@ -9,10 +9,18 @@ import type { PhotoResult } from "@/lib/meter-photo";
 import { saveMeterSheetAction, type SheetResult } from "../round/actions";
 import { readSheetPhotoAction } from "./actions";
 
-type Row = { room_id: string; code: string; mode: string; required: boolean; state: RoomState; prev: number | null; avg3: number | null; reading: number | null; replaced: boolean };
+type Row = {
+  room_id: string; code: string; mode: string; required: boolean; state: RoomState; prev: number | null; avg3: number | null; reading: number | null; replaced: boolean;
+  type?: string | null; tenant?: string | null; billable?: boolean; price?: number | null;
+};
+const MODE: Record<string, [string, string]> = {
+  monthly: ["รายเดือน", "Monthly"], flex: ["รายเดือน", "Monthly"], daily: ["รายวัน", "Daily"], storage: ["ห้องเก็บของ", "Storage"],
+};
+const baht = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 2 });
 
 const ERR: Record<string, [string, string]> = {
   "reading is lower than last month": ["เลขน้อยกว่าเดือนก่อน ถ้าเปลี่ยนมิเตอร์ให้บันทึกในหน้าจดทีละห้อง", "Lower than last month. For a new meter, use the room-by-room screen."],
+  "invalid file": ["รูปใช้ไม่ได้ ลองถ่ายใหม่", "This photo cannot be used"],
   "please give a reason": ["แก้เลขที่บันทึกแล้ว ต้องใส่เหตุผล", "Changing a saved number needs a reason"],
   "this reading is on an issued bill; void the bill first": ["เลขนี้อยู่ในบิลที่ออกแล้ว ต้องยกเลิกบิลก่อน", "This number is on an issued bill; void the bill first"],
   money_invalid: ["ตัวเลขไม่ถูกต้อง", "Not a valid number"],
@@ -37,6 +45,19 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
   const [aiError, setAiError] = useState("");
   const [aiChecked, setAiChecked] = useState(false);
   const [reading, startReading] = useTransition();
+  const [filter, setFilter] = useState<"all" | "todo" | "done">("all");
+  // One photo per row, shrunk on the device; sent only together with a new or changed number.
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  const [photoErr, setPhotoErr] = useState("");
+  const addPhoto = async (id: string, file: File | undefined) => {
+    if (!file) return;
+    setPhotoErr("");
+    try {
+      const { b64, mime } = await fileToPayload(file, 1280);
+      if (mime !== "image/jpeg") throw new Error("type");
+      setPhotos((p) => ({ ...p, [id]: b64 }));
+    } catch { setPhotoErr("file"); }
+  };
   const readPhoto = (file: File | undefined) => {
     if (!file) return;
     setAiError(""); setAiResult(null);
@@ -73,6 +94,9 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
   };
   const pendingRows = rooms.filter((r) => { const i = rowInfo(r); return i.changed || i.isNew; });
   const aiPending = pendingRows.filter((r) => aiRooms.has(r.room_id)).length;
+  const isDone = (r: Row) => r.reading !== null || r.replaced;
+  const shownRooms = rooms.filter((r) => filter === "all" || (filter === "done" ? isDone(r) : !isDone(r)));
+  const doneCount = rooms.filter(isDone).length;
   const blockers = rooms.filter((r) => { const i = rowInfo(r); return i.bad || ((i.changed || i.isNew) && i.flag === "lower"); });
 
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>, id: string) => {
@@ -97,9 +121,27 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
         </ul>
       )}
       {state?.error && <p className="err">{state.error}</p>}
+      {state?.made !== undefined && state.made > 0 && (
+        <p role="status" className="rounded-xl bg-sage2 p-3 text-sm text-sage" data-made>
+          {en ? `All billable rooms are read. ${state.made} draft bill(s) were made. Check them before issuing.` : `จดครบทุกห้องที่ต้องออกบิลแล้ว ระบบสร้างบิลร่าง ${state.made} ใบ กรุณาตรวจก่อนออกบิล`}{" "}
+          <Link href={`/monthly/bills?month=${month}`} className="font-semibold underline">{en ? "Check draft bills ›" : "ตรวจบิลร่าง ›"}</Link>
+        </p>
+      )}
+      {photoErr && <p className="err" role="alert">{tx(AI_ERR.file)}</p>}
+
+      <div className="flex flex-wrap items-center gap-2 print:hidden" data-sheet-tools>
+        <div className="flex gap-1 rounded-xl bg-soft p-1" role="group" aria-label={en ? "Show" : "แสดง"}>
+          {([["all", en ? `All ${rooms.length}` : `ทั้งหมด ${rooms.length}`], ["todo", en ? `Not read ${rooms.length - doneCount}` : `ยังไม่จด ${rooms.length - doneCount}`], ["done", en ? `Read ${doneCount}` : `จดแล้ว ${doneCount}`]] as const).map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setFilter(k)} aria-pressed={filter === k} data-filter={k}
+              className={`min-h-10 rounded-lg px-3 text-sm ${filter === k ? "bg-panel font-semibold text-sage shadow-sm" : "text-mute"}`}>{label}</button>
+          ))}
+        </div>
+        <button type="button" className="btn ml-auto" onClick={() => window.print()} data-print-sheet>
+          <span aria-hidden>🖨️</span> {en ? "Print meter sheet" : "พิมพ์ใบจดมิเตอร์"}</button>
+      </div>
 
       {aiOn && (
-        <section className="card space-y-2 p-3" data-meter-photo>
+        <section className="card space-y-2 p-3 print:hidden" data-meter-photo>
           <div className="flex flex-wrap items-center gap-3">
             <label className={`btn cursor-pointer ${reading ? "pointer-events-none opacity-50" : ""}`}>
               <span aria-hidden>📷</span> {reading ? (en ? "Reading the photo…" : "AI กำลังอ่านรูป…") : en ? "Fill from a photo of the paper sheet" : "กรอกจากรูปใบจดมิเตอร์"}
@@ -123,21 +165,25 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
       )}
 
       {GROUPS.map((g) => {
-        const list = rooms.filter((r) => groupOf(r.mode) === g.key);
+        const list = shownRooms.filter((r) => groupOf(r.mode) === g.key);
         if (!list.length) return null;
         return (
           <section key={g.key} className="card overflow-x-auto p-0">
-            <h2 className="border-b border-line bg-soft px-3 py-2 text-sm font-semibold">{en ? g.en : g.th} · {list.length}</h2>
-            <table className="w-full min-w-[720px] table-fixed text-sm">
-              <colgroup><col className="w-24" /><col className="w-32" /><col className="w-44" /><col className="w-24" /><col className="w-32" /><col /></colgroup>
+            <h2 className="border-b border-line bg-soft px-3 py-2 text-sm font-semibold">{en ? g.en : g.th} · {list.length}
+              {g.key !== "monthly" && <span className="ml-2 font-normal text-mute">{en ? "No monthly bill. Electricity is an internal cost." : "ไม่ออกบิลรายเดือน ค่าไฟเป็นต้นทุนของที่พัก"}</span>}</h2>
+            <table className="w-full min-w-[1040px] table-fixed text-sm print:min-w-0">
+              <colgroup><col className="w-20" /><col className="w-28" /><col className="w-40" /><col className="w-24" /><col className="w-36" /><col className="w-20" /><col className="w-28" /><col className="w-24 print:w-0" /><col /></colgroup>
               <thead className="text-left text-xs text-mute">
                 <tr>
-                  <th className="px-3 py-2">{en ? "Room" : "ห้อง"}</th>
-                  <th className="px-3 py-2 text-right">{en ? "Last month" : "เลขเดือนก่อน"}</th>
-                  <th className="px-3 py-2">{en ? "This month" : "เลขเดือนนี้"}</th>
+                  <th className="px-3 py-2">{en ? "Room" : "เลขห้อง"}</th>
+                  <th className="px-3 py-2">{en ? "Type" : "ประเภทห้อง"}</th>
+                  <th className="px-3 py-2">{en ? "Tenant" : "ผู้เช่า"}</th>
+                  <th className="px-3 py-2 text-right">{en ? "Previous" : "เลขก่อนหน้า"}</th>
+                  <th className="px-3 py-2">{en ? "Latest" : "เลขล่าสุด"}</th>
                   <th className="px-3 py-2 text-right">{en ? "Units" : "หน่วย"}</th>
-                  <th className="px-3 py-2 text-right">{en ? "3-month avg" : "เฉลี่ย 3 เดือน"}</th>
-                  <th className="px-3 py-2">{en ? "Check / reason" : "ตรวจสอบ / เหตุผล"}</th>
+                  <th className="px-3 py-2 text-right">{en ? "Electricity" : "ค่าไฟ"}</th>
+                  <th className="px-3 py-2 print:hidden">{en ? "Photo" : "รูป"}</th>
+                  <th className="px-3 py-2">{en ? "Status" : "สถานะ"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,6 +198,9 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
                         {aiRooms.has(r.room_id) && <span className="block text-xs font-normal text-warn">{en ? "From photo: check" : "จากรูป: ตรวจสอบ"}</span>}
                         {r.state === "needs_opening" && <span className="block text-xs font-normal text-warn">{en ? "Opening number" : "เลขตั้งต้น"}</span>}
                       </th>
+                      <td className="px-3 py-1.5 text-xs">{r.type ?? tx(MODE[r.mode] ?? MODE.monthly)}
+                        {r.type && <span className="block text-mute">{tx(MODE[r.mode] ?? MODE.monthly)}</span>}</td>
+                      <td className="truncate px-3 py-1.5 text-xs" title={r.tenant ?? undefined}>{r.tenant ?? <span className="text-mute">{r.mode === "daily" ? (en ? "Guests (Airbnb)" : "แขกรายวัน") : r.mode === "storage" ? "–" : en ? "Vacant" : "ว่าง"}</span>}</td>
                       <td className="px-3 py-1.5 text-right tabular-nums text-mute">{r.prev ?? "–"}</td>
                       <td className="px-3 py-1.5">
                         {r.replaced ? (
@@ -168,8 +217,22 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
                         )}
                       </td>
                       <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{i.units ?? "–"}</td>
-                      <td className="px-3 py-1.5 text-right tabular-nums text-mute">{r.avg3 ?? "–"}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums" data-electric>
+                        {r.price != null && i.units != null && i.units >= 0 ? <>{baht(Math.round(i.units * r.price * 100) / 100)}{!r.billable && <span className="block text-xs text-mute">{en ? "cost" : "ต้นทุน"}</span>}</> : <span className="text-mute">–</span>}
+                      </td>
+                      <td className="px-3 py-1.5 print:hidden">
+                        {!r.replaced && (
+                          <label className={`inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-lg border px-2 text-xs ${photos[r.room_id] ? "border-sage text-sage" : "border-line text-mute"}`} title={en ? "Take or choose a photo" : "ถ่ายรูปหรือเลือกจากอัลบั้ม"}>
+                            <span aria-hidden>📷</span>{photos[r.room_id] ? (en ? "Added" : "แนบแล้ว") : (en ? "Photo" : "รูป")}
+                            <input type="file" accept="image/*" className="sr-only" data-row-photo={r.code} aria-label={`${en ? "Photo" : "รูป"} ${r.code}`}
+                              onChange={(e) => { void addPhoto(r.room_id, e.target.files?.[0]); e.target.value = ""; }} />
+                          </label>
+                        )}
+                        {photos[r.room_id] && (i.changed || i.isNew) && <input type="hidden" name={`p_${r.room_id}`} value={photos[r.room_id]} />}
+                        {photos[r.room_id] && !(i.changed || i.isNew) && <span className="block text-[11px] text-warn">{en ? "Type the number to save it" : "พิมพ์เลขเพื่อบันทึกพร้อมรูป"}</span>}
+                      </td>
                       <td className="px-3 py-1.5">
+                        {r.avg3 != null && <span className="block text-[11px] text-mute">{en ? "3-month avg" : "เฉลี่ย 3 เดือน"} {r.avg3}</span>}
                         {i.bad && <span className="text-xs text-bad">{tx(ERR.money_invalid)}</span>}
                         {!i.bad && i.flag && <span className={`block text-xs ${i.flag === "lower" ? "text-bad" : "text-warn"}`}>{tx(FLAG_TEXT[i.flag])}</span>}
                         {i.changed && (
@@ -187,7 +250,7 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
         );
       })}
 
-      <div className="sticky bottom-20 z-10 lg:bottom-2 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
+      <div className="sticky bottom-20 z-10 lg:bottom-2 print:hidden flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel p-3 shadow-lg">
         <span className="text-sm text-mute">
           {en ? `${pendingRows.length} room(s) to save` : `รอบันทึก ${pendingRows.length} ห้อง`}
           {blockers.length > 0 && <b className="ml-2 text-bad">{en ? `Fix ${blockers.length} red row(s) first` : `แก้แถวสีแดง ${blockers.length} แถวก่อน`}</b>}
@@ -198,7 +261,7 @@ export function MeterSheet({ rooms, month, lang, limits, aiOn = false }: { rooms
             {en ? `I checked all ${aiPending} number(s) from the photo` : `ตรวจเลขจากรูปครบ ${aiPending} ห้องแล้ว`}
           </label>
         ) : (
-          <span className="text-xs text-mute">{en ? "Photos can be added on the phone screen." : "แนบรูปได้ในหน้าจดทีละห้องบนมือถือ"}</span>
+          <span className="text-xs text-mute">{en ? "Each row can have a photo of its meter." : "แนบรูปมิเตอร์ได้ทุกแถว"}</span>
         )}
         <button className="btn-primary ml-auto disabled:cursor-not-allowed disabled:opacity-50" disabled={pending || pendingRows.length === 0 || blockers.length > 0 || (aiPending > 0 && !aiChecked)}>
           {pending ? (en ? "Saving…" : "กำลังบันทึก…") : en ? "Save all" : "บันทึกทั้งหมด"}

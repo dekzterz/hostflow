@@ -107,9 +107,13 @@ try {
   await page.goto(BASE + `/monthly/meters`);
   const meter = page.locator(`input[name="r_electric_${R.T01}"]`);
   ok(await meter.count() === 1, "meter page has a box for room T01");
-  await meter.fill("150");
-  await page.getByRole("button", { name: "บันทึกเลขมิเตอร์" }).click();
-  await okUrl();
+  // the reading itself goes in through the sheet: once every billable room is read, the draft bills are made
+  await page.goto(BASE + "/monthly/meters/sheet");
+  await page.getByLabel("ห้อง T01", { exact: true }).fill("150");
+  ok((await page.locator("tr", { has: page.getByLabel("ห้อง T01", { exact: true }) }).locator("[data-electric]").innerText()).includes("400"), "sheet shows electricity 50 units × 8 = 400 as you type");
+  await page.getByRole("button", { name: "บันทึกทั้งหมด" }).evaluate((b) => b.click()); // phone size: the sticky bar sits under the bottom menu
+  await page.locator("[data-made]").waitFor({ timeout: 15000 });
+  ok((await page.locator("[data-made]").innerText()).includes("บิลร่าง 1 ใบ"), "saving the last billable room makes the draft bill");
   await shot("p2a-03-meters");
 
   // ---------- 5. bills: make drafts, issue, no duplicates ----------
