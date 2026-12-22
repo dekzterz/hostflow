@@ -128,12 +128,34 @@ try {
   await page.goto(BASE + `/monthly/bill/${billId}`);
   tx = await text();
   ok(Number(bills[0].total) === 3500, "bill = rent 3,000 + electric 50 units × 8 + water 100 = 3,500", `${bills[0].total} | ${tx.slice(0, 300)}`);
-  await page.getByRole("button", { name: "ออกบิล (ได้เลขที่ แก้ไม่ได้อีก)" }).click();
+  // Issue the month's ready bills with a date the owner picks (an earlier date asks for a reason)
+  await page.goto(BASE + "/monthly/bills");
+  const iform = page.locator("[data-issue-all]").first();
+  await iform.waitFor({ timeout: 15000 });
+  ok(await iform.locator("[data-issue-date]").inputValue() === today && await iform.locator("[data-issue-reason]").count() === 0, "issue-all form: date defaults to today, no reason box");
+  ok(await iform.locator("[data-issue-date]").getAttribute("max") === plus(31), "issue-all form: a date up to 31 days ahead can be picked");
+  await iform.locator("[data-issue-date]").fill(plus(-3));
+  await iform.locator("[data-issue-reason]").waitFor({ timeout: 5000 });
+  ok(true, "an earlier date shows the reason box");
+  await iform.locator("[data-issue-reason]").fill("ออกบิลตามรอบเดิม");
+  await iform.locator("button").click();
   await okUrl();
-  const issued = (await sb.from("invoices").select("invoice_no,status,period_month,due_date").eq("id", billId).single()).data;
+  const issued = (await sb.from("invoices").select("invoice_no,status,period_month,due_date,issue_date,backdate_reason").eq("id", billId).single()).data;
+  ok(issued.issue_date === plus(-3) && issued.backdate_reason === "ออกบิลตามรอบเดิม", "issued with the chosen date and the reason", JSON.stringify(issued));
   ok(issued.status === "issued" && /^INV\d{4}-\d{4}$/.test(issued.invoice_no), "issued bill gets a number", JSON.stringify(issued));
   ok(issued.due_date === issued.period_month.slice(0, 8) + "05", "Excel cycle: the bill for month M is due on the 5th of month M", JSON.stringify(issued));
   await shot("p2a-04-bill");
+  // Room board: look at another month with ‹ ›
+  await page.goto(BASE + "/monthly");
+  const cur = await page.locator("[data-board-month]").getAttribute("data-board-month");
+  await page.locator("[data-month-prev]").click();
+  await page.waitForURL(/[?&]month=\d{4}-\d{2}/, { timeout: 15000 });
+  const prev = await page.locator("[data-board-month]").getAttribute("data-board-month");
+  ok(prev < cur && await page.locator("[data-month-note]").isVisible() && await page.locator("[data-month-now]").isVisible(), "room board: ‹ shows the month before, with a note and a way back", `${cur} -> ${prev}`);
+  await shot("p2a-04b-board-prev-month");
+  await page.locator("[data-month-now]").click();
+  await page.waitForFunction((c) => document.querySelector("[data-board-month]")?.getAttribute("data-board-month") === c, cur, { timeout: 15000 });
+  ok(!page.url().includes("month="), "room board: back to this round");
   await page.goto(BASE + `/doc/invoice/${billId}`);
   tx = (await page.locator("body").innerText()).replace(/\s+/g, " ");
   ok(tx.includes(issued.invoice_no) && tx.includes("3,500"), "printable invoice shows number and total", tx.slice(0, 200));

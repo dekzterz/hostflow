@@ -6,10 +6,10 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { fmtDate, fmtMoney } from "@/lib/booking";
-import { monthName } from "@/lib/rent";
+import { monthName, shiftMonth } from "@/lib/rent";
 import { normalizeRound } from "@/lib/meter";
 import { BOARD_STATE, boardState, daysUntil, type BoardState } from "@/lib/board";
-import { cycleMonth } from "@/lib/cycle";
+import { cycleMonth, pickMonth } from "@/lib/cycle";
 
 type Lease = {
   id: string; room_id: string; lease_no: string; status: string; start_date: string; end_date: string | null; move_out_date: string | null;
@@ -42,7 +42,9 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
   const money = can(prop, "finance_view");
   const people = can(prop, "guests");
   const today = todayInBangkok();
-  const month = await cycleMonth(supabase, prop.property_id, today);
+  // The billing round by default; ?month=YYYY-MM shows another month (bills and meters of that month).
+  const current = await cycleMonth(supabase, prop.property_id, today);
+  const month = pickMonth(sp.month, current);
   const filter = FILTERS.find((f) => f.key === sp.f) ?? FILTERS[0];
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 40) : "";
   // Card or table: the last choice is remembered (cookie + account), a link with ?view= wins.
@@ -114,7 +116,7 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
     .sort((a, b) => (a.l!.end_date! < b.l!.end_date! ? -1 : 1));
   const href = (p: Record<string, string>) => {
     const u = new URLSearchParams({ ...(filter.key !== "all" ? { f: filter.key } : {}), ...(q ? { q } : {}), ...(view === "table" ? { view } : {}),
-      ...(floorQ !== null ? { floor: String(floorQ) } : {}), ...(typeQ ? { type: typeQ } : {}), ...p });
+      ...(floorQ !== null ? { floor: String(floorQ) } : {}), ...(typeQ ? { type: typeQ } : {}), ...(month !== current ? { month } : {}), ...p });
     for (const [k, v] of [...u.entries()]) if (!v) u.delete(k);
     const s = u.toString();
     return s ? `${base}?${s}` : base;
@@ -128,11 +130,20 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight">{t("ผังห้องพักและจัดการบิล", "Room board and bills")}</h1>
-          <p className="text-sm text-mute">{t("รอบบิล", "Billing round")} {monthName(month, lang)}</p>
+          <p className="text-sm text-mute">{t("ดูบิลและมิเตอร์ทีละเดือน", "Bills and meters, one month at a time")}</p>
         </div>
         {can(prop, "settings") && <Link href="/monthly/settings" className="btn min-h-9 shrink-0 text-sm"><Icon name="settings" className="inline size-[1.1em] align-[-0.15em]" /> {t("ตั้งค่าบิล", "Billing settings")}</Link>}
       </div>
       <Notice sp={sp} lang={lang} />
+      <nav className="flex items-center justify-between gap-1 rounded-xl bg-soft p-1" data-board-month={month}>
+        <Link href={href({ month: shiftMonth(month, -1) })} prefetch={false} className="grid size-11 place-items-center rounded-xl text-xl hover:bg-panel" aria-label={t("เดือนก่อน", "Previous month")} data-month-prev>‹</Link>
+        <div className="text-center">
+          <span className="font-semibold">{t("รอบบิล", "Billing round")} {monthName(month, lang)}</span>
+          {month !== current && <Link href={href({ month: "" })} prefetch={false} className="block text-xs text-sage underline" data-month-now>{t(`กลับเดือนปัจจุบัน (${monthName(current, lang)})`, `Back to this round (${monthName(current, lang)})`)}</Link>}
+        </div>
+        <Link href={href({ month: shiftMonth(month, 1) })} prefetch={false} className="grid size-11 place-items-center rounded-xl text-xl hover:bg-panel" aria-label={t("เดือนถัดไป", "Next month")} data-month-next>›</Link>
+      </nav>
+      {month !== current && <p className="rounded-xl bg-warn-bg px-3 py-2 text-sm text-warn" data-month-note>{t("กำลังดูเดือนอื่น: บิลและมิเตอร์เป็นของเดือนนี้ ส่วนชื่อผู้เช่าและยอดค้างรวมเป็นข้อมูลปัจจุบัน", "Another month: bills and meters are for this month; tenant names and total owed are as of today.")}</p>}
       {top}
 
       {expiring.length > 0 && (

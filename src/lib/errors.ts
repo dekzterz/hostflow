@@ -72,6 +72,7 @@ const EXACT: Record<string, Pair> = {
   "issue date cannot be in the future": ["วันที่เอกสารต้องไม่เกินวันนี้", "Document date can't be in the future"],
   "backdated document needs a reason": ["เอกสารย้อนหลังต้องใส่เหตุผล", "A backdated document needs a reason"],
   "issue date is too far back": ["ย้อนหลังได้ไม่เกิน 400 วัน", "Can't go back more than 400 days"],
+  "issue date is too far ahead": ["ลงวันที่ล่วงหน้าได้ไม่เกิน 31 วัน", "Can't be more than 31 days ahead"],
   "void the payments on this bill first": ["บิลนี้มีการรับเงินแล้ว ต้องยกเลิกการรับเงินก่อน", "This bill has payments; void them first"],
   "only a voided bill can be re-issued": ["ออกใหม่ได้เฉพาะบิลที่ยกเลิกแล้ว", "Only a voided bill can be re-issued"],
   "a voided invoice cannot be brought back": ["บิลที่ยกเลิกแล้วนำกลับมาไม่ได้", "A voided bill can't be brought back"],
