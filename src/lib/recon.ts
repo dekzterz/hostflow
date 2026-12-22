@@ -57,13 +57,13 @@ export function roomIssues(r: ReconRow, today: string): Issue[] {
 
   // tenant
   if (L && X && X.tenant_name && !samePerson(L.tenant_name, X.tenant_name)) {
-    out.push({ field: "tenant", th: "ชื่อผู้เช่าใน HostFlow ไม่ตรงกับ Excel", en: "Tenant differs between HostFlow and Excel",
+    out.push({ field: "tenant", th: "ชื่อผู้เช่าในระบบไม่ตรงกับ Excel", en: "Tenant differs between the system and Excel",
       hostflow: L.tenant_name, excel: X.tenant_name, contract: C?.tenant_name ?? null, applicable: false });
   } else if (L && X && !X.tenant_name) {
-    out.push({ field: "tenant", th: "HostFlow มีผู้เช่า แต่ Excel ไม่มีชื่อผู้เช่า", en: "HostFlow has a tenant, Excel has none",
+    out.push({ field: "tenant", th: "ระบบมีผู้เช่า แต่ Excel ไม่มีชื่อผู้เช่า", en: "The system has a tenant, Excel has none",
       hostflow: L.tenant_name, excel: null, applicable: false });
   } else if (!L && X?.tenant_name) {
-    out.push({ field: "tenant", th: "Excel มีผู้เช่า แต่ HostFlow ไม่มีสัญญา", en: "Excel has a tenant, HostFlow has no lease",
+    out.push({ field: "tenant", th: "Excel มีผู้เช่า แต่ระบบไม่มีสัญญา", en: "Excel has a tenant, the system has no lease",
       hostflow: null, excel: X.tenant_name, applicable: false });
   }
   if (latestOther && (L || X?.tenant_name)) {
@@ -114,7 +114,7 @@ export function roomIssues(r: ReconRow, today: string): Issue[] {
     }
     // deposit actually received
     if (L.pending.includes("deposit_received") || n(L.deposit_received) === 0) {
-      out.push({ field: "deposit_received", th: "ไม่มีหลักฐานการรับเงินประกันใน HostFlow", en: "No record of the deposit being received",
+      out.push({ field: "deposit_received", th: "ไม่มีหลักฐานการรับเงินประกันในระบบ", en: "No record of the deposit being received",
         hostflow: money(L.deposit_received), contract: cd !== null ? money(cd) : null, applicable: false });
     }
   }
@@ -125,7 +125,7 @@ export function roomIssues(r: ReconRow, today: string): Issue[] {
     const hm = r.meter ? n(r.meter.reading) : null;
     const hMonth = r.meter?.month ?? null;
     if (hm === null || (hMonth !== null && hMonth < X.as_of)) {
-      out.push({ field: "meter", th: "ยังไม่มีเลขมิเตอร์ล่าสุดใน HostFlow (นำเข้าเป็นเลขตั้งต้นได้)", en: "Latest meter reading not in HostFlow",
+      out.push({ field: "meter", th: "ยังไม่มีเลขมิเตอร์ล่าสุดในระบบ (นำเข้าเป็นเลขตั้งต้นได้)", en: "Latest meter reading not in the system",
         hostflow: hm === null ? null : `${hm} (${hMonth?.slice(0, 7)})`, excel: `${xm} (${X.as_of.slice(0, 7)})`, applicable: false });
     } else if (hMonth === X.as_of && hm !== xm) {
       out.push({ field: "meter", th: "เลขมิเตอร์เดือนเดียวกันไม่ตรงกัน", en: "Meter reading differs for the same month",

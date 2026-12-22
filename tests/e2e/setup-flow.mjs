@@ -66,8 +66,8 @@ ok(true, "go live -> home page (ภาพรวม)");
 ok(await page.getByText("ยังไม่ได้ยืนยันยอดสต๊อกตั้งต้น").isVisible(), "home warns that opening stock is not confirmed");
 await shot("06-home");
 await page.goto(BASE + "/overview");
-await page.getByRole("heading", { name: "วันนี้" }).waitFor();
-ok(await page.locator("section li").count() === 5, "overview lists 5 stock items (all 0, no fake numbers)");
+await page.getByRole("heading", { name: "สต๊อก Welcome Set" }).waitFor();
+ok(await page.locator("[data-stock] li").count() === 5, "overview lists 5 stock items (all 0, no fake numbers)");
 
 // 3. Wizard cannot be re-run after go-live
 await page.goto(BASE + "/setup");

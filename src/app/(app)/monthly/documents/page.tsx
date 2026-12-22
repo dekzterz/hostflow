@@ -5,7 +5,14 @@ import { Notice } from "@/components/Notice";
 import { Icon } from "@/components/Icon";
 import { DOC_COLS, RoomDocuments, docGroup, type RoomDoc } from "@/components/RoomDocuments";
 import { roomDocumentTrashAction } from "../actions2b";
-import { fmtDate } from "@/lib/booking";
+import { fmtDate, fmtMoney } from "@/lib/booking";
+import Link from "next/link";
+
+type LeaseRow = {
+  id: string; room_id: string; status: string; start_date: string; end_date: string | null; move_out_date: string | null;
+  monthly_rent: number; deposit_amount: number | null; pending_fields: string[] | null;
+  lease_occupants: { is_primary: boolean; guests: { full_name: string } | null }[];
+};
 
 /** สัญญาและเอกสาร: every room, its contracts (current, ended, previous tenants, to check), open or download. */
 export default async function Documents({ searchParams }: PageProps<"/monthly/documents">) {
@@ -16,10 +23,22 @@ export default async function Documents({ searchParams }: PageProps<"/monthly/do
   if (!can(prop, "contracts")) return <p className="card">{t("คุณไม่มีสิทธิ์ดูสัญญา", "You don't have permission to see contracts")}</p>;
   const today = todayInBangkok();
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 10) : "";
-  const [{ data: rooms }, { data: docs }] = await Promise.all([
-    supabase.from("rooms").select("code,rental_mode").eq("property_id", prop.property_id).order("code"),
+  const people = can(prop, "guests");
+  const [{ data: rooms }, { data: docs }, { data: leaseRows }] = await Promise.all([
+    supabase.from("rooms").select("id,code,rental_mode").eq("property_id", prop.property_id).order("code"),
     supabase.from("room_documents").select(`${DOC_COLS},removed_reason`).eq("property_id", prop.property_id),
+    supabase.from("leases").select("id,room_id,status,start_date,end_date,move_out_date,monthly_rent,deposit_amount,pending_fields,lease_occupants(is_primary,guests(full_name))")
+      .eq("property_id", prop.property_id).in("status", ["active", "notice", "ended"]).order("start_date", { ascending: false }),
   ]);
+  // Tenants per room: the current lease first, then everyone who lived there before.
+  const roomCode = new Map((rooms ?? []).map((r) => [r.id, r.code]));
+  const leasesByRoom = new Map<string, LeaseRow[]>();
+  for (const l of (leaseRows ?? []) as unknown as LeaseRow[]) {
+    const c = roomCode.get(l.room_id);
+    if (c) leasesByRoom.set(c, [...(leasesByRoom.get(c) ?? []), l]);
+  }
+  const who = (l: LeaseRow) => (people ? l.lease_occupants.find((o) => o.is_primary)?.guests?.full_name ?? l.lease_occupants[0]?.guests?.full_name ?? "—" : t("(ซ่อนชื่อ)", "(name hidden)"));
+  const d = (x: string | null) => (x ? fmtDate(x, lang, { dateStyle: "medium" }) : t("ไม่ระบุ", "not set"));
   const everything = (docs ?? []) as (RoomDoc & { removed_reason: string | null })[];
   const all = everything.filter((d) => !d.removed_at);
   const trash = everything.filter((d) => d.removed_at);
@@ -32,11 +51,14 @@ export default async function Documents({ searchParams }: PageProps<"/monthly/do
   const back = `/monthly/documents${q ? `?q=${encodeURIComponent(q)}` : ""}`;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4">
-      <h1 className="text-2xl font-semibold"><Icon name="file" className="inline size-[1.1em] align-[-0.15em]" /> {t("สัญญาและเอกสาร", "Contracts and documents")}</h1>
+    <div className="mx-auto w-full max-w-4xl space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">{t("สัญญาและผู้เช่า", "Leases and tenants")}</h1>
+        <p className="text-sm text-mute">{t("แตะห้องเพื่อดูผู้เช่าปัจจุบัน วันเริ่ม-สิ้นสุด เงินประกัน เอกสาร และผู้เช่าก่อนหน้า", "Tap a room for its tenant, dates, deposit, files and previous tenants")}</p>
+      </div>
       <Notice sp={sp} lang={lang} />
       <div className="grid grid-cols-3 gap-2 text-center text-sm">
-        <div className="rounded-2xl border border-line bg-panel p-3"><b className="block text-2xl">{all.filter((d) => !side(d)).length}</b>{t("สัญญาทั้งหมด", "Contracts")}</div>
+        <div className="rounded-2xl border border-line bg-panel p-3"><b className="block text-2xl">{all.filter((d) => !side(d)).length}</b>{t("สัญญาทั้งหมด", "Contracts")}{trash.length > 0 && prop.role === "owner" && <span className="block text-xs text-mute">{t(`ไม่รวม ${trash.length} ฉบับในถังขยะ`, `excl. ${trash.length} in trash`)}</span>}</div>
         <div className="rounded-2xl border border-line bg-panel p-3"><b className="block text-2xl">{codes.filter((c) => !withCurrent.has(c)).length}</b>{t("ห้องที่ยังไม่มีสัญญา", "Rooms without one")}</div>
         <div className="rounded-2xl border border-line bg-panel p-3"><b className="block text-2xl">{all.filter((d) => ["expired", "ended"].includes(docGroup(d, today))).length}</b>{t("สิ้นสุด / หมดอายุ", "Ended")}</div>
       </div>
@@ -54,14 +76,51 @@ export default async function Documents({ searchParams }: PageProps<"/monthly/do
       )}
       {codes.map((c) => {
         const mine = all.filter((d) => d.room_code === c && !side(d));
+        const ls = leasesByRoom.get(c) ?? [];
+        const now = ls.find((l) => l.status === "active" || l.status === "notice");
+        const past = ls.filter((l) => l !== now);
+        const pend = new Set(now?.pending_fields ?? []);
         return (
           <details key={c} className="card" open={!!q} data-room={c}>
-            <summary className="flex cursor-pointer items-center justify-between gap-2">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1">
               <b className="text-lg">{t("ห้อง", "Room")} {c}</b>
-              <span className={`rounded-full px-2 text-xs ${withCurrent.has(c) ? "bg-sage2" : "bg-soft text-mute"}`}>
+              <span className="min-w-0 flex-1 text-sm">{now ? who(now) : <span className="text-mute">{t("ไม่มีผู้เช่าปัจจุบัน", "No current tenant")}</span>}</span>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${withCurrent.has(c) ? "bg-sage2 text-sage" : "bg-warn-bg text-warn"}`}>
                 {withCurrent.has(c) ? t(`สัญญา ${mine.length} ฉบับ`, `${mine.length} contract(s)`) : t("ยังไม่มีเอกสารสัญญาเช่า", "No rental contract yet")}</span>
             </summary>
-            <div className="mt-2"><RoomDocuments room={c} docs={mine} back={back} rooms={allRooms} /></div>
+            <div className="mt-3 space-y-3">
+              {now ? (
+                <div className="rounded-xl bg-soft p-3 text-sm" data-current-lease>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <b>{t("ผู้เช่าปัจจุบัน", "Current tenant")}{now.status === "notice" ? ` · ${t("แจ้งย้ายออก", "leaving")}` : ""}</b>
+                    <Link href={`/monthly/lease/${now.id}`} className="link text-sm">{t("เปิดสัญญาเช่า ›", "Open lease ›")}</Link>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">
+                    <div><dt className="text-xs text-mute">{t("เริ่มสัญญา", "Start")}</dt><dd className="font-medium">{pend.has("start_date") ? t("รอยืนยัน", "to confirm") : d(now.start_date)}</dd></div>
+                    <div><dt className="text-xs text-mute">{t("สิ้นสุด", "End")}</dt><dd className="font-medium">{now.end_date ? d(now.end_date) : t("ไม่กำหนด", "open-ended")}</dd></div>
+                    <div><dt className="text-xs text-mute">{t("ค่าเช่า/เดือน", "Rent / month")}</dt><dd className="font-medium tabular-nums">฿{fmtMoney(Number(now.monthly_rent))}</dd></div>
+                    <div><dt className="text-xs text-mute">{t("เงินประกัน", "Deposit")}</dt><dd className="font-medium tabular-nums">{pend.has("deposit_amount") || now.deposit_amount == null ? t("ยังไม่ระบุ", "not recorded") : `฿${fmtMoney(Number(now.deposit_amount))}`}</dd></div>
+                  </dl>
+                </div>
+              ) : null}
+              <div>
+                <h3 className="mb-1 text-sm font-semibold text-mute">{t("เอกสารสัญญา", "Contract files")}</h3>
+                <RoomDocuments room={c} docs={mine} back={back} rooms={allRooms} />
+              </div>
+              {past.length > 0 && (
+                <div data-past-tenants={past.length}>
+                  <h3 className="mb-1 text-sm font-semibold text-mute">{t(`ผู้เช่าก่อนหน้า (${past.length})`, `Previous tenants (${past.length})`)}</h3>
+                  <ul className="divide-y divide-line rounded-xl border border-line text-sm">
+                    {past.map((l) => (
+                      <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                        <span className="min-w-0"><b>{who(l)}</b><span className="block text-xs text-mute">{d(l.start_date)} – {d(l.move_out_date ?? l.end_date)}</span></span>
+                        <Link href={`/monthly/lease/${l.id}`} className="link text-xs">{t("ดูประวัติ", "View")}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </details>
         );
       })}

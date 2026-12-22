@@ -120,7 +120,7 @@ export default async function Requests({ searchParams }: PageProps<"/requests">)
             <input name="carrier" maxLength={60} className="field" placeholder={t("ขนส่ง เช่น Kerry", "Carrier, e.g. Kerry")} aria-label={t("ขนส่ง", "Carrier")} />
             <input name="note" maxLength={200} className="field col-span-2" placeholder={t("หมายเหตุ เช่น กล่องใหญ่ (ไม่ใส่ชื่อ/เบอร์)", "Note, e.g. big box (no names/phones)")} aria-label={t("หมายเหตุ", "Note")} />
             <button className="btn-primary col-span-2">{t("บันทึกพัสดุ", "Save parcel")}</button>
-            <p className="col-span-2 text-xs text-mute">{t("ผู้เช่าเห็น \"มีพัสดุรอรับ\" ในหน้าผู้เช่าของตัวเอง ระบบไม่ส่งข้อความเอง", "The tenant sees \"parcel waiting\" on their own page. HostFlow does not send messages.")}</p>
+            <p className="col-span-2 text-xs text-mute">{t("ผู้เช่าเห็น \"มีพัสดุรอรับ\" ในหน้าผู้เช่าของตัวเอง ระบบไม่ส่งข้อความเอง", "The tenant sees \"parcel waiting\" on their own page. The system does not send messages.")}</p>
           </form>
           {parcels.length === 0 && <p className="card text-sm text-mute">{t("ไม่มีพัสดุ", "No parcels")}</p>}
           <ul className="space-y-2">
@@ -154,7 +154,7 @@ export default async function Requests({ searchParams }: PageProps<"/requests">)
                 <label className="text-xs text-mute">{t("แสดงถึง (ไม่บังคับ)", "Until (optional)")}<input name="ends_on" type="date" className="field" /></label>
               </div>
               <button className="btn-primary w-full">{t("ประกาศ", "Publish")}</button>
-              <p className="text-xs text-mute">{t("ผู้เช่าเห็นประกาศในหน้าผู้เช่า (ลิงก์ส่วนตัว) ระบบไม่ส่งข้อความหาใครเอง", "Tenants see it on their private page. HostFlow does not send messages.")}</p>
+              <p className="text-xs text-mute">{t("ผู้เช่าเห็นประกาศในหน้าผู้เช่า (ลิงก์ส่วนตัว) ระบบไม่ส่งข้อความหาใครเอง", "Tenants see it on their private page. The system does not send messages.")}</p>
             </form>
           )}
           {items.length === 0 && <p className="card text-sm text-mute">{t("ยังไม่มีประกาศ", "No announcements yet")}</p>}

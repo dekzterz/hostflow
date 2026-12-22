@@ -1,22 +1,22 @@
 import Link from "next/link";
 import { getT } from "@/lib/i18n";
 import { requireUser } from "@/lib/session";
-import { BrandMark } from "@/components/Brand";
-import { ProductFooter } from "@/components/ProductFooter";
+import { getBrand, SiteBrand } from "@/components/SiteBrand";
 import { Icon } from "@/components/Icon";
 import { PRODUCT } from "@/lib/product";
 
 export default async function AboutPage() {
   const { properties } = await requireUser();
-  const { t } = await getT();
+  const { t, lang } = await getT();
+  const brand = await getBrand();
   const prop = properties[0];
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <section className="card flex flex-col items-center gap-2 py-8 text-center">
-        <BrandMark className="size-20" />
-        <h1 className="text-2xl font-semibold">{PRODUCT.name}</h1>
+        <h1 className="sr-only">{t("เกี่ยวกับระบบ", "About")}</h1>
+        <SiteBrand brand={brand} lang={lang} size="lg" />
         <p className="text-sm text-mute">{PRODUCT.tagline}</p>
-        {prop && <p className="mt-2">{t("ใช้งานโดย", "Used by")} {prop.name}</p>}
+        {prop && <p className="mt-2 text-sm text-mute">{t("ระบบนี้ใช้เฉพาะ", "Used only by")} {prop.name}</p>}
       </section>
       <nav className="card divide-y divide-line p-0" aria-label={t("เมนู", "Menu")}>
         {[
@@ -30,7 +30,6 @@ export default async function AboutPage() {
           </Link>
         ))}
       </nav>
-      <ProductFooter className="pt-2 text-center" />
     </div>
   );
 }

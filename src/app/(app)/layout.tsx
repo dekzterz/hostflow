@@ -14,7 +14,7 @@ import { Bell } from "@/components/Bell";
 import { SideNav, BottomNav, type NavGroup, type NavLink } from "@/components/AppNav";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const { supabase, properties, userId } = await requireUser();
+  const { supabase, properties, userId, email } = await requireUser();
   const { t, lang } = await getT();
   const prop = properties[0];
   if (!prop || !prop.setup_completed_at) redirect("/setup");
@@ -38,10 +38,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const m = menus(prop);
   const L = (i: MenuItem, short = false): NavLink => ({ href: i.href, icon: i.icon, label: label(t, i, short) });
   const groups: NavGroup[] = [
-    { title: null, items: m.main.map((i) => L(i)) },
-    ...m.groups.map((g) => ({ title: g.title ? t(g.title[0], g.title[1]) : null, items: g.items.map((i) => L(i)) })),
+    { key: "home", icon: "home", title: null, items: [L(m.main[0])] },
+    ...m.groups.map((g) => ({ key: g.key, icon: g.icon, title: g.title ? t(g.title[0], g.title[1]) : null, items: g.items.map((i) => L(i)) })),
   ];
-  const footer: NavLink[] = m.footer.map((i) => L(i));
+  const who = (email ?? "").replace(/@login\.hostflow\.invalid$/, "") || role;
   const bar = bottomBar(m);
   const bottom: NavLink[] = bar.items.map((i) => L(i, true));
   const centre = bar.centre ? L(bar.centre, true) : undefined;
@@ -56,10 +56,22 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex flex-1">
       {/* The sidebar always uses the dark (Midnight Navy) set of colours, in light and dark mode alike. */}
-      <aside className="scheme-dark print:hidden sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[var(--side,#0b1830)] text-ink lg:flex">
-        <div className="px-5 pb-3 pt-5"><SiteBrand brand={brand} lang={lang} /></div>
-        <div className="mx-3 mb-4 rounded-xl border border-line bg-soft px-3 py-2 text-xs text-mute">{role}</div>
-        <SideNav groups={groups} footer={footer} />
+      <aside className="scheme-dark print:hidden sticky top-0 hidden h-dvh w-68 shrink-0 flex-col bg-[var(--side,#102a43)] text-ink lg:flex">
+        <div className="border-b border-line px-4 pb-4 pt-5"><SiteBrand brand={brand} lang={lang} stack /></div>
+        <SideNav groups={groups} />
+        {/* Account at the bottom: who is signed in, their role, and sign out. */}
+        <div className="border-t border-line p-3" data-account>
+          <div className="flex items-center gap-3 rounded-xl px-2 py-1.5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-soft text-sm font-semibold text-sage">{who.charAt(0).toUpperCase()}</span>
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-sm font-medium" title={who}>{who}</span>
+              <span className="block text-xs text-mute">{role}</span>
+            </span>
+            <form action="/auth/signout" method="post">
+              <button className="icon-btn size-10 border-transparent bg-transparent" aria-label={t("ออกจากระบบ", "Sign out")} title={t("ออกจากระบบ", "Sign out")}><Icon name="logout" className="size-5" /></button>
+            </form>
+          </div>
+        </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         {/* One top bar for phone and computer: property on the left (phone), bell and settings on the right. */}
@@ -81,8 +93,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-5 lg:px-8 lg:pb-8 lg:pt-6">{children}</main>
-        <ProductFooter className="mx-auto hidden w-full print:hidden max-w-7xl border-t border-line px-8 py-4 lg:block" lang={lang} />
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-6 pt-5 lg:px-8 lg:pt-6">{children}</main>
+        <ProductFooter className="mx-auto w-full print:hidden max-w-7xl border-t border-line px-4 pb-28 pt-4 text-center lg:px-8 lg:pb-4 lg:text-left" lang={lang} />
       </div>
       <BottomNav items={bottom} centre={centre} />
     </div>

@@ -24,7 +24,7 @@ test("Thai / English month labels", () => {
   assert.equal(parseMonthLabel("สรุป"), null);
 });
 
-test("maps the tenant sheet to import rows without the address", () => {
+test("maps the tenant sheet to import rows (name and address only for the owner-only old-bill copy)", () => {
   const r = readMonthlyWorkbook(readXlsx(buf), "ธันวาคม 2569.xlsx");
   assert.equal(r.month, "2026-12-01");
   assert.deepEqual(r.problems, []);
@@ -32,7 +32,7 @@ test("maps the tenant sheet to import rows without the address", () => {
   const [a, b, c] = r.rows;
   assert.equal(a.room, "101"); assert.equal(a.tenant_name, undefined); assert.equal(a.e_curr, "1080");
   assert.equal(b.rent, "3100"); assert.equal(b.total, undefined);          // formula with no saved value -> empty, never guessed
-  assert.equal(Object.keys(b).includes("address"), false);
+  assert.equal(typeof (b.address ?? ""), "string");                         // kept for printing old bills (legacy_bills, owner only)
   assert.equal(c.total, "3410");
   assert.equal(r.fileTotal, 3410);
 });

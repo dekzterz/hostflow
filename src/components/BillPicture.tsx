@@ -64,7 +64,7 @@ export function BillPicture({ invoiceId, room, uiLang, compact = false }: { invo
           </div>
           {done && <p role="status" className="text-xs text-ok">{done === "shared" ? t("ส่งต่อแล้ว ✓", "Shared ✓") : t("บันทึกรูปแล้ว ✓ เปิดแชตของผู้เช่าแล้วส่งรูปนี้", "Saved ✓ Open the tenant's chat and send it")}</p>}
           <p className="text-xs text-mute">{canShareFile
-            ? t("กด แชร์รูปบิล แล้วเลือกแอปแชตและผู้เช่า ระบบไม่ส่งเอง", "Press Share picture and pick the app and the tenant's chat. HostFlow never sends by itself.")
+            ? t("กด แชร์รูปบิล แล้วเลือกแอปแชตและผู้เช่า ระบบไม่ส่งเอง", "Press Share picture and pick the app and the tenant's chat. The system never sends by itself.")
             : t("กด บันทึกรูป แล้วแนบรูปในแชตของผู้เช่า", "Press Save picture, then attach it in the tenant's chat.")}</p>
         </>
       )}

@@ -11,7 +11,7 @@ export type IncomeMonth = {
   direct: number;         // direct / other bookings, money really received
   other: number;          // other income entered as cash
   refunds: number;        // money given back to guests / tenants (not deposits)
-  expenses: number;       // expenses recorded in HostFlow (shown for reference, not taken off the total)
+  expenses: number;       // expenses recorded in the system (shown for reference, not taken off the total)
   total: number;          // monthly + legacy + airbnb + direct + other - refunds  (Airbnb fee NOT taken off)
 };
 

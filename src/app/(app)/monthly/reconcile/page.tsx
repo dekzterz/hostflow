@@ -13,7 +13,7 @@ const FIELD: Record<Field | "other", [string, string]> = {
   meter: ["เลขมิเตอร์ล่าสุด", "Latest meter"], room_status: ["สถานะห้อง", "Room status"], other: ["อื่น ๆ", "Other"],
 };
 const CHOICE: Record<string, [string, string]> = {
-  hostflow: ["ใช้ค่าใน HostFlow", "Keep HostFlow"], excel: ["ใช้ค่าจาก Excel", "Use Excel"], contract: ["ใช้ค่าจากสัญญา", "Use contract"],
+  hostflow: ["ใช้ค่าในระบบ", "Keep the system"], excel: ["ใช้ค่าจาก Excel", "Use Excel"], contract: ["ใช้ค่าจากสัญญา", "Use contract"],
   custom: ["ใส่ค่าที่ถูกต้องเอง", "Type the right value"], later: ["ไว้ทีหลัง", "Later"],
 };
 
@@ -39,8 +39,8 @@ export default async function Reconcile({ searchParams }: PageProps<"/monthly/re
       <Link href="/monthly/rent" className="text-sm text-sage">← {t("จัดการค่าเช่าประจำเดือน", "Monthly rent")}</Link>
       <h1 className="text-2xl font-semibold">{t("ตรวจทานข้อมูลรายห้อง", "Check data room by room")}</h1>
       <p className="text-sm text-mute">
-        {t("เทียบ HostFlow (ข้อมูลที่นำเข้าจากเว็บเดิม) กับไฟล์ Excel และสัญญาเช่า ระบบไม่แก้ข้อมูลเองจนกว่าคุณจะกดยืนยันทีละรายการ",
-          "Compares HostFlow (imported from the old web system) with the Excel file and contracts. Nothing changes until you confirm each item.")}
+        {t("เทียบข้อมูลในระบบ (ที่นำเข้าจากเว็บเดิม) กับไฟล์ Excel และสัญญาเช่า ระบบไม่แก้ข้อมูลเองจนกว่าคุณจะกดยืนยันทีละรายการ",
+          "Compares the system (imported from the old web system) with the Excel file and contracts. Nothing changes until you confirm each item.")}
       </p>
       <Notice sp={sp} lang={lang} />
 
@@ -67,7 +67,7 @@ export default async function Reconcile({ searchParams }: PageProps<"/monthly/re
           const open = openIssues(r, today);
           const pending = new Set(L?.pending ?? []);
           const back = `/monthly/reconcile${show === "all" ? "?show=all" : ""}#room-${r.room}`;
-          const src = [L ? "HostFlow" : null, X ? `Excel ${X.as_of?.slice(0, 7) ?? ""}` : null, r.contracts.length ? `${t("สัญญา", "contract")} ×${r.contracts.length}` : null].filter(Boolean).join(" · ");
+          const src = [L ? t("ระบบ", "System") : null, X ? `Excel ${X.as_of?.slice(0, 7) ?? ""}` : null, r.contracts.length ? `${t("สัญญา", "contract")} ×${r.contracts.length}` : null].filter(Boolean).join(" · ");
           return (
             <li key={r.room} id={`room-${r.room}`} className="card space-y-3 text-sm">
               <div className="flex items-center justify-between gap-2">
@@ -78,7 +78,7 @@ export default async function Reconcile({ searchParams }: PageProps<"/monthly/re
               </div>
               <dl className="grid grid-cols-[8.5rem_1fr] gap-x-2 gap-y-1">
                 <dt className="text-mute">{FIELD.tenant[lang === "en" ? 1 : 0]}</dt>
-                <dd>{L?.tenant_name ?? <span className="text-mute">{t("ไม่มีสัญญาใน HostFlow", "No lease")}</span>}{X?.tenant_name && L?.tenant_name !== X.tenant_name ? <span className="block text-xs text-mute">Excel: {X.tenant_name}</span> : null}</dd>
+                <dd>{L?.tenant_name ?? <span className="text-mute">{t("ไม่มีสัญญาในระบบ", "No lease")}</span>}{X?.tenant_name && L?.tenant_name !== X.tenant_name ? <span className="block text-xs text-mute">Excel: {X.tenant_name}</span> : null}</dd>
                 <dt className="text-mute">{FIELD.monthly_rent[lang === "en" ? 1 : 0]}</dt>
                 <dd>{L ? `฿${fmtMoney(L.monthly_rent)}` : "-"}{X?.monthly_rent !== undefined ? <span className="text-xs text-mute"> · Excel ฿{fmtMoney(X.monthly_rent)}</span> : null}{C?.monthly_rent !== undefined ? <span className="text-xs text-mute"> · {t("สัญญา", "contract")} ฿{fmtMoney(C.monthly_rent)}</span> : null}</dd>
                 <dt className="text-mute">{t("วันเริ่ม – สิ้นสุด", "Start – end")}</dt>
@@ -91,7 +91,7 @@ export default async function Reconcile({ searchParams }: PageProps<"/monthly/re
                 <dt className="text-mute">{FIELD.deposit_received[lang === "en" ? 1 : 0]}</dt>
                 <dd>{L ? (pending.has("deposit_received") || Number(L.deposit_received) === 0 ? pend : `฿${fmtMoney(L.deposit_received)}`) : "-"}</dd>
                 <dt className="text-mute">{FIELD.meter[lang === "en" ? 1 : 0]}</dt>
-                <dd>{r.meter ? `${r.meter.reading} (${r.meter.month.slice(0, 7)}${r.meter.source === "opening_import" ? `, ${t("ยกมา", "opening")}` : ""})` : <span className="text-mute">{t("ยังไม่มีใน HostFlow", "none in HostFlow")}</span>}
+                <dd>{r.meter ? `${r.meter.reading} (${r.meter.month.slice(0, 7)}${r.meter.source === "opening_import" ? `, ${t("ยกมา", "opening")}` : ""})` : <span className="text-mute">{t("ยังไม่มีในระบบ", "none in the system")}</span>}
                   {X?.meter_curr !== undefined ? <span className="text-xs text-mute"> · Excel {X.meter_curr}</span> : null}</dd>
                 <dt className="text-mute">{FIELD.room_status[lang === "en" ? 1 : 0]}</dt>
                 <dd>{pick(MODE, r.rental_mode, lang)}{r.room_status !== "active" ? ` · ${t("ปิดใช้งาน", "inactive")}` : ""}</dd>
@@ -108,7 +108,7 @@ export default async function Reconcile({ searchParams }: PageProps<"/monthly/re
                       <div key={`${i.field}-${n}`} className={`rounded-xl border border-line p-2 ${decided ? "opacity-70" : ""}`}>
                         <div className="font-medium">{FIELD[i.field][lang === "en" ? 1 : 0]}: {lang === "en" ? i.en : i.th}</div>
                         <div className="text-xs text-mute">
-                          HostFlow: {i.hostflow ?? "—"}{i.excel !== undefined ? ` · Excel: ${i.excel ?? "—"}` : ""}{i.contract !== undefined ? ` · ${t("สัญญา", "Contract")}: ${i.contract ?? "—"}` : ""}
+                          {t("ระบบ", "System")}: {i.hostflow ?? "—"}{i.excel !== undefined ? ` · Excel: ${i.excel ?? "—"}` : ""}{i.contract !== undefined ? ` · ${t("สัญญา", "Contract")}: ${i.contract ?? "—"}` : ""}
                         </div>
                         {decided ? (
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">

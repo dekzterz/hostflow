@@ -198,7 +198,7 @@ export function errorText(e: string, lang: "th" | "en"): string {
     return pick(["ห้องนี้มีผู้เช่ารายเดือนหรือการจองรายวันในช่วงนั้นแล้ว (กันห้องซ้อน)", "This room already has a monthly tenant or a daily booking on those dates"]);
   if (e.includes("one_live_bill_per")) return pick(["มีบิลของเดือนนี้แล้ว (กันออกบิลซ้ำ)", "A bill for this period already exists"]);
   if (e.includes("one_live_slip_file")) return pick(EXACT["this slip was already sent"]);
-  if (e.startsWith("months before ")) return pick([`เดือนก่อน ${e.slice(14, 21)} ออกบิลในระบบเดิมแล้ว HostFlow จะไม่ออกซ้ำ`, `Months before ${e.slice(14, 21)} were billed in the old system; HostFlow won't bill them again`]);
+  if (e.startsWith("months before ")) return pick([`เดือนก่อน ${e.slice(14, 21)} ออกบิลในระบบเดิมแล้ว ระบบจะไม่ออกซ้ำ`, `Months before ${e.slice(14, 21)} were billed in the old system; the system won't bill them again`]);
   if (e.startsWith("data changed since preview")) return pick(["ข้อมูลเปลี่ยนไปหลังดูตัวอย่าง กรุณาอัปโหลดไฟล์ใหม่เพื่อดูตัวอย่างอีกครั้ง", "Data changed since the preview; upload the file again"]);
   if (e.startsWith("missing column: ")) return pick([`ไฟล์ไม่มีคอลัมน์ ${e.slice(16)} (ดูหัวคอลัมน์จากไฟล์ตัวอย่าง)`, `The file has no "${e.slice(16)}" column (see the sample file)`]);
   if (e.includes("no_double_booking"))

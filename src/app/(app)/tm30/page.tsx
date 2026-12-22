@@ -54,8 +54,8 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
       <h1 className="text-2xl font-semibold">{t("ตม.30 แจ้งที่พักคนต่างชาติ", "TM.30 foreign guest reports")}</h1>
       <Notice sp={sp} lang={lang} />
       <div className="rounded-xl bg-soft p-3 text-sm">
-        {t("ต้องแจ้งภายใน 24 ชั่วโมงหลังแขกต่างชาติเข้าพัก แยกรายคน ทั้งแขกรายวันและผู้เช่ารายเดือน HostFlow ไม่ได้ส่งข้อมูลให้ ตม. เอง ให้แจ้งในระบบของ ตม. แล้วกลับมาบันทึกเลขอ้างอิงที่นี่",
-          "Report each foreign guest or tenant within 24 hours of arrival. HostFlow does not submit to Immigration: report on the official system, then record the reference here.")}
+        {t("ต้องแจ้งภายใน 24 ชั่วโมงหลังแขกต่างชาติเข้าพัก แยกรายคน ทั้งแขกรายวันและผู้เช่ารายเดือน ระบบไม่ได้ส่งข้อมูลให้ ตม. เอง ให้แจ้งในระบบของ ตม. แล้วกลับมาบันทึกเลขอ้างอิงที่นี่",
+          "Report each foreign guest or tenant within 24 hours of arrival. The system does not submit to Immigration: report on the official system, then record the reference here.")}
         {p?.tm30_portal_url
           ? <a href={p.tm30_portal_url} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-sage underline">{t("เปิดเว็บไซต์แจ้ง ตม.30 ›", "Open the TM.30 website ›")}</a>
           : <span className="mt-1 block text-xs text-mute">{t("ยังไม่ได้ใส่ลิงก์เว็บไซต์ที่ใช้แจ้ง (ใส่ได้ด้านล่าง)", "No reporting website link yet (add it below)")}</span>}
@@ -71,7 +71,7 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
         <form id="nationality" action={setNationalityAction} className="space-y-2">
           <h2 className="font-semibold">{t("รอระบุสัญชาติ", "Nationality needed")} ({unknown.length})</h2>
           <p className="rounded-xl bg-soft p-3 text-sm">{t("คนกลุ่มนี้ยังไม่มีสัญชาติในระบบ ระบบจะไม่เดาให้ และยังไม่นับเป็นรายการ ตม.30 เลือกคนที่ถูกต้องแล้วกดยืนยันสัญชาติ คนไทยจะหายจากหน้านี้ ส่วนคนต่างชาติจะย้ายไปอยู่ในรายการต้องแจ้ง ตม.30",
-            "These people have no nationality yet. HostFlow does not guess it and does not count them as TM.30 reports. Tick the right people and confirm: Thai people leave this page, foreigners move to the TM.30 list.")}</p>
+            "These people have no nationality yet. The system does not guess it and does not count them as TM.30 reports. Tick the right people and confirm: Thai people leave this page, foreigners move to the TM.30 list.")}</p>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" id="nat-all" className="size-5 accent-[var(--sage)]" data-check-all="nat" />{t("เลือกทั้งหมด", "Select all")}</label>
           {unknown.map((r) => <Item key={r.stay_id + r.guest_id} r={r} lang={lang} pick group="nat" />)}
           <div className="card grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
@@ -134,7 +134,7 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
         <details className="card text-sm">
           <summary className="cursor-pointer font-medium">{t("ลิงก์เว็บไซต์ที่ใช้แจ้ง ตม.30", "TM.30 reporting website link")}</summary>
           <form action={setPortalAction} className="mt-2 space-y-2">
-            <p className="text-xs text-mute">{t("วางลิงก์ของระบบที่คุณใช้แจ้งจริง (คัดลอกจากเบราว์เซอร์) ระบบจะไม่เดาลิงก์ให้", "Paste the link of the official system you actually use. HostFlow does not guess it.")}</p>
+            <p className="text-xs text-mute">{t("วางลิงก์ของระบบที่คุณใช้แจ้งจริง (คัดลอกจากเบราว์เซอร์) ระบบจะไม่เดาลิงก์ให้", "Paste the link of the official system you actually use. The system does not guess it.")}</p>
             <input name="url" type="url" className="field" placeholder="https://" defaultValue={p?.tm30_portal_url ?? ""} aria-label={t("ลิงก์เว็บไซต์แจ้ง ตม.30", "TM.30 website link")} />
             <button className="btn w-full">{t("บันทึกลิงก์", "Save link")}</button>
           </form>

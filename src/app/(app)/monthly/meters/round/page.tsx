@@ -92,7 +92,7 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
             </form>
           ) : (
             <p className="text-mute">{r.billing_from && month < r.billing_from
-              ? t(`เดือนนี้ออกบิลในระบบเดิม (HostFlow เริ่มออกบิล ${monthName(r.billing_from, lang)})`, `This month was billed in the old system (HostFlow bills from ${monthName(r.billing_from, lang)})`)
+              ? t(`เดือนนี้ออกบิลในระบบเดิม (ระบบเริ่มออกบิล ${monthName(r.billing_from, lang)})`, `This month was billed in the old system (the system bills from ${monthName(r.billing_from, lang)})`)
               : t("ผู้ดูแลการเงินจะสร้างบิล", "Finance staff will make the bills")}</p>
           )}
           {totalAmount > 0 && <p className="text-xs text-mute">{t("ค่าไฟรวมจากเลขที่จด", "Electricity from these readings")} ฿{totalAmount.toLocaleString()}</p>}

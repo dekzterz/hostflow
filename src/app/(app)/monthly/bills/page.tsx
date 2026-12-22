@@ -86,8 +86,8 @@ export default async function Bills({ searchParams }: PageProps<"/monthly/bills"
       )}
 
       {before && (
-        <p className="rounded-xl bg-soft p-3 text-sm">{t(`เดือนนี้ออกบิลในระบบเดิมแล้ว HostFlow เริ่มออกบิลตั้งแต่ ${monthName(pr!.monthly_billing_from!.slice(0, 7), lang)} (ดูประวัติได้ที่ ประวัติบิลจาก Excel)`,
-          `This month was billed in the old system. HostFlow bills from ${monthName(pr!.monthly_billing_from!.slice(0, 7), lang)} (see Bill history from Excel).`)}</p>
+        <p className="rounded-xl bg-soft p-3 text-sm">{t(`เดือนนี้ออกบิลในระบบเดิมแล้ว ระบบเริ่มออกบิลตั้งแต่ ${monthName(pr!.monthly_billing_from!.slice(0, 7), lang)} (ดูประวัติได้ที่ ประวัติบิลจาก Excel)`,
+          `This month was billed in the old system. The system bills from ${monthName(pr!.monthly_billing_from!.slice(0, 7), lang)} (see Bill history from Excel).`)}</p>
       )}
       {oldMonths.length > 0 && (
         <nav className="flex flex-wrap gap-1.5 text-xs" aria-label={t("บิลเก่าจาก Excel", "Old bills from Excel")}>

@@ -55,7 +55,7 @@ export function SendToTenant({ msg, uiLang }: { msg: TenantMsg; uiLang: "th" | "
           {copied ? t("คัดลอกแล้ว ✓", "Copied ✓") : t("คัดลอกข้อความ", "Copy text")}</button>
         {canShare && <button type="button" className="btn" onClick={() => navigator.share({ text }).catch(() => {})}>{t("แชร์…", "Share…")}</button>}
       </div>
-      <p className="text-xs text-mute">{t("ระบบไม่ส่งข้อความเอง คุณเป็นคนเลือกแชตและกดส่งเท่านั้น", "HostFlow never sends by itself: you pick the chat and press send.")}</p>
+      <p className="text-xs text-mute">{t("ระบบไม่ส่งข้อความเอง คุณเป็นคนเลือกแชตและกดส่งเท่านั้น", "The system never sends by itself: you pick the chat and press send.")}</p>
     </div>
   );
 }
