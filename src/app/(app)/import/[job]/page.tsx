@@ -75,7 +75,7 @@ export default async function ImportJob({ params, searchParams }: PageProps<"/im
           <div className="space-y-1 rounded-xl bg-warn-bg p-2 text-xs text-warn">
             <p>{t("ข้อมูลนี้เข้าเป็น ประวัติบิลย้อนหลังที่ยังไม่ยืนยันสถานะ ไม่นับเป็นรายรับหรือลูกหนี้ ไม่สร้างบิล", "This becomes unverified bill history: not income, not receivables, no bills are created.")}</p>
             {(j.expected as { opening_meters?: boolean; opening_month?: string; billing_from?: string } | null)?.opening_meters
-              ? <p>{t(`เลขมิเตอร์ไฟเดือน ${(j.expected as { opening_month: string }).opening_month.slice(0, 7)} จะเป็นเลขตั้งต้น และ HostFlow จะเริ่มออกบิลตั้งแต่ ${(j.expected as { billing_from: string }).billing_from.slice(0, 7)}`, `Readings for ${(j.expected as { opening_month: string }).opening_month.slice(0, 7)} become opening readings; HostFlow bills from ${(j.expected as { billing_from: string }).billing_from.slice(0, 7)}`)}</p>
+              ? <p>{t(`เลขมิเตอร์ไฟเดือน ${(j.expected as { opening_month: string }).opening_month.slice(0, 7)} จะเป็นเลขตั้งต้น และระบบจะเริ่มออกบิลตั้งแต่ ${(j.expected as { billing_from: string }).billing_from.slice(0, 7)}`, `Readings for ${(j.expected as { opening_month: string }).opening_month.slice(0, 7)} become opening readings; the system bills from ${(j.expected as { billing_from: string }).billing_from.slice(0, 7)}`)}</p>
               : <p>{t("ไม่ได้เลือกนำเข้าเลขมิเตอร์ตั้งต้น", "Opening meter readings not selected")}</p>}
             {((j.expected as { notes?: string[] } | null)?.notes ?? []).map((n, i) => <p key={i}>⚠ {n}</p>)}
           </div>

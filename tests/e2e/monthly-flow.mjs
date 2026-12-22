@@ -236,13 +236,25 @@ try {
   await page.waitForURL(BASE + "/");
   ok(true, "home: the old /overview link goes to ภาพรวม");
   // ---------- 5b. one menu list, no duplicates ----------
-  const side = await page.locator("aside nav a").evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.textContent.trim()]));
+  // Sidebar: ภาพรวม plus five groups that fold open; open each one to collect every link.
+  const groupTitles = await page.locator("aside [data-nav-group] > button").evaluateAll((bs) => bs.map((b) => b.textContent.trim()));
+  ok(JSON.stringify(groupTitles) === JSON.stringify(["ห้องพักรายเดือน", "ห้องพักรายวัน (Airbnb)", "งานประจำวันและสต๊อก", "การเงินและรายงาน", "ตั้งค่าระบบ"]), "menu: 5 groups in order after ภาพรวม", JSON.stringify(groupTitles));
+  const side = [];
+  for (let i = 0; i < groupTitles.length; i++) {
+    const g = page.locator("aside [data-nav-group]").nth(i);
+    if ((await g.locator("button").getAttribute("aria-expanded")) !== "true") await g.locator("button").evaluate((b) => b.click()); // the sidebar is hidden at phone size
+    await page.waitForFunction((el) => el.getAttribute("aria-expanded") === "true", await g.locator("button").elementHandle());
+    side.push(...await g.locator("a").evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.textContent.trim()])));
+  }
+  side.unshift(...await page.locator("aside nav > ul a").evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.textContent.trim()])));
   const hrefs = side.map((x) => x[0]);
   ok(new Set(hrefs).size === hrefs.length, "menu: no page is listed twice in the sidebar", JSON.stringify(side));
-  ok(JSON.stringify(side.slice(0, 5).map((x) => x[1])) === JSON.stringify(["ภาพรวม", "ผังห้องพักและจัดการบิล", "จัดการค่าเช่าประจำเดือน", "สัญญาและเอกสาร", "ประวัติย้อนหลัง"]), "menu: the 5 main menus come first, in order", JSON.stringify(side.slice(0, 5)));
+  ok(JSON.stringify(side.slice(0, 5).map((x) => x[1])) === JSON.stringify(["ภาพรวม", "ผังห้องพัก", "ค่าเช่าประจำเดือน", "สัญญาและผู้เช่า", "ประวัติย้อนหลัง"]), "menu: overview then the monthly group, in order", JSON.stringify(side.slice(0, 5)));
   await page.goto(BASE + "/more");
   const more = await page.locator("main a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   ok(hrefs.every((h) => more.includes(h)) && new Set(more).size === more.length, "menu page: lists every sidebar page once", JSON.stringify(more));
+  await page.goto(BASE + "/rooms");
+  ok(page.url().endsWith("/monthly"), "the old room overview link opens the one room board");
   await page.goto(BASE + "/monthly/rent");
   ok(await page.locator("[data-step]").count() === 4 && await page.locator('[data-step="print"] a[href^="/doc/invoices"]').count() === 1, "monthly rent: 4 steps, print-all is there");
   {
@@ -464,7 +476,7 @@ try {
   await okUrl();
   const dinv = (await sb.from("invoices").select("invoice_no,total,kind").eq("reservation_id", rid).single()).data;
   ok(dinv.kind === "daily" && Number(dinv.total) === 1800 && dinv.invoice_no, "daily invoice issued from the booking", JSON.stringify(dinv));
-  await page.goto(BASE + "/calendar");
+  await page.goto(BASE + "/calendar?all=1");
   ok(await page.locator(`a[href="/monthly/lease/${leaseId}"]`).count() > 0, "calendar shows the monthly tenant");
   await shot("p2a-13-calendar");
 

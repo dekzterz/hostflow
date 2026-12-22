@@ -1,3 +1,4 @@
+import { SITE } from "@/lib/product";
 import { redirect } from "next/navigation";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
@@ -159,7 +160,7 @@ function Shell({ children, lang, step }: { children: React.ReactNode; lang: "th"
     <main className="mx-auto w-full max-w-lg flex-1 space-y-4 px-4 py-6">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm text-mute">HostFlow</p>
+          <p className="text-sm text-mute">{SITE.th}</p>
           <h1 className="text-2xl font-semibold">{lang === "en" ? "Initial setup" : "ตั้งค่าเริ่มต้น"}</h1>
         </div>
         <LangSwitch lang={lang} />

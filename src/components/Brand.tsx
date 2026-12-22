@@ -18,13 +18,14 @@ export function BrandMark({ className = "size-10" }: { className?: string }) {
   );
 }
 
+/** Unused since 23 Dec 2569 (the property logo is used everywhere). */
 export function BrandName({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <BrandMark className="size-10" />
       <span className="flex flex-col leading-tight">
-        <span className="text-xl font-semibold tracking-tight">HostFlow</span>
-        <span className="text-xs font-normal opacity-75">Smart Property Management</span>
+        <span className="text-xl font-semibold tracking-tight">บ้านริมน้ำอพาร์ทเม้นท์</span>
+        <span className="text-xs font-normal opacity-75">Baan Rim Nam Apartment</span>
       </span>
     </span>
   );

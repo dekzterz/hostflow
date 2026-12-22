@@ -60,7 +60,7 @@ export default async function Slips({ searchParams }: PageProps<"/monthly/slips"
                 </form>
               </div>
             )}
-            <p className="text-xs text-mute">{t("ตรวจยอดเงินเข้าบัญชีจริงก่อนกดยืนยัน ระบบยังไม่ได้เชื่อมธนาคาร", "Check your bank account before approving. HostFlow is not connected to the bank.")}</p>
+            <p className="text-xs text-mute">{t("ตรวจยอดเงินเข้าบัญชีจริงก่อนกดยืนยัน ระบบยังไม่ได้เชื่อมธนาคาร", "Check your bank account before approving. The system is not connected to the bank.")}</p>
           </section>
         );
       })}

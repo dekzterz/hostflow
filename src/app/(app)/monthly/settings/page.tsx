@@ -128,7 +128,7 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
           <div className="col-span-2"><label className="label" htmlFor="partial_month_fees">{t("ค่าน้ำ/ส่วนกลาง ในเดือนที่อยู่ไม่เต็มเดือน", "Water / common fee in a part month")}</label>
             <select id="partial_month_fees" name="partial_month_fees" className="field" defaultValue={p?.partial_month_fees ?? "full"}>
               <option value="full">{t("คิดเต็ม", "Full")}</option><option value="half">{t("คิดครึ่งหนึ่ง", "Half")}</option><option value="days">{t("ตามสัดส่วนวัน", "By days")}</option><option value="none">{t("ไม่คิด", "Not charged")}</option></select></div>
-          <div className="col-span-2"><label className="label" htmlFor="monthly_billing_from">{t("เริ่มออกบิลรายเดือนใน HostFlow ตั้งแต่เดือน (เดือนก่อนหน้าออกบิลในระบบเดิมแล้ว)", "HostFlow bills monthly tenants from (earlier months were billed in the old system)")}</label>
+          <div className="col-span-2"><label className="label" htmlFor="monthly_billing_from">{t("เริ่มออกบิลรายเดือนในระบบ ตั้งแต่เดือน (เดือนก่อนหน้าออกบิลในระบบเดิมแล้ว)", "The system bills monthly tenants from (earlier months were billed in the old system)")}</label>
             <input id="monthly_billing_from" name="monthly_billing_from" type="month" className="field" defaultValue={p?.monthly_billing_from?.slice(0, 7) ?? ""} /></div>
         </div>
         <h3 className="pt-2 font-semibold"><Icon name="camera" className="inline size-[1.1em] align-[-0.15em]" /> {t("รอบจดมิเตอร์", "Meter round")}</h3>
@@ -141,7 +141,7 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
           <div className="col-span-2"><label className="label" htmlFor="meter_max_units">{t("ห้องที่ยังไม่มีประวัติ: เตือนเมื่อเกิน (หน่วย/เดือน)", "No history yet: warn above (units / month)")}</label><input id="meter_max_units" name="meter_max_units" type="number" min={1} className="field" defaultValue={p?.meter_max_units ?? 2000} /></div>
         </div>
         <h3 className="pt-2 font-semibold">{t("ค่าปรับชำระช้า", "Late fee")}</h3>
-        <p className="text-xs text-mute">{t("ระบบไม่คิดค่าปรับเอง โหมด แนะนำ จะแสดงยอดที่ควรปรับในหน้าออกบิล ให้คุณเลือกเพิ่มเองทีละบิล", "HostFlow never charges a late fee by itself. Suggest shows an amount on the Bills page; you add it yourself.")}</p>
+        <p className="text-xs text-mute">{t("ระบบไม่คิดค่าปรับเอง โหมด แนะนำ จะแสดงยอดที่ควรปรับในหน้าออกบิล ให้คุณเลือกเพิ่มเองทีละบิล", "The system never charges a late fee by itself. Suggest shows an amount on the Bills page; you add it yourself.")}</p>
         <div className="grid grid-cols-2 gap-3">
           <div><label className="label" htmlFor="late_fee_mode">{t("โหมด", "Mode")}</label>
             <select id="late_fee_mode" name="late_fee_mode" className="field" defaultValue={p?.late_fee_mode ?? "off"}><option value="off">{t("ปิด", "Off")}</option><option value="suggest">{t("แนะนำ (ไม่คิดเอง)", "Suggest only")}</option></select></div>

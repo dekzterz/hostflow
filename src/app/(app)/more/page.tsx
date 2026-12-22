@@ -10,9 +10,8 @@ export default async function More() {
   const { t } = await getT();
   const m = menus(properties[0]);
   const sections: { key: string; title: string; items: MenuItem[] }[] = [
-    { key: "main", title: t("เมนูหลัก", "Main"), items: m.main },
+    { key: "main", title: t("หน้าแรก", "Home"), items: [m.main[0]] },
     ...m.groups.map((g) => ({ key: g.key, title: g.title ? t(g.title[0], g.title[1]) : "", items: g.items })),
-    { key: "settings", title: t("ตั้งค่า", "Settings"), items: m.footer },
   ];
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
@@ -33,6 +32,7 @@ export default async function More() {
           </ul>
         </section>
       ))}
+      <form action="/auth/signout" method="post"><button className="btn w-full text-bad">{t("ออกจากระบบ", "Sign out")}</button></form>
     </div>
   );
 }

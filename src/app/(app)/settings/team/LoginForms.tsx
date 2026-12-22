@@ -31,7 +31,7 @@ export function CreateLoginForm({ lang, perms }: { lang: "th" | "en"; perms: Per
   return (
     <form action={action} className="card space-y-3" data-create-login>
       <h2 className="font-semibold">{t("สร้างชื่อผู้ใช้ให้ผู้ช่วย", "Make a username for a helper")}</h2>
-      <p className="text-sm text-mute">{t("เช่น คุณแม่ ระบบตั้งรหัสชั่วคราวให้ แล้วผู้ช่วยต้องเปลี่ยนเป็นรหัสของตัวเองตอนเข้าครั้งแรก ไม่ต้องใช้อีเมล", "For example Mom. HostFlow makes a temporary password; they change it at first sign-in. No email needed.")}</p>
+      <p className="text-sm text-mute">{t("เช่น คุณแม่ ระบบตั้งรหัสชั่วคราวให้ แล้วผู้ช่วยต้องเปลี่ยนเป็นรหัสของตัวเองตอนเข้าครั้งแรก ไม่ต้องใช้อีเมล", "For example Mom. The system makes a temporary password; they change it at first sign-in. No email needed.")}</p>
       <input type="hidden" name="lang" value={lang} />
       <div className="grid gap-3 sm:grid-cols-2">
         <div>

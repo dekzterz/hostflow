@@ -4,11 +4,12 @@
  * Change the copyright text here only; every page that shows it reads it from this file.
  */
 export const PRODUCT = {
-  name: "HostFlow",
-  tagline: "Smart Property Management",
+  name: "บ้านริมน้ำอพาร์ทเม้นท์",
+  tagline: "ระบบจัดการห้องพักรายวันและรายเดือน",
+  // The owner's exact wording (23 Dec 2569). Shown once, at the bottom of each page.
   copyright: {
-    th: ["© 2026 บ้านริมน้ำอพาร์ทเม้นท์ | ออกแบบและพัฒนาระบบโดย พิชชาภา ปั้นตระกูล — สงวนลิขสิทธิ์"],
-    en: ["© 2026 Ban Rim Nam Apartment | System designed and developed by Pitchapa Puntragul — All rights reserved"],
+    th: ["© 2026 บ้านริมน้ำอพาร์ทเม้นท์ | ออกแบบและพัฒนาระบบโดย นางสาวพิชชาภา ปั้นตระกูล — สงวนลิขสิทธิ์"],
+    en: ["© 2026 บ้านริมน้ำอพาร์ทเม้นท์ | ออกแบบและพัฒนาระบบโดย นางสาวพิชชาภา ปั้นตระกูล — สงวนลิขสิทธิ์"],
   },
 } as const;
 
@@ -18,6 +19,6 @@ export const PRODUCT = {
  */
 export const SITE = {
   th: "บ้านริมน้ำอพาร์ทเม้นท์",
-  en: "Ban Rim Nam Apartment",
-  tagline: { th: "ระบบบริหารจัดการที่พักและบริการผู้เข้าพัก", en: "Property management and guest services" },
+  en: "Baan Rim Nam Apartment",
+  tagline: { th: "ระบบจัดการห้องพักรายวันและรายเดือน", en: "Daily and monthly room management" },
 } as const;

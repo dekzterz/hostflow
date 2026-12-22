@@ -61,7 +61,7 @@ export function buildAlerts(i: AlertInput): Alert[] {
     out.push({
       key: `nationality:${i.today}:${nu}`, tone: "info", icon: "idcard", href: "/tm30#nationality", due: null, banner: true,
       title: [`รอระบุสัญชาติ ${nu} คน`, `${nu} people need a nationality`],
-      detail: ["ระบุสัญชาติก่อน ระบบจึงรู้ว่าใครต้องแจ้ง ตม.30 (คนไทยไม่ต้องแจ้ง)", "Set the nationality so HostFlow knows who needs TM.30 (Thai people do not)"],
+      detail: ["ระบุสัญชาติก่อน ระบบจึงรู้ว่าใครต้องแจ้ง ตม.30 (คนไทยไม่ต้องแจ้ง)", "Set the nationality so the system knows who needs TM.30 (Thai people do not)"],
     });
   }
   const r = i.round;

@@ -68,7 +68,7 @@ export default async function IncomeLetter({ searchParams }: PageProps<"/doc/inc
           <div>({p?.legal_name ?? "......................................................"})</div>
           <div>เจ้าของที่พัก / ผู้ให้เช่า</div>
         </div>
-        <p className="mt-10 text-xs text-[#888] print:hidden">ตัวเลขมาจากข้อมูลใน HostFlow บิลเก่าจาก Excel นับเฉพาะที่ยืนยันว่าชำระแล้ว ตรวจตัวเลขก่อนลงชื่อทุกครั้ง</p>
+        <p className="mt-10 text-xs text-[#888] print:hidden">ตัวเลขมาจากข้อมูลในระบบ บิลเก่าจาก Excel นับเฉพาะที่ยืนยันว่าชำระแล้ว ตรวจตัวเลขก่อนลงชื่อทุกครั้ง</p>
       </article>
     </main>
   );

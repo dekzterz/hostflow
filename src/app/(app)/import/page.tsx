@@ -39,7 +39,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/import">)
           "Pick one or many months. Reads the tenant sheet (not the address) and keeps it as unverified bill history: never income or receivables. The newest month feeds the room-by-room check.")}</p>
         <input name="files" type="file" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required className="field py-2" aria-label={t("ไฟล์ Excel", "Excel files")} />
         <label className="flex items-start gap-2"><input type="checkbox" name="opening_meters" className="mt-1 size-5" />
-          <span>{t("ใช้เลขมิเตอร์ไฟเดือนล่าสุดเป็น เลขตั้งต้น และให้ HostFlow เริ่มออกบิลตั้งแต่เดือนถัดไป (ไม่สร้างบิลย้อนหลัง)", "Use the newest month's electricity readings as opening readings, and let HostFlow bill from the next month (no back bills)")}</span></label>
+          <span>{t("ใช้เลขมิเตอร์ไฟเดือนล่าสุดเป็น เลขตั้งต้น และให้ระบบเริ่มออกบิลตั้งแต่เดือนถัดไป (ไม่สร้างบิลย้อนหลัง)", "Use the newest month's electricity readings as opening readings, and let the system bill from the next month (no back bills)")}</span></label>
         <div><label className="label" htmlFor="et_x">{t("ยอดรวมทุกไฟล์ที่ควรได้ (บาท, ไม่บังคับ)", "Expected total of all files (THB, optional)")}</label><input id="et_x" name="expected_total" inputMode="decimal" className="field" /></div>
         <button className="btn-primary w-full">{t("ดูตัวอย่างก่อนนำเข้า", "Preview")}</button>
       </form>
