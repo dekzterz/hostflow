@@ -3,11 +3,14 @@ import { useMemo, useRef, useState } from "react";
 
 export type GridRow = {
   id: string; code: string;
-  electric: { prev: number | null; cur: number | null; has: boolean };
-  water: { prev: number | null; cur: number | null; has: boolean };
+  electric: Side;
+  water: Side;
   price: number | null;           // baht per electric unit, null when hidden or not set
 };
+/** prev = last saved reading before this month; cur = saved reading for this month; newStart = a replaced meter's first number. */
+type Side = { prev: number | null; cur: number | null; has: boolean; newStart?: number | null };
 type Kind = "electric" | "water";
+const fmt = (n: number | null | undefined) => (n === null || n === undefined ? "–" : n.toLocaleString("en-US"));
 const KINDS: Kind[] = ["electric", "water"];
 
 /** Spreadsheet-style meter entry: Tab or Enter moves on, units and an electric estimate update as you type. Saves through the same form. */
@@ -17,12 +20,15 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
   const [vals, setVals] = useState<Record<string, string>>(() =>
     Object.fromEntries(rows.flatMap((r) => KINDS.map((k) => [`${k}_${r.id}`, r[k].cur === null ? "" : String(r[k].cur)]))));
   const [show, setShow] = useState<"all" | "todo" | "done">("all");
+  // Saved numbers stay locked until "แก้ไข" is pressed, so nothing is changed by accident.
+  const [editing, setEditing] = useState<Record<string, boolean>>({});
   const refs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const num = (s: string) => (s.trim() === "" || isNaN(Number(s)) ? null : Number(s));
   const units = (r: GridRow, k: Kind) => {
     const v = num(vals[`${k}_${r.id}`] ?? "");
-    return v === null || r[k].prev === null ? null : Math.round((v - r[k].prev!) * 100) / 100;
+    const base = r[k].newStart ?? r[k].prev;
+    return v === null || base === null || base === undefined ? null : Math.round((v - base) * 100) / 100;
   };
   // Done when electric is read; water counts only for rooms that already have a water reading (many rooms pay water per person).
   const done = (r: GridRow) => num(vals[`electric_${r.id}`] ?? "") !== null && (r.water.prev === null || num(vals[`water_${r.id}`] ?? "") !== null);
@@ -39,6 +45,9 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vals, rows]);
   const anyPrice = rows.some((r) => r.price !== null);
+  const changes = rows.flatMap((r) => KINDS.filter((k) => r[k].cur !== null && num(vals[`${k}_${r.id}`] ?? "") !== r[k].cur)
+    .map((k) => ({ r, k, from: r[k].cur, to: vals[`${k}_${r.id}`] ?? "" })));
+  const cancel = (name: string, cur: number | null) => { setVals((v) => ({ ...v, [name]: cur === null ? "" : String(cur) })); setEditing((e) => ({ ...e, [name]: false })); };
   // Water is charged per person, so its columns only appear once a room already has a water meter reading.
   const showWater = rows.some((r) => r.water.prev !== null);
   const kinds: Kind[] = showWater ? KINDS : ["electric"];
@@ -82,19 +91,42 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
                 {kinds.map((k) => {
                   const u = units(r, k);
                   const name = `${k}_${r.id}`;
-                  const changed = r[k].cur !== null && vals[name] !== String(r[k].cur);
+                  const changed = r[k].cur !== null && num(vals[name] ?? "") !== r[k].cur;
                   return [
-                    <td key={`${k}p`} className="p-2 text-right text-xs text-mute">{r[k].has ? r[k].prev ?? "–" : ""}</td>,
+                    <td key={`${k}p`} className="p-2 text-right tabular-nums text-mute" data-prev={k}>
+                      {r[k].has ? (r[k].newStart != null
+                        ? <><span className="line-through opacity-60">{fmt(r[k].prev)}</span><br /><span className="text-xs">{t("มิเตอร์ใหม่เริ่ม", "New meter from")} {fmt(r[k].newStart)}</span></>
+                        : fmt(r[k].prev)) : ""}
+                    </td>,
                     <td key={`${k}i`} className="p-2">
                       {r[k].has ? (
-                        <>
-                          <input ref={(el) => { refs.current[name] = el; }} name={`r_${name}`} inputMode="decimal" value={vals[name] ?? ""}
-                            onChange={(e) => setVals((v) => ({ ...v, [name]: e.target.value }))} onKeyDown={(e) => onKey(e, idx, k)}
-                            className={`field min-h-10 w-24 ${u !== null && u < 0 ? "border-bad" : ""}`} aria-label={`${r.code} ${k === "electric" ? t("ไฟ", "electric") : t("น้ำ", "water")}`} />
-                          {(changed || (u !== null && u < 0)) && (
-                            <input name={`why_${name}`} className="field mt-1 min-h-8 w-40 text-xs" placeholder={t("เหตุผล (แก้เลข/เปลี่ยนมิเตอร์)", "Reason (fix / new meter)")} aria-label={t("เหตุผล", "Reason")} />
-                          )}
-                        </>
+                        r[k].cur !== null && !editing[name] ? (
+                          <div className="flex items-center gap-2" data-locked={k}>
+                            <input type="hidden" name={`r_${name}`} value={vals[name] ?? ""} />
+                            <span className="min-w-20 rounded-lg bg-soft px-3 py-2 text-base font-semibold tabular-nums">{fmt(r[k].cur)}</span>
+                            <button type="button" className="whitespace-nowrap rounded-lg border border-line px-2.5 py-1.5 text-xs hover:bg-soft" data-edit={k}
+                              onClick={() => { setEditing((e) => ({ ...e, [name]: true })); setTimeout(() => { refs.current[name]?.focus(); refs.current[name]?.select(); }, 0); }}
+                              aria-label={`${t("แก้ไข", "Edit")} ${r.code}`}><span aria-hidden>✎</span><span className="hidden sm:inline"> {t("แก้ไข", "Edit")}</span></button>
+                          </div>
+                        ) : (
+                          <div className="space-y-1">
+                            {r[k].cur !== null && (
+                              <p className="text-xs" data-old={k}>{t("เลขเดิมที่บันทึกไว้", "Saved number")}: <b className="tabular-nums">{fmt(r[k].cur)}</b></p>
+                            )}
+                            <div className="flex items-center gap-2">
+                              <input ref={(el) => { refs.current[name] = el; }} name={`r_${name}`} inputMode="decimal" value={vals[name] ?? ""}
+                                placeholder={r[k].prev !== null ? `${t("ก่อนหน้า", "Prev")} ${fmt(r[k].newStart ?? r[k].prev)}` : ""}
+                                onChange={(e) => setVals((v) => ({ ...v, [name]: e.target.value }))} onKeyDown={(e) => onKey(e, idx, k)}
+                                className={`field min-h-10 w-28 text-base tabular-nums ${u !== null && u < 0 ? "border-bad" : changed ? "border-warn" : ""}`} aria-label={`${r.code} ${k === "electric" ? t("ไฟ", "electric") : t("น้ำ", "water")}`} />
+                              {r[k].cur !== null && (
+                                <button type="button" className="text-xs text-mute underline" data-cancel={k} onClick={() => cancel(name, r[k].cur)}>{t("ยกเลิก", "Cancel")}</button>
+                              )}
+                            </div>
+                            {(changed || (u !== null && u < 0)) && (
+                              <input name={`why_${name}`} required className="field min-h-8 w-48 text-xs" placeholder={t("เหตุผล เช่น จดผิด / เปลี่ยนมิเตอร์", "Reason, e.g. typo / new meter")} aria-label={t("เหตุผล", "Reason")} />
+                            )}
+                          </div>
+                        )
                       ) : <span className="text-xs text-mute">{t("ไม่มีมิเตอร์", "No meter")}</span>}
                     </td>,
                     <td key={`${k}u`} className={`p-2 text-right font-semibold ${u !== null && u < 0 ? "text-bad" : ""}`} data-units={k}>{u === null ? "" : `${u}u`}</td>,
@@ -114,6 +146,16 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
           </tfoot>
         </table>
       </div>
+      {changes.length > 0 && (
+        <div className="rounded-xl border border-warn bg-warn-bg p-3 text-sm" data-change-summary>
+          <p className="font-semibold">{t(`กำลังแก้เลขที่บันทึกไว้ ${changes.length} ช่อง ตรวจก่อนกดบันทึก`, `Changing ${changes.length} saved number(s). Check before saving`)}</p>
+          <ul className="mt-1 space-y-0.5">
+            {changes.map(({ r, k, from, to }) => (
+              <li key={`${r.id}${k}`} className="tabular-nums">{t("ห้อง", "Room")} {r.code} {k === "electric" ? t("ไฟ", "elec") : t("น้ำ", "water")}: {fmt(from)} → <b>{to.trim() === "" ? t("(ว่าง ไม่เปลี่ยน)", "(blank, unchanged)") : to}</b></li>
+            ))}
+          </ul>
+        </div>
+      )}
       {rows.some((r) => kinds.some((k) => { const u = units(r, k); return u !== null && u < 0; })) && (
         <p className="err">{t("มีเลขน้อยกว่าเดือนก่อน (ช่องสีแดง) ถ้าเปลี่ยนมิเตอร์ใหม่ ให้ใส่เหตุผลในช่องใต้ตัวเลข", "Some numbers are lower than last month (red). If the meter was replaced, give a reason under the number.")}</p>
       )}

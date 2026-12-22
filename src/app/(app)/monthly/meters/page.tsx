@@ -10,7 +10,7 @@ import { can } from "@/lib/perm";
 import { MeterGrid, type GridRow } from "./MeterGrid";
 import { cycleMonth, pickMonth } from "@/lib/cycle";
 
-type Reading = { meter_id: string; period_month: string; read_type: string; reading: number };
+type Reading = { meter_id: string; period_month: string; read_type: string; reading: number; replaced_new_start: number | null };
 
 /** Walk-round screen: one row per room, type the meter numbers, save once. Housekeeping can use it too. */
 export default async function Meters({ searchParams }: PageProps<"/monthly/meters">) {
@@ -26,7 +26,7 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
   const [{ data: rooms }, { data: meters }, { data: readings }, { data: leases }, { data: pr }] = await Promise.all([
     supabase.from("rooms").select("id,code,electric_unit_price").eq("property_id", prop.property_id).in("rental_mode", ["monthly", "flex"]).eq("status", "active").order("code"),
     supabase.from("meters").select("id,room_id,kind").eq("property_id", prop.property_id).eq("active", true),
-    supabase.from("meter_readings_current").select("meter_id,period_month,read_type,reading").eq("property_id", prop.property_id)
+    supabase.from("meter_readings_current").select("meter_id,period_month,read_type,reading,replaced_new_start").eq("property_id", prop.property_id)
       .gte("period_month", `${shiftMonth(month, -3)}-01`).lte("period_month", m0),
     money ? supabase.from("leases").select("room_id,electric_unit_price").eq("property_id", prop.property_id).in("status", ["active", "notice"])
       : Promise.resolve({ data: [] as { room_id: string; electric_unit_price: number | null }[] }),
@@ -42,7 +42,8 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
   const gridRows: GridRow[] = (rooms ?? []).map((r) => {
     const side = (k: "electric" | "water") => {
       const mid = meterOf.get(`${r.id}:${k}`);
-      return { prev: num(prev(mid)), cur: num(cur(mid)), has: true };
+      const newStart = num(rs.find((x) => x.meter_id === mid && x.period_month === m0 && x.read_type === "regular")?.replaced_new_start);
+      return { prev: num(prev(mid)), cur: num(cur(mid)), has: true, newStart };
     };
     const price = money ? num(leasePrice.get(r.id) ?? r.electric_unit_price ?? (pr as { electric_unit_price: number | null } | null)?.electric_unit_price) : null;
     return { id: r.id, code: r.code, electric: side("electric"), water: side("water"), price };
