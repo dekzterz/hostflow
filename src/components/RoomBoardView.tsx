@@ -45,9 +45,11 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
   const filter = FILTERS.find((f) => f.key === sp.f) ?? FILTERS[0];
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 40) : "";
   const view = sp.view === "table" ? "table" : "cards";
+  const floorQ = typeof sp.floor === "string" && /^\d{1,2}$/.test(sp.floor) ? Number(sp.floor) : null;
+  const typeQ = typeof sp.type === "string" && /^[0-9a-f-]{36}$/.test(sp.type) ? sp.type : "";
 
   const [{ data: rooms }, { data: leases }, { data: bal }, { data: slips }, { data: roll }, { data: storage }, { data: bills }, { data: round }] = await Promise.all([
-    supabase.from("rooms").select("id,code,rental_mode,monthly_rent,status").eq("property_id", prop.property_id)
+    supabase.from("rooms").select("id,code,rental_mode,monthly_rent,status,floor,room_type_id").eq("property_id", prop.property_id)
       .in("rental_mode", ["monthly", "flex"]).order("code"),
     supabase.from("leases").select("id,room_id,lease_no,status,start_date,end_date,move_out_date,monthly_rent,pending_fields,lease_occupants(is_primary,guests(full_name,phone))")
       .eq("property_id", prop.property_id).in("status", ["active", "notice"]),
@@ -62,6 +64,9 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
     supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${month}-01`, p_kind: "electric" }),
   ]);
   const billList = (bills ?? []) as Bill[];
+  const { data: typeRows } = await supabase.from("room_types").select("id,name").eq("property_id", prop.property_id).order("name");
+  const floors = [...new Set((rooms ?? []).map((r) => r.floor).filter((f): f is number => f != null))].sort((a, b) => a - b);
+  const types = (typeRows ?? []).filter((x) => (rooms ?? []).some((r) => r.room_type_id === x.id));
   const { data: lineRows } = money && billList.length
     ? await supabase.from("invoice_lines").select("invoice_id,kind,quantity,amount").in("invoice_id", billList.map((b) => b.id)).in("kind", ["rent", "electric", "water"])
     : { data: [] as Line[] };
@@ -101,11 +106,12 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
   });
   const meterLeft = rows.filter((x) => meterTodo.has(x.r.id)).length;
   const counts = new Map(FILTERS.map((f) => [f.key, rows.filter((x) => f.match(x.state)).length]));
-  const shown = rows.filter((x) => filter.match(x.state) && (!q || x.r.code.toLowerCase().includes(q.toLowerCase()) || (x.who ?? "").toLowerCase().includes(q.toLowerCase())));
+  const shown = rows.filter((x) => filter.match(x.state) && (floorQ === null || x.r.floor === floorQ) && (!typeQ || x.r.room_type_id === typeQ) && (!q || x.r.code.toLowerCase().includes(q.toLowerCase()) || (x.who ?? "").toLowerCase().includes(q.toLowerCase())));
   const expiring = rows.filter((x) => x.l?.end_date && x.l.status === "active" && daysUntil(today, x.l.end_date) <= 30)
     .sort((a, b) => (a.l!.end_date! < b.l!.end_date! ? -1 : 1));
   const href = (p: Record<string, string>) => {
-    const u = new URLSearchParams({ ...(filter.key !== "all" ? { f: filter.key } : {}), ...(q ? { q } : {}), ...(view === "table" ? { view } : {}), ...p });
+    const u = new URLSearchParams({ ...(filter.key !== "all" ? { f: filter.key } : {}), ...(q ? { q } : {}), ...(view === "table" ? { view } : {}),
+      ...(floorQ !== null ? { floor: String(floorQ) } : {}), ...(typeQ ? { type: typeQ } : {}), ...p });
     for (const [k, v] of [...u.entries()]) if (!v) u.delete(k);
     const s = u.toString();
     return s ? `${base}?${s}` : base;
@@ -118,7 +124,7 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">{t("ห้องพักและผู้เช่า", "Rooms and tenants")}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t("ผังห้องพักและจัดการบิล", "Room board and bills")}</h1>
           <p className="text-sm text-mute">{t("รอบบิล", "Billing round")} {monthName(month, lang)}</p>
         </div>
         {can(prop, "settings") && <Link href="/monthly/settings" className="btn min-h-9 shrink-0 text-sm"><Icon name="settings" className="inline size-[1.1em] align-[-0.15em]" /> {t("ตั้งค่าบิล", "Billing settings")}</Link>}
@@ -158,35 +164,15 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
         </details>
       )}
 
-      {money ? (
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-gradient-to-br from-[#1e7a4c] to-[#2f9e6a] p-4 text-white shadow-sm" data-stat="collected">
-            <div className="flex flex-wrap items-start justify-between gap-1">
-              <span className="text-sm font-medium opacity-95">{t("เก็บเงินได้แล้ว", "Collected")}</span>
-              <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold" data-stat="occupancy">{t(`เข้าพัก ${occupancy}%`, `${occupancy}% let`)}</span>
-            </div>
-            <div className="mt-2 text-3xl font-bold tabular-nums">{amount(collected)}</div>
-            <div className="mt-1 text-xs opacity-90">{t(`${paidRooms} / ${byRoom.size} ห้องเช่า`, `${paidRooms} / ${byRoom.size} rooms paid`)}</div>
-          </div>
-          <div className="rounded-2xl border border-line bg-panel p-4 shadow-sm" data-stat="owed">
-            <div className="text-sm text-mute">{t("ยอดรอรับ / ค้างชำระ", "To collect / owed")}</div>
-            <div className={`mt-2 text-3xl font-bold tabular-nums ${totalOwed > 0 ? "text-bad" : ""}`}>{amount(totalOwed)}</div>
-            <div className="mt-1 text-xs text-mute">{t(`สลิปรอตรวจ ${(slips ?? []).length} · ว่าง ${vacant}`, `${(slips ?? []).length} slips · ${vacant} vacant`)}</div>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-2xl border border-line bg-panel p-4 shadow-sm" data-stat="occupancy">
-            <div className="text-sm text-mute">{t("อัตราเข้าพัก", "Occupancy")}</div>
-            <div className="mt-2 text-3xl font-bold">{occupancy}%</div>
-            <div className="mt-1 text-xs text-mute">{t(`มีผู้เช่า ${byRoom.size} · ว่าง ${vacant}`, `${byRoom.size} occupied · ${vacant} vacant`)}</div>
-          </div>
-          <Link href={`/monthly/meters/round?month=${month}`} className="rounded-2xl border border-line bg-panel p-4 shadow-sm" data-stat="meter">
-            <div className="text-sm text-mute">{t("รอจดมิเตอร์", "Meters to read")}</div>
-            <div className={`mt-2 text-3xl font-bold ${meterLeft ? "text-warn" : ""}`}>{t(`${meterLeft} ห้อง`, `${meterLeft} rooms`)}</div>
-          </Link>
-        </div>
-      )}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" data-summary>
+        <Stat k="rooms" label={t("ห้องทั้งหมด", "Rooms")} value={String(active.length)} sub={t(`ว่าง ${vacant} ห้อง`, `${vacant} vacant`)} />
+        <Stat k="occupancy" label={t("มีผู้เช่า", "Occupied")} value={String(byRoom.size)} sub={t(`เข้าพัก ${occupancy}%`, `${occupancy}% let`)} />
+        {money && <Stat k="rent" label={t("ค่าเช่ารวม/เดือน", "Rent / month")} value={amount(rr?.monthly_rent_total ?? 0)} sub={t(`${rr?.rentable ?? 0} ห้องให้เช่า`, `${rr?.rentable ?? 0} rentable`)} />}
+        {money && <Stat k="collected" tone="ok" label={t("ชำระแล้ว", "Paid")} value={amount(collected)} sub={t(`${paidRooms} ห้อง`, `${paidRooms} rooms`)} />}
+        {money && <Stat k="owed" tone={totalOwed > 0 ? "bad" : undefined} label={t("รอชำระ / ค้างชำระ", "Unpaid / overdue")} value={amount(totalOwed)}
+          sub={t(`เลยกำหนด ${counts.get("late") ?? 0} · สลิปรอตรวจ ${(slips ?? []).length}`, `${counts.get("late") ?? 0} late · ${(slips ?? []).length} slips`)} />}
+        <Stat k="meter" tone={meterLeft ? "warn" : undefined} label={t("ยังไม่จดมิเตอร์", "Meters not read")} value={t(`${meterLeft} ห้อง`, `${meterLeft}`)} href={`/monthly/meters/sheet?month=${month}`} sub={t("เปิดตารางจดมิเตอร์ ›", "Open meter sheet ›")} />
+      </div>
 
       <Link href={`/monthly/rent?month=${month}`} className="flex min-h-12 items-center justify-between gap-2 rounded-2xl border border-line bg-panel px-4 text-sm font-semibold" data-rent-link>
         <span className="flex items-center gap-2"><Icon name="bill" className="size-5 text-sage" />{t("จดมิเตอร์ ออกบิล พิมพ์ใบแจ้ง รับเงิน", "Meters, bills, printing, payments")}</span>
@@ -209,13 +195,25 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
           </Link>
         ))}
       </nav>
-      <form action={base} className="flex gap-2">
+      <form action={base} className="flex flex-wrap gap-2">
         {filter.key !== "all" && <input type="hidden" name="f" value={filter.key} />}
         {view === "table" && <input type="hidden" name="view" value="table" />}
-        <input name="q" defaultValue={q} className="field flex-1 rounded-2xl" placeholder={t("ค้นหาเลขห้อง หรือชื่อผู้เช่า", "Search room or tenant")} aria-label={t("ค้นหา", "Search")} />
+        {floors.length > 1 && (
+          <select name="floor" defaultValue={floorQ ?? ""} className="field w-auto rounded-2xl" aria-label={t("ชั้น", "Floor")}>
+            <option value="">{t("ทุกชั้น", "All floors")}</option>
+            {floors.map((f) => <option key={f} value={f}>{t(`ชั้น ${f}`, `Floor ${f}`)}</option>)}
+          </select>
+        )}
+        {types.length > 1 && (
+          <select name="type" defaultValue={typeQ} className="field w-auto rounded-2xl" aria-label={t("ประเภทห้อง", "Room type")}>
+            <option value="">{t("ทุกประเภท", "All types")}</option>
+            {types.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        )}
+        <input name="q" defaultValue={q} className="field min-w-0 flex-1 rounded-2xl" placeholder={t("ค้นหาเลขห้อง หรือชื่อผู้เช่า", "Search room or tenant")} aria-label={t("ค้นหา", "Search")} />
         <button className="btn rounded-2xl"><Icon name="search" className="size-5" /><span className="sr-only">{t("ค้นหา", "Search")}</span></button>
-        {q && <Link href={href({ q: "" })} className="btn rounded-2xl">{t("ล้าง", "Clear")}</Link>}
-        <span className="hidden overflow-hidden rounded-2xl border border-line lg:flex">
+        {(q || floorQ !== null || typeQ) && <Link href={href({ q: "", floor: "", type: "" })} className="btn rounded-2xl">{t("ล้าง", "Clear")}</Link>}
+        <span className="flex overflow-hidden rounded-2xl border border-line" data-view-toggle>
           <Link href={href({ view: "" })} className={`px-3 py-2 text-sm ${view === "cards" ? "bg-ink text-bg" : ""}`}>{t("การ์ด", "Cards")}</Link>
           <Link href={href({ view: "table" })} className={`px-3 py-2 text-sm ${view === "table" ? "bg-ink text-bg" : ""}`}>{t("ตาราง", "Table")}</Link>
         </span>
@@ -273,6 +271,7 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
                     <span>{t("ค่าห้อง", "Rent")} <b className="text-ink">{amount(x.bill ? x.rent.amt : Number(x.l?.monthly_rent ?? x.r.monthly_rent ?? 0))}</b></span>
                     <span>{t("ไฟ", "Elec")} {x.elec.q}u <b className="text-ink">{amount(x.elec.amt)}</b></span>
                     <span>{t("น้ำ", "Water")} <b className="text-ink">{amount(x.water.amt)}</b></span>
+                    {x.bill && <span>{t("รวม", "Total")} <b className="text-ink">{amount(Number(x.bill.total))}</b></span>}
                   </div>
                 )}
                 <div className="grid grid-cols-3 gap-2 text-sm font-semibold">
@@ -282,6 +281,14 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
                   {money && x.bill ? <Link href={`/monthly/bill/${x.bill.id}`} className="flex min-h-11 items-center justify-center gap-1 rounded-xl bg-ink px-1 text-center text-bg"><Icon name="bill" className="size-4 shrink-0" />{x.state === "paid" ? t("ใบเสร็จ", "Receipt") : t("บิล & QR", "Bill & QR")}</Link>
                     : <span className="grid min-h-11 place-items-center rounded-xl bg-soft px-1 text-center text-mute" aria-disabled="true">{t("ยังไม่มีบิล", "No bill yet")}</span>}
                 </div>
+                {(x.l || x.bill) && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line pt-2 text-xs" data-shortcuts>
+                    {money && x.bill && x.bill.status !== "draft" && <Link href={`/doc/invoice/${x.bill.id}`} className="link inline-flex min-h-9 items-center gap-1"><Icon name="printer" className="size-4" />{t("พิมพ์ใบแจ้ง", "Print bill")}</Link>}
+                    {can(prop, "finance_edit") && x.l && x.o?.sum ? <Link href={`/monthly/lease/${x.l.id}#pay`} className="link inline-flex min-h-9 items-center gap-1"><Icon name="wallet" className="size-4" />{t("บันทึกรับเงิน", "Record payment")}</Link> : null}
+                    {can(prop, "contracts") && <Link href={`/monthly/documents?q=${encodeURIComponent(x.r.code)}`} className="link inline-flex min-h-9 items-center gap-1"><Icon name="file" className="size-4" />{t("สัญญา", "Contract")}</Link>}
+                    {prop.role === "owner" && <Link href={`/monthly/history?room=${encodeURIComponent(x.r.code)}`} className="link inline-flex min-h-9 items-center gap-1"><Icon name="history" className="size-4" />{t("ประวัติ", "History")}</Link>}
+                  </div>
+                )}
               </li>
             );
           })}
@@ -295,6 +302,19 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
       )}
     </div>
   );
+}
+
+function Stat({ k, label, value, sub, tone, href }: { k: string; label: string; value: string; sub?: string; tone?: "ok" | "bad" | "warn"; href?: string }) {
+  const color = tone === "ok" ? "text-ok" : tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "";
+  const body = (
+    <>
+      <div className="text-xs text-mute">{label}</div>
+      <div className={`mt-1 text-2xl font-bold tabular-nums ${color}`}>{value}</div>
+      {sub && <div className="mt-0.5 truncate text-xs text-mute">{sub}</div>}
+    </>
+  );
+  const cls = "block min-w-0 rounded-2xl border border-line bg-panel p-3 shadow-sm";
+  return href ? <Link href={href} className={`${cls} card`} data-stat={k}>{body}</Link> : <div className={cls} data-stat={k}>{body}</div>;
 }
 
 function StateBadge({ s, lang }: { s: BoardState; lang: string }) {

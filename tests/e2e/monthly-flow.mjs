@@ -199,7 +199,7 @@ try {
   const side = await page.locator("aside nav a").evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.textContent.trim()]));
   const hrefs = side.map((x) => x[0]);
   ok(new Set(hrefs).size === hrefs.length, "menu: no page is listed twice in the sidebar", JSON.stringify(side));
-  ok(JSON.stringify(side.slice(0, 5).map((x) => x[1])) === JSON.stringify(["ภาพรวม", "ห้องพักและผู้เช่า", "จัดการค่าเช่าประจำเดือน", "สัญญาและเอกสาร", "ประวัติย้อนหลัง"]), "menu: the 5 main menus come first, in order", JSON.stringify(side.slice(0, 5)));
+  ok(JSON.stringify(side.slice(0, 5).map((x) => x[1])) === JSON.stringify(["ภาพรวม", "ผังห้องพักและจัดการบิล", "จัดการค่าเช่าประจำเดือน", "สัญญาและเอกสาร", "ประวัติย้อนหลัง"]), "menu: the 5 main menus come first, in order", JSON.stringify(side.slice(0, 5)));
   await page.goto(BASE + "/more");
   const more = await page.locator("main a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   ok(hrefs.every((h) => more.includes(h)) && new Set(more).size === more.length, "menu page: lists every sidebar page once", JSON.stringify(more));
