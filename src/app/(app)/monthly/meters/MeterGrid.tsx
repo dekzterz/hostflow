@@ -115,9 +115,9 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
                             )}
                             <div className="flex items-center gap-2">
                               <input ref={(el) => { refs.current[name] = el; }} name={`r_${name}`} inputMode="decimal" value={vals[name] ?? ""}
-                                placeholder={r[k].prev !== null ? `${t("ก่อนหน้า", "Prev")} ${fmt(r[k].newStart ?? r[k].prev)}` : ""}
+                                placeholder={t("ใส่เลขใหม่", "New number")}
                                 onChange={(e) => setVals((v) => ({ ...v, [name]: e.target.value }))} onKeyDown={(e) => onKey(e, idx, k)}
-                                className={`field min-h-10 w-28 text-base tabular-nums ${u !== null && u < 0 ? "border-bad" : changed ? "border-warn" : ""}`} aria-label={`${r.code} ${k === "electric" ? t("ไฟ", "electric") : t("น้ำ", "water")}`} />
+                                className={`field min-h-10 w-32 text-base tabular-nums placeholder:text-sm ${u !== null && u < 0 ? "border-bad" : changed ? "border-warn" : ""}`} aria-label={`${r.code} ${k === "electric" ? t("ไฟ", "electric") : t("น้ำ", "water")}`} />
                               {r[k].cur !== null && (
                                 <button type="button" className="text-xs text-mute underline" data-cancel={k} onClick={() => cancel(name, r[k].cur)}>{t("ยกเลิก", "Cancel")}</button>
                               )}
