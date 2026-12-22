@@ -24,16 +24,20 @@ export default async function InvoicesDoc({ searchParams }: PageProps<"/doc/invo
     supabase.from("properties").select("promptpay_id,promptpay_name,promptpay_confirmed_at").eq("id", prop.property_id).single(),
   ]);
   const bal = (r: { total: number | string; paid: number | string }) => Math.round((Number(r.total) - Number(r.paid)) * 100) / 100;
-  const list = (rows ?? [])
+  const all = (rows ?? [])
     .filter((r) => r.snapshot && (!owingOnly || bal(r) > 0))
     .map((r) => ({ ...r, room: (r.leases as unknown as { rooms: { code: string } | null } | null)?.rooms?.code ?? "?" }))
     .sort((a, b) => a.room.localeCompare(b.room, "th", { numeric: true }));
+  // Pick rooms: ?r=101&r=102 prints just those; none picked = every room
+  const picked = new Set((Array.isArray(sp.r) ? sp.r : typeof sp.r === "string" ? [sp.r] : []).map(String).filter((x) => x.length <= 20));
+  const list = picked.size ? all.filter((r) => picked.has(r.room)) : all;
   const qrs = await Promise.all(list.map((r) =>
     (r.status === "issued" || r.status === "partial") && bal(r) > 0 && pp?.promptpay_id && pp.promptpay_confirmed_at
       ? promptPaySvg(pp.promptpay_id, bal(r)).catch(() => null) : Promise.resolve(null)));
   const q = (k: "lang" | "size" | "only", v: string) => {
     const p = new URLSearchParams({ month, lang, size, only: owingOnly ? "owing" : "all" });
     p.set(k, v);
+    for (const x of picked) p.append("r", x);
     return `/doc/invoices?${p}`;
   };
   const tab = (on: boolean) => `btn min-h-9 px-3 text-xs ${on ? "border-sage bg-sage2 font-semibold text-sage-ink" : ""}`;
@@ -47,7 +51,7 @@ export default async function InvoicesDoc({ searchParams }: PageProps<"/doc/invo
           <Link href={q("lang", lang === "en" ? "th" : "en")} className="btn">{lang === "en" ? "ภาษาไทย" : "English"}</Link>
           {list.length > 0 && <PrintButton label={t(`พิมพ์ทั้งหมด ${list.length} ใบ / PDF`, `Print all ${list.length} / PDF`)} />}
         </div>
-        <h1 className="w-full text-xl font-semibold">{t("พิมพ์บิลทั้งหอ", "Print all bills")} · {monthName(month, lang)}</h1>
+        <h1 className="w-full text-xl font-semibold">{picked.size ? t(`พิมพ์บิล ${list.length} ห้อง`, `Print ${list.length} room(s)`) : t("พิมพ์บิลทั้งหอ", "Print all bills")} · {monthName(month, lang)}</h1>
         <nav className="flex w-full flex-wrap gap-2" aria-label={t("ขนาดกระดาษ", "Paper size")}>
           {(Object.keys(SIZES) as Size[]).map((k) => (
             <Link key={k} href={q("size", k)} aria-current={k === size ? "page" : undefined} className={tab(k === size)}>{lang === "en" ? SIZES[k].en : SIZES[k].th}</Link>
@@ -57,6 +61,24 @@ export default async function InvoicesDoc({ searchParams }: PageProps<"/doc/invo
           <Link href={q("only", "all")} aria-current={!owingOnly ? "page" : undefined} className={tab(!owingOnly)}>{t("ทุกใบที่ออกแล้ว", "All issued")}</Link>
           <Link href={q("only", "owing")} aria-current={owingOnly ? "page" : undefined} className={tab(owingOnly)}>{t("เฉพาะที่ยังค้างจ่าย", "Unpaid only")}</Link>
         </nav>
+        {all.length > 1 && (
+          <form method="get" className="w-full rounded-xl border border-line p-3" data-pick-rooms>
+            <input type="hidden" name="month" value={month} /><input type="hidden" name="lang" value={lang} />
+            <input type="hidden" name="size" value={size} /><input type="hidden" name="only" value={owingOnly ? "owing" : "all"} />
+            <p className="mb-2 text-sm font-semibold">{t("เลือกห้องที่จะพิมพ์ (ไม่เลือก = ทุกห้อง)", "Choose rooms to print (none = all)")}</p>
+            <div className="flex flex-wrap gap-2">
+              {all.map((r) => (
+                <label key={r.id} className="flex min-h-10 items-center gap-1.5 rounded-lg border border-line px-2 text-sm">
+                  <input type="checkbox" name="r" value={r.room} defaultChecked={picked.has(r.room)} className="size-5" />{r.room}
+                </label>
+              ))}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <button className="btn-primary min-h-10">{t("แสดงเฉพาะห้องที่เลือก", "Show chosen rooms")}</button>
+              {picked.size > 0 && <Link href={`/doc/invoices?${new URLSearchParams({ month, lang, size, only: owingOnly ? "owing" : "all" })}`} className="btn min-h-10">{t("ทุกห้อง", "All rooms")}</Link>}
+            </div>
+          </form>
+        )}
         <p className="w-full text-xs text-mute">{t("พิมพ์เฉพาะบิลที่ออกแล้ว (ไม่รวมบิลร่างและบิลที่ยกเลิก) ห้องละ 1 หน้า เรียงตามเลขห้อง",
           "Only issued bills (no drafts or void bills), one room per page, in room order.")}</p>
       </div>

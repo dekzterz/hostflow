@@ -103,13 +103,31 @@ try {
   const r1 = sql(`select reading::text from meter_readings where property_id='${propId}'`);
   ok(r1 === "1234" || r1 === "1234.00", "after ticking and saving, the number is stored", r1);
 
+  // Sheet columns, filters, per-row photo, print button
+  const head = await op.locator("thead").first().innerText();
+  ok(["ประเภทห้อง", "ผู้เช่า", "เลขก่อนหน้า", "เลขล่าสุด", "หน่วย", "ค่าไฟ", "รูป", "สถานะ"].every((w) => head.includes(w)), "sheet has type, tenant, electricity, photo and status columns", head);
+  ok(await op.locator("[data-print-sheet]").count() === 1, "print meter sheet button is there");
+  await op.locator('[data-filter="done"]').click();
+  const doneCodes = (await op.locator("tbody th").allInnerTexts()).map((t) => t.split("\n")[0].trim());
+  ok(doneCodes.length === 1 && doneCodes[0] === codes[0], "'read' filter shows only the saved room", doneCodes.join(","));
+  await op.locator('[data-filter="todo"]').click();
+  ok(!(await op.locator("tbody th").allInnerTexts()).some((t) => t.startsWith(codes[0])), "'not read' filter hides the saved room");
+  await op.locator('[data-filter="all"]').click();
+  const jpg = await op.screenshot({ type: "jpeg", quality: 60 });
+  await op.locator(`[data-row-photo="${codes[1]}"]`).setInputFiles({ name: "m.jpg", mimeType: "image/jpeg", buffer: jpg });
+  await op.getByLabel(`ห้อง ${codes[1]}`, { exact: true }).fill("50");
+  await op.getByRole("button", { name: "บันทึกทั้งหมด" }).click();
+  await op.getByText("บันทึกแล้ว 1 ห้อง").waitFor({ timeout: 15000 });
+  const ph = sql(`select count(*) from meter_photos where property_id='${propId}'`);
+  ok(ph === "1", "row photo is stored with the reading", ph);
+
   // Second read: saved room is not overwritten
   answer = (cs) => ({ readings: [{ room: cs[0], value: "9999" }, { room: cs[1], value: "" }] });
   await op.reload();
   await op.locator("[data-meter-photo-input]").setInputFiles({ name: "sheet.png", mimeType: "image/png", buffer: pic });
   await op.locator("[data-meter-photo-result]").waitFor({ timeout: 30000 });
   const res2 = await op.locator("[data-meter-photo-result]").innerText();
-  ok(/เติมเลขให้ 0 ห้อง/.test(res2) && res2.includes(codes[0]) && res2.includes(codes[1]), "saved room is left alone, unclear room is listed to type by hand", res2);
+  ok(/เติมเลขให้ 0 ห้อง/.test(res2) && res2.includes(codes[0]) && res2.includes("บันทึกไว้แล้ว"), "saved rooms are left alone", res2);
   ok(await op.getByLabel(`ห้อง ${codes[0]}`, { exact: true }).inputValue() !== "9999", "saved number was not replaced");
 
   // AI answer that is not usable

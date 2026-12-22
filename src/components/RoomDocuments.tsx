@@ -3,7 +3,7 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { fmtDate, fmtMoney } from "@/lib/booking";
 import { Icon } from "@/components/Icon";
-import { roomDocumentAddAction, roomDocumentSetAction } from "@/app/(app)/monthly/actions2b";
+import { roomDocumentAddAction, roomDocumentReplaceAction, roomDocumentTrashAction, roomDocumentUpdateAction } from "@/app/(app)/monthly/actions2b";
 
 export type RoomDoc = {
   id: string; room_code: string; category: string; restricted: boolean; title: string; tenant_name: string | null;
@@ -12,23 +12,31 @@ export type RoomDoc = {
 };
 export const DOC_COLS = "id,room_code,category,restricted,title,tenant_name,period_from,period_to,monthly_rent,deposit_amount,original_file_id,original_name,pdf_file_id,note,removed_at";
 
-/** Group label for one document: current tenant, current but the end date has passed, previous tenant, or to review. */
-export function docGroup(d: RoomDoc, today: string): "current" | "expired" | "previous" | "review" {
-  if (d.category === "review") return "review";
-  if (d.category === "previous") return "previous";
+export type DocGroup = "current" | "expired" | "ended" | "previous" | "review" | "duplicate";
+/** Group label: current contract (its end date may have passed), previous tenant, ended, to check, or duplicate. */
+export function docGroup(d: RoomDoc, today: string): DocGroup {
+  if (d.category === "review" || d.category === "previous" || d.category === "ended" || d.category === "duplicate") return d.category;
   return d.period_to && d.period_to < today ? "expired" : "current";
 }
-const GROUP: Record<string, [string, string, string]> = {
-  current: ["ผู้เช่าปัจจุบัน", "Current tenant", "bg-sage2 text-ink"],
-  expired: ["ผู้เช่าปัจจุบัน · สัญญาหมดอายุ", "Current tenant · contract ended", "bg-warn-bg text-warn"],
-  previous: ["ผู้เช่าเก่า", "Previous tenant", "bg-soft text-mute"],
-  review: ["รอตรวจสอบ", "To check", "bg-warn-bg text-warn"],
+export const GROUP: Record<DocGroup, [string, string, string]> = {
+  current: ["สัญญาปัจจุบัน", "Current contract", "bg-sage2 text-ink"],
+  expired: ["สัญญาปัจจุบัน · เลยวันสิ้นสุดแล้ว", "Current · end date passed", "bg-warn-bg text-warn"],
+  previous: ["สัญญาผู้เช่าเดิม", "Previous tenant", "bg-soft text-mute"],
+  ended: ["สัญญาสิ้นสุดแล้ว", "Ended", "bg-soft text-mute"],
+  review: ["เอกสารรอตรวจสอบ", "To check", "bg-warn-bg text-warn"],
+  duplicate: ["เอกสารซ้ำ", "Duplicate", "bg-soft text-mute"],
 };
-const ORDER = ["current", "expired", "previous", "review"];
+const ORDER: DocGroup[] = ["current", "expired", "previous", "ended", "review", "duplicate"];
+const CATS: [string, string, string, boolean][] = [
+  ["current", "สัญญาปัจจุบัน", "Current contract", false], ["previous", "สัญญาผู้เช่าเดิม", "Previous tenant", false],
+  ["ended", "สัญญาสิ้นสุดแล้ว", "Ended", false], ["review", "เอกสารรอตรวจสอบ (เฉพาะเจ้าของ)", "To check (owner only)", true],
+  ["duplicate", "เอกสารซ้ำ (เฉพาะเจ้าของ)", "Duplicate (owner only)", true],
+];
+const ACCEPT = "application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp";
 
 /** Every contract of one room: open the PDF on the web, download the original. Nothing is re-typed or re-created. */
-export async function RoomDocuments({ room, docs, back, leaseId, compact = false }:
-  { room: string; docs: RoomDoc[]; back: string; leaseId?: string; compact?: boolean }) {
+export async function RoomDocuments({ room, docs, back, leaseId, compact = false, rooms }:
+  { room: string; docs: RoomDoc[]; back: string; leaseId?: string; compact?: boolean; rooms?: string[] }) {
   const { properties } = await requireUser();
   const { t, lang } = await getT();
   const prop = properties[0];
@@ -37,6 +45,7 @@ export async function RoomDocuments({ room, docs, back, leaseId, compact = false
   const list = docs.filter((d) => !d.removed_at).sort((a, b) =>
     ORDER.indexOf(docGroup(a, today)) - ORDER.indexOf(docGroup(b, today)) || (b.period_from ?? "").localeCompare(a.period_from ?? ""));
   const hasCurrent = list.some((d) => d.category === "current");
+  const editor = can(prop, "contracts");
   const name = (d: RoomDoc) => `ห้อง ${d.room_code} ${d.title}`;
 
   return (
@@ -69,20 +78,53 @@ export async function RoomDocuments({ room, docs, back, leaseId, compact = false
                   <a className="btn min-h-10 gap-1 text-sm" href={`/api/file/${d.original_file_id}?dl=${encodeURIComponent(d.original_name ?? name(d))}`} data-download>
                     <Icon name="download" className="size-4" />{t("ดาวน์โหลดไฟล์ต้นฉบับ", "Download original")}</a>
                 </div>
-                {owner && !compact && (
-                  <details className="text-xs">
-                    <summary className="cursor-pointer text-sage">{t("ย้ายกลุ่ม / ซ่อน", "Move / hide")}</summary>
-                    <form action={roomDocumentSetAction} className="mt-1 flex flex-wrap items-center gap-1">
+                {editor && !compact && (!(d.restricted || d.category === "review" || d.category === "duplicate") || owner) && (
+                  <details className="rounded-xl border border-line p-2 text-sm" data-doc-edit>
+                    <summary className="cursor-pointer font-medium text-sage">{t("แก้ไข / ย้าย / แทนไฟล์ / ลบ", "Edit / move / replace / delete")}</summary>
+                    <form action={roomDocumentUpdateAction} className="mt-2 grid grid-cols-2 gap-2">
                       <input type="hidden" name="back" value={back} /><input type="hidden" name="doc" value={d.id} />
-                      <select name="category" className="field min-h-9 w-auto" defaultValue={d.category} aria-label={t("กลุ่ม", "Group")}>
-                        <option value="current">{t("ผู้เช่าปัจจุบัน", "Current tenant")}</option>
-                        <option value="previous">{t("ผู้เช่าเก่า", "Previous tenant")}</option>
-                        <option value="review">{t("รอตรวจสอบ", "To check")}</option>
-                        <option value="hidden">{t("ซ่อน (ต้องใส่เหตุผล)", "Hide (reason needed)")}</option>
-                      </select>
-                      <input name="reason" className="field min-h-9 w-40" placeholder={t("เหตุผล (ถ้าซ่อน)", "Reason (if hiding)")} aria-label={t("เหตุผล", "Reason")} />
-                      <button className="btn min-h-9">OK</button>
+                      <label className="col-span-2"><span className="label">{t("ชื่อเอกสาร", "Title")}</span>
+                        <input name="title" className="field" maxLength={200} required defaultValue={d.title} /></label>
+                      <label className="col-span-2"><span className="label">{t("ชื่อผู้เช่าในเอกสาร", "Tenant name in the document")}</span>
+                        <input name="tenant_name" className="field" maxLength={200} defaultValue={d.tenant_name ?? ""} /></label>
+                      <label><span className="label">{t("เริ่มสัญญา", "From")}</span><input type="date" name="period_from" className="field" defaultValue={d.period_from ?? ""} /></label>
+                      <label><span className="label">{t("สิ้นสุด", "To")}</span><input type="date" name="period_to" className="field" defaultValue={d.period_to ?? ""} /></label>
+                      <label><span className="label">{t("ค่าเช่า", "Rent")}</span><input name="monthly_rent" inputMode="decimal" className="field" defaultValue={d.monthly_rent ?? ""} /></label>
+                      <label><span className="label">{t("เงินประกัน", "Deposit")}</span><input name="deposit_amount" inputMode="decimal" className="field" defaultValue={d.deposit_amount ?? ""} /></label>
+                      <label><span className="label">{t("สถานะ", "Status")}</span>
+                        <select name="category" className="field" defaultValue={d.category}>
+                          {CATS.filter((c) => owner || !c[3]).map((c) => <option key={c[0]} value={c[0]}>{t(c[1], c[2])}</option>)}
+                        </select></label>
+                      {rooms && rooms.length > 0 ? (
+                        <label><span className="label">{t("ห้อง", "Room")}</span>
+                          <select name="room" className="field" defaultValue={d.room_code}>{rooms.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
+                      ) : <span />}
+                      <label className="col-span-2"><span className="label">{t("หมายเหตุ", "Note")}</span>
+                        <input name="note" className="field" maxLength={1000} defaultValue={d.note ?? ""} /></label>
+                      {owner && (
+                        <label className="col-span-2 flex items-center gap-2">
+                          <input type="hidden" name="restricted_set" value="1" />
+                          <input type="checkbox" name="restricted" value="1" defaultChecked={d.restricted} className="size-5" />
+                          {t("เปิดได้เฉพาะเจ้าของ (มีข้อมูลส่วนตัว)", "Owner only (has personal data)")}</label>
+                      )}
+                      <button className="btn-primary col-span-2">{t("บันทึกการแก้ไข", "Save changes")}</button>
                     </form>
+                    <form action={roomDocumentReplaceAction} className="mt-3 grid gap-2 border-t border-line pt-3">
+                      <input type="hidden" name="back" value={back} /><input type="hidden" name="doc" value={d.id} />
+                      <b className="text-sm">{t("อัปโหลดไฟล์ใหม่แทนไฟล์เดิม", "Upload a new file instead")}</b>
+                      <input type="file" name="file" required accept={ACCEPT} className="field" aria-label={t("ไฟล์ใหม่", "New file")} />
+                      <label><span className="label">{t("PDF สำหรับเปิดดู (ถ้าไฟล์ใหม่เป็น Word)", "PDF to view (if the new file is Word)")}</span>
+                        <input type="file" name="pdf" accept="application/pdf" className="field" /></label>
+                      <p className="text-xs text-mute">{t("ไฟล์เดิมยังเก็บไว้ในประวัติ ไม่ถูกลบ", "The old file stays in the history.")}</p>
+                      <button className="btn">{t("แทนไฟล์", "Replace file")}</button>
+                    </form>
+                    <form action={roomDocumentTrashAction} className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
+                      <input type="hidden" name="back" value={back} /><input type="hidden" name="doc" value={d.id} />
+                      <label className="min-w-0 flex-1"><span className="label">{t("ย้ายไปถังขยะ (กู้คืนได้)", "Move to trash (can be restored)")}</span>
+                        <input name="reason" required maxLength={300} className="field" placeholder={t("เหตุผล เช่น ไฟล์ซ้ำ", "Reason, e.g. duplicate")} /></label>
+                      <button className="btn border-bad text-bad">{t("ลบ", "Delete")}</button>
+                    </form>
+                    {owner && <a href={`/monthly/documents/history/${d.id}`} className="link mt-2 inline-block text-xs">{t("ดูประวัติการแก้ไข ›", "Change history ›")}</a>}
                   </details>
                 )}
               </li>
@@ -97,7 +139,7 @@ export async function RoomDocuments({ room, docs, back, leaseId, compact = false
             <input type="hidden" name="back" value={back} /><input type="hidden" name="room" value={room} />
             {leaseId && <input type="hidden" name="lease" value={leaseId} />}
             <label className="col-span-2"><span className="label">{t("ไฟล์สัญญา (PDF, Word หรือรูป ไม่เกิน 10 MB)", "Contract file (PDF, Word or image, up to 10 MB)")}</span>
-              <input type="file" name="file" required accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp" className="field" /></label>
+              <input type="file" name="file" required accept={ACCEPT} className="field" /></label>
             <label className="col-span-2"><span className="label">{t("ไฟล์ PDF สำหรับเปิดดู (ถ้าไฟล์แรกเป็น Word)", "PDF to view (if the first file is Word)")}</span>
               <input type="file" name="pdf" accept="application/pdf" className="field" /></label>
             <label className="col-span-2"><span className="label">{t("ชื่อเอกสาร", "Title")}</span>
@@ -106,11 +148,11 @@ export async function RoomDocuments({ room, docs, back, leaseId, compact = false
             <label><span className="label">{t("สิ้นสุด", "To")}</span><input type="date" name="period_to" className="field" /></label>
             <label><span className="label">{t("ค่าเช่า", "Rent")}</span><input name="monthly_rent" inputMode="decimal" className="field" /></label>
             <label><span className="label">{t("เงินประกันตามสัญญา", "Agreed deposit")}</span><input name="deposit_amount" inputMode="decimal" className="field" /></label>
-            <label className="col-span-2"><span className="label">{t("กลุ่ม", "Group")}</span>
+            <label className="col-span-2"><span className="label">{t("ชื่อผู้เช่าในเอกสาร", "Tenant name in the document")}</span>
+              <input name="tenant_name" className="field" maxLength={200} /></label>
+            <label className="col-span-2"><span className="label">{t("สถานะ", "Status")}</span>
               <select name="category" className="field" defaultValue="current">
-                <option value="current">{t("ผู้เช่าปัจจุบัน", "Current tenant")}</option>
-                <option value="previous">{t("ผู้เช่าเก่า", "Previous tenant")}</option>
-                {owner && <option value="review">{t("รอตรวจสอบ (เปิดได้เฉพาะเจ้าของ)", "To check (owner only)")}</option>}
+                {CATS.filter((c) => (owner || !c[3]) && c[0] !== "duplicate").map((c) => <option key={c[0]} value={c[0]}>{t(c[1], c[2])}</option>)}
               </select></label>
             <button className="btn-primary col-span-2">{t("บันทึกเอกสาร", "Save document")}</button>
           </form>

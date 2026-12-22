@@ -78,7 +78,7 @@ export default async function LeasePage({ params, searchParams }: PageProps<"/mo
 
   return (
     <div className="space-y-4">
-      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องพักและผู้เช่า", "Rooms and tenants")}</Link>
+      <Link href="/monthly" className="text-sm text-sage">← {t("ผังห้องพักและจัดการบิล", "Room board and bills")}</Link>
       <div className="flex items-start justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold">{t("ห้อง", "Room")} {room}</h1>

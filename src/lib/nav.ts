@@ -7,7 +7,7 @@ import type { MyProperty } from "@/lib/session";
  * from here, so a page has one name everywhere and never shows up twice under different names.
  *
  * Main menus (the 5 screens for running monthly rooms):
- *   ภาพรวม · ห้องพักและผู้เช่า · จัดการค่าเช่าประจำเดือน · สัญญาและเอกสาร · ประวัติย้อนหลัง
+ *   ภาพรวม · ผังห้องพักและจัดการบิล · จัดการค่าเช่าประจำเดือน · สัญญาและเอกสาร · ประวัติย้อนหลัง
  * Everything else (daily rooms / Airbnb, daily work, money, data) sits in the groups below them.
  */
 export type MenuItem = { href: string; icon: IconName; th: string; en: string; short?: [string, string]; hint: [string, string] };
@@ -23,8 +23,8 @@ export function menus(prop: MyProperty): { main: MenuItem[]; groups: MenuGroup[]
 
   const main: MenuItem[] = [
     { href: "/", icon: "home", th: "ภาพรวม", en: "Overview", hint: ["เรื่องที่ต้องทำวันนี้ ยอดเงิน สถานะห้อง", "Today's to-dos, money, room status"] },
-    ...show(monthly, { href: "/monthly", icon: "building", th: "ห้องพักและผู้เช่า", en: "Rooms and tenants", short: ["ห้องพัก", "Rooms"],
-      hint: ["ทุกห้องรายเดือน กดเลขห้องเพื่อดูทุกอย่างของห้องนั้น", "Every monthly room; tap a room to see everything"] }),
+    ...show(monthly, { href: "/monthly", icon: "building", th: "ผังห้องพักและจัดการบิล", en: "Room board and bills", short: ["ห้องพัก", "Rooms"],
+      hint: ["ทุกห้อง ผู้เช่า ค่าเช่า สถานะบิล และทางลัด", "Every room, tenant, rent, bill status and shortcuts"] }),
     ...show(monthly, { href: "/monthly/rent", icon: "bill", th: "จัดการค่าเช่าประจำเดือน", en: "Monthly rent", short: ["ค่าเช่า", "Rent"],
       hint: ["จดมิเตอร์ ออกบิล พิมพ์ใบแจ้ง รับเงิน", "Meters, bills, print, payments"] }),
     ...show(can(prop, "contracts"), { href: "/monthly/documents", icon: "file", th: "สัญญาและเอกสาร", en: "Contracts and documents", short: ["สัญญา", "Contracts"],
@@ -41,7 +41,7 @@ export function menus(prop: MyProperty): { main: MenuItem[]; groups: MenuGroup[]
       { href: "/rooms", icon: "folder", th: "ผังห้องทุกห้อง", en: "All rooms map", hint: ["ห้องรายวันและรายเดือนรวมกันตามชั้น", "Daily and monthly rooms by floor"] },
     ] },
     { key: "work", title: ["งานประจำวัน", "Daily work"], items: [
-      { href: "/requests", icon: "wrench", th: "แจ้งซ่อม พัสดุ ประกาศ", en: "Repairs, parcels, notices", hint: ["ค่าซ่อมเข้ารายจ่ายอัตโนมัติ QR หน้าห้อง", "Repair cost to expenses, door QR"] },
+      // แจ้งซ่อม / พัสดุ / ประกาศ: hidden from the menu for now (Final Improvement, 22 Dec 2569). The page and its data are kept.
       { href: "/work", icon: "sparkle", th: "งานแม่บ้าน", en: "Housekeeping", hint: ["ทำความสะอาด เตรียม Welcome Set", "Cleaning, Welcome Set"] },
       { href: "/stock", icon: "box", th: "สต๊อกของใช้", en: "Stock", hint: ["ของใช้ รับเข้า นับสต๊อก", "Supplies, purchases, counts"] },
     ] },
@@ -54,7 +54,7 @@ export function menus(prop: MyProperty): { main: MenuItem[]; groups: MenuGroup[]
     { key: "data", title: ["ข้อมูล", "Data"], items: [
       ...show(owner, { href: "/monthly/review", icon: "search", th: "ข้อมูลรอตรวจสอบ", en: "Data to check", hint: ["ยอดที่ไม่ตรงกัน ข้อมูลที่ยังไม่มีหลักฐาน", "Amounts that disagree, facts without proof"] }),
       ...show(owner, { href: "/import", icon: "upload", th: "นำเข้าข้อมูล", en: "Import data", hint: ["จากระบบเดิม ดูตัวอย่างก่อนบันทึก", "From the old system, preview first"] }),
-      ...show(finance, { href: "/export", icon: "download", th: "ส่งออก / สำรองข้อมูล", en: "Export / backup", hint: ["ไฟล์ CSV เปิดใน Excel", "CSV files for Excel"] }),
+      ...show(owner, { href: "/export", icon: "download", th: "ส่งออก / สำรองข้อมูล", en: "Export / backup", hint: ["ไฟล์ CSV เปิดใน Excel", "CSV files for Excel"] }),
     ] },
   ].filter((g) => g.items.length) as MenuGroup[];
 

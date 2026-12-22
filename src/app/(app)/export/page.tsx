@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
-import { can } from "@/lib/perm";
+import { RestoreForm } from "./RestoreForm";
 
 export default async function ExportPage() {
   const { properties } = await requireUser();
   const { t } = await getT();
   const prop = properties[0];
-  if (!can(prop, "finance_view")) return <p className="card">{t("คุณไม่มีสิทธิ์ดูข้อมูลการเงิน", "You don't have finance permission")}</p>;
+  if (prop.role !== "owner") return <p className="card">{t("ดาวน์โหลดข้อมูลได้เฉพาะเจ้าของที่พัก", "Only the owner can download data")}</p>;
   const month = todayInBangkok().slice(0, 7);
   const files: [string, string, string][] = [
     ["/export/csv?kind=rooms", t("ห้องพัก", "Rooms"), t("เลขห้อง ประเภท ค่าเช่า", "Code, type, rent")],
@@ -32,6 +32,13 @@ export default async function ExportPage() {
           </a></li>
         ))}
       </ul>
+      <section className="card space-y-3 text-sm" data-backup>
+        <h2 className="font-semibold">{t("ไฟล์สำรองข้อมูลของที่พัก และการกู้คืน", "Property backup file and restore")}</h2>
+        <p className="text-mute">{t("ไฟล์นี้มีห้อง ผู้เช่า สัญญา และเลขมิเตอร์ (มีชื่อผู้เช่า เก็บไว้ในเครื่องของคุณเท่านั้น ห้ามส่งต่อ) ใช้กู้ข้อมูลที่หายไปกลับมาได้ ระบบจะไม่เขียนทับหรือลบข้อมูลที่มีอยู่",
+          "Rooms, tenants, leases and meter readings (holds tenant names: keep it on your own computer). Restore only puts back missing rows; nothing is overwritten or deleted.")}</p>
+        <a href="/export/backup" download className="btn-primary inline-flex" data-backup-download>⇩ {t("ดาวน์โหลดไฟล์สำรอง", "Download backup file")}</a>
+        <RestoreForm />
+      </section>
       <section className="card space-y-1 text-sm">
         <h2 className="font-semibold">{t("สำรองข้อมูลทั้งระบบ", "Full backup")}</h2>
         <p className="text-mute">{t("ระบบสำรองข้อมูลทั้งหมดแบบเข้ารหัสทุกวันผ่าน GitHub Actions และมีสคริปต์ทดสอบกู้คืนในฐานข้อมูลทดสอบ (ไม่แตะฐานข้อมูลจริง) ดูวิธีในคู่มือ docs/BACKUP.md",

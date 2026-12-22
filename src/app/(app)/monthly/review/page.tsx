@@ -62,7 +62,7 @@ export default async function Review({ searchParams }: PageProps<"/monthly/revie
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
-      <Link href="/monthly" className="text-sm text-sage">← {t("ห้องพักและผู้เช่า", "Rooms and tenants")}</Link>
+      <Link href="/monthly" className="text-sm text-sage">← {t("ผังห้องพักและจัดการบิล", "Room board and bills")}</Link>
       <h1 className="text-2xl font-semibold"><Icon name="search" className="inline size-[1.1em] align-[-0.15em]" /> {t("ข้อมูลรอตรวจสอบ", "Data to check")}</h1>
       <p className="rounded-xl bg-soft p-3 text-sm">{t("ตัวเลขทุกตัวเก็บตามไฟล์เดิม ระบบไม่แก้เอง กด \"ตรวจแล้ว\" เพื่อจดว่าคุณดูแล้วและสรุปว่าอย่างไร การกดนี้ไม่เปลี่ยนข้อมูล",
         "Every number is kept as found in the old files; HostFlow never fixes them. \"Checked\" only records your note and does not change data.")}</p>

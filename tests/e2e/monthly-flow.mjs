@@ -107,9 +107,13 @@ try {
   await page.goto(BASE + `/monthly/meters`);
   const meter = page.locator(`input[name="r_electric_${R.T01}"]`);
   ok(await meter.count() === 1, "meter page has a box for room T01");
-  await meter.fill("150");
-  await page.getByRole("button", { name: "บันทึกเลขมิเตอร์" }).click();
-  await okUrl();
+  // the reading itself goes in through the sheet: once every billable room is read, the draft bills are made
+  await page.goto(BASE + "/monthly/meters/sheet");
+  await page.getByLabel("ห้อง T01", { exact: true }).fill("150");
+  ok((await page.locator("tr", { has: page.getByLabel("ห้อง T01", { exact: true }) }).locator("[data-electric]").innerText()).includes("400"), "sheet shows electricity 50 units × 8 = 400 as you type");
+  await page.getByRole("button", { name: "บันทึกทั้งหมด" }).evaluate((b) => b.click()); // phone size: the sticky bar sits under the bottom menu
+  await page.locator("[data-made]").waitFor({ timeout: 15000 });
+  ok((await page.locator("[data-made]").innerText()).includes("บิลร่าง 1 ใบ"), "saving the last billable room makes the draft bill");
   await shot("p2a-03-meters");
 
   // ---------- 5. bills: make drafts, issue, no duplicates ----------
@@ -195,12 +199,20 @@ try {
   const side = await page.locator("aside nav a").evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.textContent.trim()]));
   const hrefs = side.map((x) => x[0]);
   ok(new Set(hrefs).size === hrefs.length, "menu: no page is listed twice in the sidebar", JSON.stringify(side));
-  ok(JSON.stringify(side.slice(0, 5).map((x) => x[1])) === JSON.stringify(["ภาพรวม", "ห้องพักและผู้เช่า", "จัดการค่าเช่าประจำเดือน", "สัญญาและเอกสาร", "ประวัติย้อนหลัง"]), "menu: the 5 main menus come first, in order", JSON.stringify(side.slice(0, 5)));
+  ok(JSON.stringify(side.slice(0, 5).map((x) => x[1])) === JSON.stringify(["ภาพรวม", "ผังห้องพักและจัดการบิล", "จัดการค่าเช่าประจำเดือน", "สัญญาและเอกสาร", "ประวัติย้อนหลัง"]), "menu: the 5 main menus come first, in order", JSON.stringify(side.slice(0, 5)));
   await page.goto(BASE + "/more");
   const more = await page.locator("main a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   ok(hrefs.every((h) => more.includes(h)) && new Set(more).size === more.length, "menu page: lists every sidebar page once", JSON.stringify(more));
   await page.goto(BASE + "/monthly/rent");
   ok(await page.locator("[data-step]").count() === 4 && await page.locator('[data-step="print"] a[href^="/doc/invoices"]').count() === 1, "monthly rent: 4 steps, print-all is there");
+  {
+    const m = issued.period_month.slice(0, 7);
+    await page.goto(BASE + `/doc/invoices?month=${m}&r=T01`);
+    ok(await page.locator('[data-bill-room="T01"]').count() === 1, "print chosen rooms: room T01 only");
+    await page.goto(BASE + `/doc/invoices?month=${m}&r=T02`);
+    ok(await page.locator("[data-bill-room]").count() === 0, "print chosen rooms: a room without an issued bill prints nothing");
+    await page.goto(BASE + "/monthly/rent");
+  }
   ok(await page.locator('[data-step="issue"]').getAttribute("data-done") === "1", "monthly rent: bills of this month are issued, step 2 shows done");
 
   // ---------- 6a. tax / income documents (figures only, owner only) ----------
@@ -561,6 +573,38 @@ try {
     ok(dl.status() === 200 && /attachment/.test(dl.headers()["content-disposition"] ?? "") && (await dl.body()).toString() === "PK mock word file", "Word original downloads unchanged", dl.headers()["content-disposition"]);
     await shot("p2b-documents");
     ok(((await h.from("room_documents").select("id").eq("property_id", propId)).data ?? []).length === 0, "housekeeping cannot see contracts");
+    ok(!!(await h.rpc("room_document_update", { p_doc: docs[0].id, p: { title: "x" } })).error, "housekeeping cannot edit a contract");
+
+    // edit title + metadata, keep history
+    const ed = page.locator("[data-doc-edit]").first();
+    await ed.locator("summary").click();
+    const ef = ed.locator("form").first();
+    await ef.locator('input[name="title"]').fill("สัญญาเช่า T01 แก้ไขแล้ว");
+    await ef.locator('input[name="deposit_amount"]').fill("3000");
+    await ef.locator("button.btn-primary").click();
+    await okUrl();
+    const d1 = (await sb.from("room_documents").select("title,deposit_amount,monthly_rent").eq("id", docs[0].id).single()).data;
+    ok(d1?.title === "สัญญาเช่า T01 แก้ไขแล้ว" && Number(d1?.deposit_amount) === 3000 && Number(d1?.monthly_rent) === 3000, "document title and deposit edited", JSON.stringify(d1));
+    await page.goto(BASE + `/monthly/documents/history/${docs[0].id}`);
+    tx = await text();
+    ok(await page.locator("[data-history] li").count() >= 2 && tx.includes("ชื่อเอกสาร"), "history lists the upload and the edit", tx.slice(0, 300));
+
+    // trash then restore
+    await page.goto(BASE + "/monthly/documents?q=T01");
+    const ed2 = page.locator("[data-doc-edit]").first();
+    await ed2.locator("summary").click();
+    const tf = ed2.locator("form").last();
+    await tf.locator('input[name="reason"]').fill("ไฟล์ซ้ำ (ทดสอบ)");
+    await tf.locator("button").click();
+    await okUrl();
+    const d2 = (await sb.from("room_documents").select("removed_at,removed_reason").eq("id", docs[0].id).single()).data;
+    ok(!!d2?.removed_at && d2?.removed_reason === "ไฟล์ซ้ำ (ทดสอบ)", "document moved to trash with a reason", JSON.stringify(d2));
+    await page.goto(BASE + "/monthly/documents");
+    await page.locator("[data-trash] summary").click();
+    await page.locator(`[data-trash-doc="${docs[0].id}"] button`).click();
+    await okUrl();
+    const d3 = (await sb.from("room_documents").select("removed_at").eq("id", docs[0].id).single()).data;
+    ok(d3 && d3.removed_at === null, "document restored from trash");
   }
 
   // ---------- 12b. ข้อมูลรอตรวจสอบ (owner only; checking never changes data) ----------
@@ -605,7 +649,14 @@ try {
   // ---------- 13. tenant account (single-property mode on just for this part; local DB only) ----------
   const psql = (q) => execFileSync("docker", ["exec", process.env.DB_CONTAINER ?? "supabase_db_hf", "psql", "-U", "postgres", "-d", "postgres", "-tAc", q]).toString().trim();
   const settingsBefore = psql("select single_property::text || ',' || coalesce(primary_property::text,'') from app_settings");
-  psql(`update app_settings set single_property=true, primary_property='${propId}'`);
+  psql(`update app_settings set single_property=true, primary_property='${propId}', tenant_portal_enabled=false`);
+  {
+    const r404 = await page.request.get(BASE + "/tenant", { maxRedirects: 0 });
+    ok(r404.status() === 404 || r404.status() === 307, "single property: tenant self-service is off by default", String(r404.status()));
+    const anonPortal = await createClient(SB_URL, SB_KEY, { auth: { persistSession: false } }).rpc("tenant_portal_open");
+    ok(anonPortal.data === false, "tenant_portal_open() is false until the owner turns it on");
+  }
+  psql("update app_settings set tenant_portal_enabled=true");
   try {
     const tenant = { email: `mf-tenant-${run}@example.com`, password: "test-password-555" };
     const tctx = await browser.newContext(mobile);
@@ -690,7 +741,7 @@ try {
     ok(psql(`select count(*) from audit_logs where property_id='${propId}' and action in ('approve_tenant','revoke_tenant')`) === "2", "approve and revoke are in the audit log");
   } finally {
     const [s0, p0] = settingsBefore.split(",");
-    psql(`update app_settings set single_property=${s0}${p0 ? `, primary_property='${p0}'` : ""}`);
+    psql(`update app_settings set single_property=${s0}, tenant_portal_enabled=false${p0 ? `, primary_property='${p0}'` : ""}`);
   }
 } catch (e) {
   ok(false, "test crashed", e.message.split("\n")[0]);

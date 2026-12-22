@@ -86,7 +86,7 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
         )}
       </section>
       )}
-      <form action={saveBillingSettingsAction} className="card space-y-3 text-sm">
+      <form action={saveBillingSettingsAction} className="card scroll-mt-20 space-y-3 text-sm" id="defaults">
         <h2 className="font-semibold">{t("ค่าตั้งต้นของอาคาร (แต่ละสัญญาแก้เองได้)", "Building defaults (each lease can override)")}</h2>
         <div className="grid grid-cols-2 gap-3">
           <div><label className="label" htmlFor="electric_unit_price">{t("ค่าไฟ/หน่วย", "Electricity / unit")}</label><input id="electric_unit_price" name="electric_unit_price" inputMode="decimal" className="field" defaultValue={p?.electric_unit_price ?? ""} /></div>
@@ -116,7 +116,7 @@ export default async function BillingSettings({ searchParams }: PageProps<"/mont
       </form>
 
 
-      <form action={rulesSettingsAction} className="card space-y-3 text-sm" id="rules">
+      <form action={rulesSettingsAction} className="card scroll-mt-20 space-y-3 text-sm" id="rules">
         <h2 className="font-semibold">{t("กฎคิดเงินรายเดือน", "Monthly billing rules")}</h2>
         <p className="text-xs text-mute">{t("ลำดับการใช้ค่า: สัญญา → ห้อง → อาคาร (ค่าที่เจาะจงกว่าชนะ)", "Which value is used: lease → room → building (the most specific wins)")}</p>
         <div className="grid grid-cols-2 gap-3">

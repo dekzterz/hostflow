@@ -7,8 +7,8 @@ export const PRODUCT = {
   name: "HostFlow",
   tagline: "Smart Property Management",
   copyright: {
-    th: ["© 2026 HostFlow — Ban Rim Nam Apartment", "พัฒนาโดย นางสาวพิชชาภา ปั้นตระกูล", "สงวนลิขสิทธิ์"],
-    en: ["© 2026 HostFlow — Ban Rim Nam Apartment", "Developed by Pitchapa Puntragul", "All rights reserved"],
+    th: ["© 2026 บ้านริมน้ำอพาร์ทเม้นท์ | ออกแบบและพัฒนาระบบโดย พิชชาภา ปั้นตระกูล — สงวนลิขสิทธิ์"],
+    en: ["© 2026 Ban Rim Nam Apartment | System designed and developed by Pitchapa Puntragul — All rights reserved"],
   },
 } as const;
 

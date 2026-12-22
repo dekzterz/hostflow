@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { buildBillQr } from "@/lib/bill-qr";
@@ -24,6 +24,9 @@ type Home = {
 export default async function TenantPage() {
   const { supabase, properties, email } = await requireUser();
   if (properties.length) redirect("/");
+  // Tenant self-service is switched off for this single property until the owner turns it on (data is kept).
+  const { data: open } = await supabase.rpc("tenant_portal_open");
+  if (open !== true) notFound();
   const { data } = await supabase.rpc("tenant_home");
   const home = data as Home | null;
   if (!home?.ok) redirect("/pending");

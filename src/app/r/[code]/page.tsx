@@ -14,7 +14,9 @@ export default async function Door({ params, searchParams }: PageProps<"/r/[code
   const sp = await searchParams;
   const lang = sp.lang === "en" ? "en" : sp.lang === "th" ? "th" : await getLang();
   const supabase = await createClient();
-  const { data } = /^[0-9A-F]{12}$/.test(code) ? await supabase.rpc("door_open", { p_code: code }) : { data: { ok: false } };
+  // Door-QR repair reports are part of tenant self-service, which is off unless the owner turns it on.
+  const open = (await supabase.rpc("tenant_portal_open")).data === true;
+  const { data } = open && /^[0-9A-F]{12}$/.test(code) ? await supabase.rpc("door_open", { p_code: code }) : { data: { ok: false } };
   const d = data as { ok: boolean; property?: string; room?: string } | null;
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">

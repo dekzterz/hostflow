@@ -90,6 +90,37 @@
 }
 :root[data-fs="lg"] { --fs: 17px; }
 :root[data-fs="xl"] { --fs: 19px; }
+/* Theme colours (Settings > Display). Blue is the default (no data-accent). Only the accent tokens change;
+   status colours (ok / warn / bad) stay the same so a warning always looks like a warning. */
+:root[data-accent="emerald"] { --sage: #047857; --sage2: #dcf3ea; --hover: #c9eadc; --river-hi: #065f46; --ocean: #064e3b; --river: #059669; --focus: #059669; --chart1: #059669; --bg: #eaf7f1; --line: #cfe6dc; }
+:root[data-accent="champagne"] { --sage: #8a6420; --sage2: #f5ecd9; --hover: #efe1c2; --river-hi: #6f5018; --ocean: #4a3a1c; --river: #b08a45; --focus: #b08a45; --chart1: #b08a45; --bg: #faf5ea; --line: #e8dcc3; }
+:root[data-accent="sky"] { --sage: #0369a1; --sage2: #e0f2fe; --hover: #cbe9fc; --river-hi: #075985; --ocean: #0c4a6e; --river: #0ea5e9; --focus: #0ea5e9; --chart1: #0ea5e9; --bg: #ecf8ff; --line: #cfe5f3; }
+:root[data-accent="amber"] { --sage: #b45309; --sage2: #fdf0dc; --hover: #fbe3bf; --river-hi: #92400e; --ocean: #78350f; --river: #d97706; --focus: #d97706; --chart1: #d97706; --bg: #fdf7ec; --line: #eedfc6; }
+:root[data-accent="violet"] { --sage: #6d28d9; --sage2: #ede5fb; --hover: #e0d3f8; --river-hi: #5b21b6; --ocean: #3b1d78; --river: #7c3aed; --focus: #7c3aed; --chart1: #7c3aed; --bg: #f4f0fd; --line: #ddd3ef; }
+:root[data-accent="rose"] { --sage: #be123c; --sage2: #fde6ec; --hover: #fad3dd; --river-hi: #9f1239; --ocean: #7a1430; --river: #e11d48; --focus: #e11d48; --chart1: #e11d48; --bg: #fdf0f3; --line: #efd3da; }
+:root[data-accent="emerald"][data-theme="dark"], :root[data-accent="emerald"] .scheme-dark { --bg: #0b1830; --line: #22406a; --sage: #34d399; --sage2: #0f3a2e; --hover: #134535; --focus: #34d399; --chart1: #34d399; --river-hi: #34d399; }
+:root[data-accent="champagne"][data-theme="dark"], :root[data-accent="champagne"] .scheme-dark { --bg: #0b1830; --line: #22406a; --sage: #e0c48a; --sage2: #3a2f18; --hover: #46391d; --focus: #e0c48a; --chart1: #e0c48a; --river-hi: #e0c48a; }
+:root[data-accent="sky"][data-theme="dark"], :root[data-accent="sky"] .scheme-dark { --bg: #0b1830; --line: #22406a; --sage: #38bdf8; --sage2: #0e3a55; --hover: #114567; --focus: #38bdf8; --chart1: #38bdf8; --river-hi: #38bdf8; }
+:root[data-accent="amber"][data-theme="dark"], :root[data-accent="amber"] .scheme-dark { --bg: #0b1830; --line: #22406a; --sage: #fbbf24; --sage2: #3d2c0c; --hover: #4a350f; --focus: #fbbf24; --chart1: #fbbf24; --river-hi: #fbbf24; }
+:root[data-accent="violet"][data-theme="dark"], :root[data-accent="violet"] .scheme-dark { --bg: #0b1830; --line: #22406a; --sage: #a78bfa; --sage2: #2e2155; --hover: #382866; --focus: #a78bfa; --chart1: #a78bfa; --river-hi: #a78bfa; }
+:root[data-accent="rose"][data-theme="dark"], :root[data-accent="rose"] .scheme-dark { --bg: #0b1830; --line: #22406a; --sage: #fb7185; --sage2: #45182a; --hover: #521d33; --focus: #fb7185; --chart1: #fb7185; --river-hi: #fb7185; }
+/* The left menu takes a deep shade of the chosen colour, so a change of colour is easy to see. */
+:root[data-accent="emerald"] .scheme-dark { --side: #052e22; --soft: #0a3d2e; --line: #145340; }
+:root[data-accent="champagne"] .scheme-dark { --side: #2b2110; --soft: #3a2d17; --line: #574423; }
+:root[data-accent="sky"] .scheme-dark { --side: #072a42; --soft: #0b3a5a; --line: #145179; }
+:root[data-accent="amber"] .scheme-dark { --side: #2e1b06; --soft: #40270b; --line: #5e3a12; }
+:root[data-accent="violet"] .scheme-dark { --side: #1e1142; --soft: #2a1a5a; --line: #3d2a7c; }
+:root[data-accent="rose"] .scheme-dark { --side: #330a1a; --soft: #461126; --line: #651c38; }
+@media (prefers-color-scheme: dark) {
+  :root[data-accent="emerald"]:not([data-theme="light"]) { --bg: #0b1830; --line: #22406a; --sage: #34d399; --sage2: #0f3a2e; --hover: #134535; --focus: #34d399; --chart1: #34d399; --river-hi: #34d399; }
+  :root[data-accent="champagne"]:not([data-theme="light"]) { --bg: #0b1830; --line: #22406a; --sage: #e0c48a; --sage2: #3a2f18; --hover: #46391d; --focus: #e0c48a; --chart1: #e0c48a; --river-hi: #e0c48a; }
+  :root[data-accent="sky"]:not([data-theme="light"]) { --bg: #0b1830; --line: #22406a; --sage: #38bdf8; --sage2: #0e3a55; --hover: #114567; --focus: #38bdf8; --chart1: #38bdf8; --river-hi: #38bdf8; }
+  :root[data-accent="amber"]:not([data-theme="light"]) { --bg: #0b1830; --line: #22406a; --sage: #fbbf24; --sage2: #3d2c0c; --hover: #4a350f; --focus: #fbbf24; --chart1: #fbbf24; --river-hi: #fbbf24; }
+  :root[data-accent="violet"]:not([data-theme="light"]) { --bg: #0b1830; --line: #22406a; --sage: #a78bfa; --sage2: #2e2155; --hover: #382866; --focus: #a78bfa; --chart1: #a78bfa; --river-hi: #a78bfa; }
+  :root[data-accent="rose"]:not([data-theme="light"]) { --bg: #0b1830; --line: #22406a; --sage: #fb7185; --sage2: #45182a; --hover: #521d33; --focus: #fb7185; --chart1: #fb7185; --river-hi: #fb7185; }
+}
+:root[data-fs="sm"] { --fs: 13px; }
+:root[data-fs="xxl"] { --fs: 22px; }
 
 @theme inline {
   --color-hover: var(--hover);

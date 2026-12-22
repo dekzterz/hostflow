@@ -61,7 +61,7 @@ export function BottomNav({ items, centre }: { items: NavLink[]; centre?: NavLin
     );
   };
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav aria-label="Main" className="print:hidden fixed inset-x-0 bottom-0 z-20 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden">
       <ul className="mx-auto flex max-w-3xl items-end">
         {(centre ? items.slice(0, half) : items).map(link)}
         {centre && (

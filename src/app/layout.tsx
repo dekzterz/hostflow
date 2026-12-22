@@ -30,11 +30,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const store = await cookies();
   const theme = store.get("hf-theme")?.value;
   const fs = store.get("hf-fs")?.value;
+  const accent = store.get("hf-accent")?.value;
   return (
     <html
       lang={lang}
       data-theme={theme === "light" || theme === "dark" ? theme : undefined}
-      data-fs={fs === "lg" || fs === "xl" ? fs : undefined}
+      data-fs={fs === "sm" || fs === "lg" || fs === "xl" || fs === "xxl" ? fs : undefined}
+      data-accent={accent && ["emerald", "champagne", "sky", "amber", "violet", "rose"].includes(accent) ? accent : undefined}
       className={`${inter.variable} ${thai.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">

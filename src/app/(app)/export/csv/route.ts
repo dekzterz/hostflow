@@ -1,5 +1,4 @@
 import { requireUser } from "@/lib/session";
-import { can } from "@/lib/perm";
 import { toCsv } from "@/lib/csv";
 
 type Rel<T> = T | null;
@@ -12,7 +11,7 @@ export async function GET(req: Request) {
   if (!["rooms", "leases", "invoices", "lease_payments", "deposits"].includes(kind)) return new Response("bad request", { status: 400 });
   const { supabase, properties } = await requireUser();
   const prop = properties[0];
-  if (!prop || !can(prop, "finance_view")) return new Response("forbidden", { status: 403 });
+  if (!prop || prop.role !== "owner") return new Response("forbidden: owner only", { status: 403 });
   const P = prop.property_id;
   let head: string[] = [], rows: unknown[][] = [];
 

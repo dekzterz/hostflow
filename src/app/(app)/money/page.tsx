@@ -148,7 +148,7 @@ export default async function Money({ searchParams }: PageProps<"/money">) {
         )}
       </section>
 
-      <section className="card space-y-2 text-sm">
+      {prop.role === "owner" && <section className="card space-y-2 text-sm">
         <h2 className="font-semibold">{t("ดาวน์โหลดเป็นไฟล์ (เปิดใน Excel ได้)", "Download (opens in Excel)")}</h2>
         <div className="grid grid-cols-3 gap-2">
           <a className="btn" href={`/money/export?month=${month}&kind=payments`} download>{t("รับ–คืนเงิน", "Payments")}</a>
@@ -156,7 +156,7 @@ export default async function Money({ searchParams }: PageProps<"/money">) {
           <a className="btn" href={`/money/export?month=${month}&kind=bookings`} download>{t("การจอง", "Bookings")}</a>
         </div>
         <p className="text-xs text-mute">{t("ไฟล์ CSV ไม่มีชื่อแขกหรือข้อมูลส่วนตัว เพื่อความปลอดภัยตาม PDPA", "CSV files contain no guest names or personal data (PDPA).")}</p>
-      </section>
+      </section>}
     </div>
   );
 }

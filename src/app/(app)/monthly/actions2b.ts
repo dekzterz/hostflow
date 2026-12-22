@@ -276,3 +276,48 @@ export async function roomDocumentSetAction(f: FormData) {
   const { error } = await supabase.rpc("room_document_set", { p_doc: id(f, "doc"), p_category: s(f, "category"), p_reason: s(f, "reason") });
   done(back, error?.message);
 }
+
+/** Edit a document's details: title, tenant, dates, money, note, group, room (moves it), owner-only flag. */
+export async function roomDocumentUpdateAction(f: FormData) {
+  const back = backTo(f);
+  const { supabase } = await requireUser();
+  const d = (k: string) => (DATE.test(s(f, k)) ? s(f, k) : "");
+  const p: Record<string, unknown> = {
+    title: s(f, "title"), tenant_name: s(f, "tenant_name"), period_from: d("period_from"), period_to: d("period_to"),
+    monthly_rent: money(s(f, "monthly_rent")) ?? "", deposit_amount: money(s(f, "deposit_amount")) ?? "", note: s(f, "note"),
+    category: s(f, "category"),
+  };
+  if (s(f, "room")) p.room = s(f, "room");
+  if (f.has("restricted_set")) p.restricted = s(f, "restricted") === "1";
+  const { error } = await supabase.rpc("room_document_update", { p_doc: id(f, "doc"), p });
+  done(back, error?.message);
+}
+
+/** Upload a new file instead of the old one. The old file is kept in the history, not deleted. */
+export async function roomDocumentReplaceAction(f: FormData) {
+  const back = backTo(f);
+  const file = f.get("file");
+  if (!(file instanceof File) || file.size === 0) done(back, "choose a file");
+  const fl = file as File;
+  if (!DOC_TYPES.includes(fl.type) || fl.size > 10 * 1024 * 1024) done(back, "contract_file_invalid");
+  const pdf = f.get("pdf");
+  const pf = pdf instanceof File && pdf.size > 0 ? pdf : null;
+  if (pf && (pf.type !== "application/pdf" || pf.size > 10 * 1024 * 1024)) done(back, "contract_file_invalid");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("room_document_replace", {
+    p_doc: id(f, "doc"),
+    p: {
+      original: { mime: fl.type, name: fl.name.slice(0, 200), b64: Buffer.from(await fl.arrayBuffer()).toString("base64") },
+      pdf: pf ? { mime: "application/pdf", b64: Buffer.from(await pf.arrayBuffer()).toString("base64") } : null,
+    },
+  });
+  done(back, error?.message);
+}
+
+/** Move a document to the trash (reason needed) or restore it from the trash. */
+export async function roomDocumentTrashAction(f: FormData) {
+  const back = backTo(f);
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("room_document_trash", { p_doc: id(f, "doc"), p_reason: s(f, "reason"), p_restore: s(f, "restore") === "1" });
+  done(back, error?.message);
+}
