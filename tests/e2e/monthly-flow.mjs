@@ -561,6 +561,38 @@ try {
     ok(dl.status() === 200 && /attachment/.test(dl.headers()["content-disposition"] ?? "") && (await dl.body()).toString() === "PK mock word file", "Word original downloads unchanged", dl.headers()["content-disposition"]);
     await shot("p2b-documents");
     ok(((await h.from("room_documents").select("id").eq("property_id", propId)).data ?? []).length === 0, "housekeeping cannot see contracts");
+    ok(!!(await h.rpc("room_document_update", { p_doc: docs[0].id, p: { title: "x" } })).error, "housekeeping cannot edit a contract");
+
+    // edit title + metadata, keep history
+    const ed = page.locator("[data-doc-edit]").first();
+    await ed.locator("summary").click();
+    const ef = ed.locator("form").first();
+    await ef.locator('input[name="title"]').fill("สัญญาเช่า T01 แก้ไขแล้ว");
+    await ef.locator('input[name="deposit_amount"]').fill("3000");
+    await ef.locator("button.btn-primary").click();
+    await okUrl();
+    const d1 = (await sb.from("room_documents").select("title,deposit_amount,monthly_rent").eq("id", docs[0].id).single()).data;
+    ok(d1?.title === "สัญญาเช่า T01 แก้ไขแล้ว" && Number(d1?.deposit_amount) === 3000 && Number(d1?.monthly_rent) === 3000, "document title and deposit edited", JSON.stringify(d1));
+    await page.goto(BASE + `/monthly/documents/history/${docs[0].id}`);
+    tx = await text();
+    ok(await page.locator("[data-history] li").count() >= 2 && tx.includes("ชื่อเอกสาร"), "history lists the upload and the edit", tx.slice(0, 300));
+
+    // trash then restore
+    await page.goto(BASE + "/monthly/documents?q=T01");
+    const ed2 = page.locator("[data-doc-edit]").first();
+    await ed2.locator("summary").click();
+    const tf = ed2.locator("form").last();
+    await tf.locator('input[name="reason"]').fill("ไฟล์ซ้ำ (ทดสอบ)");
+    await tf.locator("button").click();
+    await okUrl();
+    const d2 = (await sb.from("room_documents").select("removed_at,removed_reason").eq("id", docs[0].id).single()).data;
+    ok(!!d2?.removed_at && d2?.removed_reason === "ไฟล์ซ้ำ (ทดสอบ)", "document moved to trash with a reason", JSON.stringify(d2));
+    await page.goto(BASE + "/monthly/documents");
+    await page.locator("[data-trash] summary").click();
+    await page.locator(`[data-trash-doc="${docs[0].id}"] button`).click();
+    await okUrl();
+    const d3 = (await sb.from("room_documents").select("removed_at").eq("id", docs[0].id).single()).data;
+    ok(d3 && d3.removed_at === null, "document restored from trash");
   }
 
   // ---------- 12b. ข้อมูลรอตรวจสอบ (owner only; checking never changes data) ----------
