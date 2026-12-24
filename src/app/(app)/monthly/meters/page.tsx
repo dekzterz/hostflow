@@ -23,8 +23,10 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
   const month = pickMonth(sp.month, cycle, cycle);
   const m0 = `${month}-01`;
   const money = can(prop, "finance_view");
-  const [{ data: rooms }, { data: meters }, { data: readings }, { data: leases }, { data: pr }] = await Promise.all([
+  const [{ data: rooms }, { data: extra }, { data: meters }, { data: readings }, { data: leases }, { data: pr }] = await Promise.all([
     supabase.from("rooms").select("id,code,electric_unit_price").eq("property_id", prop.property_id).in("rental_mode", ["monthly", "flex"]).eq("status", "active").order("code"),
+    // Meters that are read but never billed (office / common meter, storage rooms): listed last so usage can be tracked.
+    supabase.from("rooms").select("id,code").eq("property_id", prop.property_id).eq("rental_mode", "storage").eq("meter_enabled", true).order("sort_order").order("code"),
     supabase.from("meters").select("id,room_id,kind").eq("property_id", prop.property_id).eq("active", true),
     supabase.from("meter_readings_current").select("meter_id,period_month,read_type,reading,replaced_new_start").eq("property_id", prop.property_id)
       .gte("period_month", `${shiftMonth(month, -3)}-01`).lte("period_month", m0),
@@ -48,6 +50,14 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
     const price = money ? num(leasePrice.get(r.id) ?? r.electric_unit_price ?? (pr as { electric_unit_price: number | null } | null)?.electric_unit_price) : null;
     return { id: r.id, code: r.code, electric: side("electric"), water: side("water"), price };
   });
+  for (const r of extra ?? []) {
+    const side = (k: "electric" | "water") => {
+      const mid = meterOf.get(`${r.id}:${k}`);
+      const newStart = num(rs.find((x) => x.meter_id === mid && x.period_month === m0 && x.read_type === "regular")?.replaced_new_start);
+      return { prev: num(prev(mid)), cur: num(cur(mid)), has: true, newStart };
+    };
+    gridRows.push({ id: r.id, code: r.code, electric: side("electric"), water: side("water"), price: null, noBill: true });
+  }
 
   return (
     <form action={saveReadingsAction} className="mx-auto w-full max-w-5xl space-y-4">

@@ -6,6 +6,7 @@ export type GridRow = {
   electric: Side;
   water: Side;
   price: number | null;           // baht per electric unit, null when hidden or not set
+  noBill?: boolean;               // read for tracking only (office / storage); left out of the bill totals
 };
 /** prev = last saved reading before this month; cur = saved reading for this month; newStart = a replaced meter's first number. */
 type Side = { prev: number | null; cur: number | null; has: boolean; newStart?: number | null };
@@ -37,6 +38,7 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
   const totals = useMemo(() => {
     let e = 0, w = 0, baht = 0;
     for (const r of rows) {
+      if (r.noBill) continue;
       const ue = units(r, "electric"), uw = units(r, "water");
       if (ue !== null && ue > 0) { e += ue; if (r.price !== null) baht += ue * r.price; }
       if (uw !== null && uw > 0) w += uw;
@@ -87,7 +89,7 @@ export function MeterGrid({ rows, lang }: { rows: GridRow[]; lang: string }) {
           <tbody>
             {visible.map((r, idx) => (
               <tr key={r.id} className="border-t border-line" data-meter-room={r.code} data-done={done(r) ? "1" : "0"}>
-                <th className="p-2 text-left">{r.code}</th>
+                <th className="p-2 text-left">{r.code}{r.noBill && <span className="block text-xs font-normal text-mute" data-nobill>{t("ไม่ออกบิล", "not billed")}</span>}</th>
                 {kinds.map((k) => {
                   const u = units(r, k);
                   const name = `${k}_${r.id}`;
