@@ -70,6 +70,10 @@ export default async function Meters({ searchParams }: PageProps<"/monthly/meter
         {t(`บิลเดือน${monthName(month, lang)} ใช้เลขที่จดวันที่ 24 ${monthName(shiftMonth(month, -1), lang)} · ค่าไฟ (1) = เลขครั้งก่อน (จดวันที่ 24 ${monthName(shiftMonth(month, -2), lang)}) · ค่าไฟ (2) = เลขครั้งนี้`,
            `The ${monthName(month, lang)} bill uses the reading taken on 24 ${monthName(shiftMonth(month, -1), lang)} · Elec (1) = previous reading (24 ${monthName(shiftMonth(month, -2), lang)}) · Elec (2) = this reading`)}
       </p>
+      <div className="flex flex-wrap gap-2 text-sm" data-meter-export>
+        <a href={`/monthly/meters/export?month=${month}`} className="btn min-h-9 px-3">{t("ดาวน์โหลด Excel", "Download Excel")}</a>
+        <Link href={`/doc/meters?month=${month}`} className="btn min-h-9 px-3">{t("พิมพ์ / บันทึกเป็น PDF", "Print / save as PDF")}</Link>
+      </div>
       <input type="hidden" name="month" value={month} />
       <MeterGrid rows={gridRows} lang={lang} />
       <p className="text-xs text-mute">{t("เลขเดิมจะไม่ถูกลบ การแก้ไขจะเก็บประวัติพร้อมเหตุผล ถ้าเลขน้อยกว่าเดือนก่อน (เปลี่ยนมิเตอร์) ให้ใส่เหตุผล", "Old numbers are never deleted. Changes keep history with a reason. If lower than last month (new meter), give a reason.")}</p>
