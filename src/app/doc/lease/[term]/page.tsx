@@ -57,7 +57,7 @@ export default async function LeaseDoc({ params, searchParams }: PageProps<"/doc
         </div>
         {missing.length > 0 && <p className="w-full rounded-xl bg-warn-bg p-2 text-xs text-warn">{t("ยังไม่มีข้อมูล (จะพิมพ์เป็นช่องว่าง)", "Missing (prints as a blank)")}: {missing.join(", ")} · {t("ตั้งค่าได้ที่ ตั้งค่าบิล และหน้าผู้เช่า", "set them in Billing settings and on the lease")}</p>}
       </div>
-      <article className="relative overflow-hidden rounded-xl bg-white p-8 text-[15px] leading-7 text-[#222] shadow-sm print:rounded-none print:p-10 print:shadow-none">
+      <article className="paper relative overflow-hidden rounded-xl bg-white p-8 text-[15px] leading-7 text-[#222] shadow-sm print:rounded-none print:p-10 print:shadow-none">
         {appEnv === "demo" && <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="-rotate-12 text-5xl font-bold text-red-600/20">{t("ตัวอย่าง (ทดลอง)", "SAMPLE (DEMO)")}</span></div>}
         <h1 className="text-center text-xl font-semibold">{renewal ? t("สัญญาเช่าห้องพัก (ต่อสัญญา)", "Room Rental Agreement (Renewal)") : t("สัญญาเช่าห้องพัก", "Room Rental Agreement")}</h1>
         <p className="text-right">{t("ทำที่", "Made at")} {d.property.place ?? d.property.legal_name ?? d.property.name}<br />{t("วันที่", "Date")} {signedOn ? date(signedOn) : blank}</p>

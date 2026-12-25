@@ -1,5 +1,6 @@
 // Owner-made logins (username + temporary password), forced password change, reset, suspend,
 // and closed public sign-up. LOCAL Supabase stack only (toggles app_settings through docker psql). Test data only.
+import { settle } from "./settle.mjs";
 import { chromium } from "playwright-core";
 import { createClient } from "@supabase/supabase-js";
 import { execFileSync } from "node:child_process";
@@ -19,7 +20,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/
 const mobile = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const errors = [];
 const newPage = async () => {
-  const p = await (await browser.newContext(mobile)).newPage();
+  const p = settle(await (await browser.newContext(mobile)).newPage());
   p.on("pageerror", (e) => errors.push(e.message));
   return p;
 };

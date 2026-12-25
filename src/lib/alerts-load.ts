@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { requireUser, todayInBangkok } from "./session";
-import { cycleMonth } from "./cycle";
+import { cycleMonth, meterRound, buildingOverview } from "./cycle";
 import { can } from "./perm";
 import { addDays } from "./booking";
 import { billingReady, normalizeRound } from "./meter";
@@ -17,9 +17,9 @@ export const loadAlerts = cache(async () => {
   const finance = can(prop, "finance_view");
   const cycle = await cycleMonth(supabase, prop.property_id, today);
   const [ov, tm, rd, opening, states] = await Promise.all([
-    finance ? supabase.rpc("building_overview", { p_property: prop.property_id, p_month: today }) : Promise.resolve({ data: null }),
+    finance ? buildingOverview(supabase, prop.property_id, today) : Promise.resolve({ data: null }),
     can(prop, "tm30") ? supabase.rpc("tm30_people", { p_property: prop.property_id, p_from: addDays(today, -1) }) : Promise.resolve({ data: [] }),
-    supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${cycle}-01`, p_kind: "electric" }),
+    meterRound(supabase, prop.property_id, cycle),
     supabase.from("stock_counts").select("id").eq("property_id", prop.property_id).eq("is_opening", true).eq("status", "confirmed").limit(1),
     supabase.from("notification_states").select("user_id,key,read_at,done_at").eq("property_id", prop.property_id),
   ]);

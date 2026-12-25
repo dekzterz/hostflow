@@ -38,9 +38,9 @@ export function InvoiceSheet({ inv, s, qr, ppName, ppId, payee, size, lang }: {
   const balance = Math.round((Number(inv.total) - Number(inv.paid)) * 100) / 100;
   const mname = s.period_month ? new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${s.period_month}T00:00:00Z`)) : null;
   return (
-    <article className={`relative mx-auto overflow-hidden bg-white text-[#222] print:shadow-none ${th
+    <article className={`paper relative mx-auto overflow-hidden bg-white text-[#222] print:shadow-none ${th
       ? `${Z.box} rounded-md p-2 shadow-sm print:rounded-none print:p-0 ${size === "58" ? "text-[11px] leading-snug" : "text-xs leading-snug"}`
-      : "rounded-xl p-6 shadow-sm print:rounded-none print:p-8"}`}>
+      : "rounded-xl p-6 shadow-sm print:rounded-none print:p-2"}`}>
       {(inv.voided_at || appEnv === "demo") && (
         <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
           <span className={`-rotate-12 font-bold text-red-600/25 ${th ? "text-2xl" : "text-5xl"}`}>{inv.voided_at ? t("ยกเลิกแล้ว", "VOID") : t("ตัวอย่าง (ทดลอง)", "SAMPLE (DEMO)")}</span>
@@ -81,7 +81,7 @@ export function InvoiceSheet({ inv, s, qr, ppName, ppId, payee, size, lang }: {
         <div className={`flex justify-between ${th ? "pt-1" : "pt-1 text-sm"}`}><span>{t("ชำระแล้ว", "Paid")} {fmtMoney(Number(inv.paid))}</span><b>{t("คงเหลือ", "Balance")} {fmtMoney(balance)}</b></div>
       )}
       {qr && (
-        <section className={`mt-3 flex items-center gap-3 ${th ? "flex-col text-center" : "text-sm"}`}>
+        <section className={`keep mt-3 flex items-center gap-3 ${th ? "flex-col text-center" : "text-sm"}`}>
           <div className={th ? "w-[34mm]" : "w-32 shrink-0"} dangerouslySetInnerHTML={{ __html: qr }} />
           <div>
             <div className="font-semibold">{t("สแกนจ่ายพร้อมเพย์", "Scan to pay (PromptPay)")} {fmtMoney(balance)} {t("บาท", "THB")}</div>
@@ -91,7 +91,7 @@ export function InvoiceSheet({ inv, s, qr, ppName, ppId, payee, size, lang }: {
         </section>
       )}
       {s.pay_to?.length > 0 && (
-        <section className={th ? "mt-2" : "mt-4 text-sm"}>
+        <section className={`keep ${th ? "mt-2" : "mt-4 text-sm"}`}>
           <div className="font-semibold">{t("ชำระโดยโอนเข้าบัญชี", "Please pay to")}</div>
           {s.pay_to.map((p, i) => <div key={i}>{p.bank} {p.account_no} {p.account_name}</div>)}
         </section>
@@ -123,7 +123,7 @@ export function ExcelSheet({ inv, s, qr, ppName, ppId, payee, lang, refLabel, ad
   const floor = s.room && /^\d{3,}$/.test(s.room) ? s.room.slice(0, -2) : null;
   const lines = [...s.lines].sort((a, b) => (ORDER[a.kind ?? ""] ?? 9) - (ORDER[b.kind ?? ""] ?? 9));
   const name = s.property.legal_name ?? s.property.name;
-  const cell = "border border-[#333] px-0.5 py-1 sm:px-2";
+  const cell = "border border-[#333] px-0.5 py-1 sm:px-2 print:py-0.5";
   // Like the Excel sheet: whole numbers without ".00"
   const qty = (n: number) => (Number.isInteger(Number(n)) ? Number(n).toLocaleString("en-US") : fmtMoney(n));
   const label = (l: Snap["lines"][number]) => {
@@ -131,7 +131,7 @@ export function ExcelSheet({ inv, s, qr, ppName, ppId, payee, lang, refLabel, ad
     return l.kind === "rent" && mname && /^(ค่าเช่า|Rent)$/.test(h.trim()) ? `${h}${t(` (เดือน${mname})`, ` (${mname})`)}` : h;
   };
   return (
-    <article data-excel-invoice className="relative mx-auto max-w-3xl overflow-hidden bg-white p-3 text-[13px] sm:p-6 leading-snug text-[#111] shadow-sm print:p-0 print:shadow-none">
+    <article data-excel-invoice className="paper relative mx-auto max-w-3xl overflow-hidden bg-white p-3 text-[13px] sm:p-6 leading-snug text-[#111] shadow-sm print:p-0 print:shadow-none">
       {(inv.voided_at || appEnv === "demo") && (
         <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
           <span className="-rotate-12 text-5xl font-bold text-red-600/25">{inv.voided_at ? t("ยกเลิกแล้ว", "VOID") : t("ตัวอย่าง (ทดลอง)", "SAMPLE (DEMO)")}</span>
@@ -151,11 +151,11 @@ export function ExcelSheet({ inv, s, qr, ppName, ppId, payee, lang, refLabel, ad
       <table className="mt-2 w-full table-fixed border-collapse text-[11px] sm:text-[13px]">
         <thead>
           <tr className="text-center">
-            <th className={`${cell} w-[9%] font-normal`}>{t("ลำดับที่", "List")}</th>
+            <th className={`${cell} w-[8%] font-normal sm:w-[9%]`}><span className="sm:hidden">{t("ที่", "#")}</span><span className="hidden sm:inline">{t("ลำดับที่", "List")}</span></th>
             <th className={`${cell} font-normal`}>{t("รายการ", "Details")}</th>
-            <th className={`${cell} w-[11%] font-normal`}>{t("จำนวนหน่วย", "Unit")}</th>
+            <th className={`${cell} w-[14%] font-normal sm:w-[13%]`}>{t("จำนวนหน่วย", "Unit")}</th>
             <th className={`${cell} w-[18%] font-normal`}>{t("ราคาต่อหน่วย", "Price / Unit")}</th>
-            <th className={`${cell} w-[21%] font-normal`}>{t("จำนวนเงิน (บาท)", "Total (bht.)")}</th>
+            <th className={`${cell} w-[24%] font-normal sm:w-[21%]`}>{t("จำนวนเงิน (บาท)", "Total (bht.)")}</th>
           </tr>
         </thead>
         <tbody>
@@ -166,24 +166,26 @@ export function ExcelSheet({ inv, s, qr, ppName, ppId, payee, lang, refLabel, ad
                 {label(l)}
                 {l.prev !== null && l.curr !== null && <span className="block tabular-nums sm:ml-3 sm:inline">{qty(l.prev)} - {qty(l.curr)}</span>}
               </td>
-              <td className={`${cell} tabular-nums`}>{qty(l.quantity)}</td>
-              <td className={`${cell} tabular-nums ${l.kind === "electric" ? "font-bold" : ""}`}>{qty(l.unit_price)}</td>
-              <td className={`${cell} tabular-nums`}>{qty(l.amount)}</td>
+              <td className={`${cell} whitespace-nowrap tabular-nums`}>{qty(l.quantity)}</td>
+              <td className={`${cell} whitespace-nowrap tabular-nums ${l.kind === "electric" ? "font-bold" : ""}`}>{qty(l.unit_price)}</td>
+              <td className={`${cell} whitespace-nowrap tabular-nums`}>{qty(l.amount)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          <tr className="text-sm font-bold sm:text-base">
+          <tr className="text-[13px] font-bold sm:text-base sm:print:text-[15px]">
             <td className={`${cell} text-center`} colSpan={4}>{t("รวมเป็นเงินทั้งสิ้น", "Total")}</td>
-            <td className={`${cell} text-center tabular-nums`} data-total><span className="underline">{qty(s.total)}</span></td>
+            <td className={`${cell} whitespace-nowrap text-center tabular-nums`} data-total><span className="underline">{qty(s.total)}</span></td>
           </tr>
         </tfoot>
       </table>
       {lang === "th" && <p className="mt-1 text-right">({bahtText(s.total)})</p>}
       {Number(inv.paid) > 0 && <p className="text-right">{t("ชำระแล้ว", "Paid")} {fmtMoney(Number(inv.paid))} · <b>{t("คงเหลือ", "Balance")} {fmtMoney(balance)}</b></p>}
-      <p className="mt-2 text-center text-base font-bold text-red-600">{t("กรุณาชำระภายในวันที่", "Please make payment by")} {d(s.due_date, lang)}</p>
-      <p className="text-center text-[11px] text-[#555]">{t("วันที่ออกใบแจ้ง", "Date")} {d(s.issue_date, lang)}</p>
-      <div className="mt-2 flex items-start gap-4">
+      <div className="mt-2 text-center print:flex print:flex-wrap print:items-baseline print:justify-center print:gap-x-4 print:mt-1">
+      <p className="text-base font-bold text-red-600">{t("กรุณาชำระภายในวันที่", "Please make payment by")} {d(s.due_date, lang)}</p>
+      <p className="text-[11px] text-[#555]">{t("วันที่ออกใบแจ้ง", "Date")} {d(s.issue_date, lang)}</p>
+      </div>
+      <div className="keep mt-2 flex items-start gap-4 print:mt-1">
         <div className="flex-1 space-y-0.5">
           <div className="flex gap-4"><span className="font-semibold">{t("การรับชำระ", "Payment")}</span>{ppId ? <span>PromptPay {ppShow(ppId)}</span> : qr && ppName ? <span>PromptPay · {ppName}</span> : null}</div>
           <div>1. {t(`ชำระที่สำนักงาน ${name}${payee ? ` กับ${payee} เท่านั้น` : ""}`, `Pay at the office, ${name}${payee ? ` (to ${payee} only)` : ""}`)}</div>
@@ -195,7 +197,7 @@ export function ExcelSheet({ inv, s, qr, ppName, ppId, payee, lang, refLabel, ad
           {s.note && <p className="whitespace-pre-line">{s.note}</p>}
         </div>
         {qr && (
-          <div className="w-28 shrink-0 text-center text-[11px]">
+          <div className="w-28 shrink-0 text-center text-[11px] print:w-24">
             <div dangerouslySetInnerHTML={{ __html: qr }} />
             {t("สแกนจ่าย", "Scan to pay")} {fmtMoney(balance)}
           </div>

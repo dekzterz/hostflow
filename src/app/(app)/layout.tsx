@@ -19,7 +19,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const prop = properties[0];
   if (!prop || !prop.setup_completed_at) redirect("/setup");
   // A username made by the Owner starts with a temporary password: choose your own before anything else.
-  const { data: login } = await supabase.from("login_accounts").select("must_change").eq("user_id", userId).maybeSingle();
+  // The pictures are asked for at the same time, so the menu does not wait for one answer after another.
+  const [{ data: login }, imgs, brand] = await Promise.all([
+    supabase.from("login_accounts").select("must_change").eq("user_id", userId).maybeSingle(),
+    getPropertyImages(supabase, prop.property_id), getBrand(),
+  ]);
   if (login?.must_change) redirect("/reset?first=1");
 
   // Hard separation: the Production app never opens a demo property.
@@ -31,7 +35,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     );
   }
 
-  const [imgs, brand] = await Promise.all([getPropertyImages(supabase, prop.property_id), getBrand()]);
   const logo = logoFor(imgs, lang);
   const role = prop.role === "owner" ? t("เจ้าของที่พัก", "Owner") : prop.role === "admin" ? t("ผู้ดูแลระบบ", "Admin") : t("พนักงาน / แม่บ้าน", "Staff / housekeeper");
   // One menu list for desktop, phone and the เมนู page (src/lib/nav.ts), so every page has one name everywhere.

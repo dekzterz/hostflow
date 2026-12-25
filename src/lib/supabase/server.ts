@@ -1,9 +1,11 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseKey, supabaseUrl } from "@/lib/env";
 
-export async function createClient() {
+/** One client per page request (layout and page share it, so their lookups can be shared too). */
+export const createClient = cache(async () => {
   const store = await cookies();
   return createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
@@ -17,4 +19,4 @@ export async function createClient() {
       },
     },
   });
-}
+});

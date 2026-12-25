@@ -1,6 +1,7 @@
 // End-to-end check of Phase 2A (import preview, monthly tenants, meters, bills, partial payment,
 // tenant bill link + slip, deposits, online check-in -> TM.30, daily invoice, permissions)
 // on a LOCAL Supabase stack. All values are mock data. Usage: same env as setup-flow.mjs
+import { settle } from "./settle.mjs";
 import { chromium } from "playwright-core";
 import { createClient } from "@supabase/supabase-js";
 import { writeFileSync } from "node:fs";
@@ -21,7 +22,7 @@ const month1 = today.slice(0, 7) + "-01";
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
 const mobile = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const ctx = await browser.newContext(mobile);
-const page = await ctx.newPage();
+const page = settle(await ctx.newPage());
 const errors = [];
 const watch = (p) => {
   p.on("pageerror", (e) => errors.push(e.message));
@@ -350,6 +351,21 @@ try {
   ok((await sb.from("properties").select("bill_msg_th,bill_msg_overdue_th").eq("id", propId).single()).data.bill_msg_th === null, "back to the standard text");
   await page.goto(BASE + `/monthly/bill/${billId}`);
 
+  // ---------- 6a-2. the printed bill: nothing cut off, one page, whatever text size or theme the app uses ----------
+  await ctx.addCookies([{ name: "hf-fs", value: "xxl", url: BASE }, { name: "hf-theme", value: "dark", url: BASE }]);
+  await page.goto(BASE + `/doc/invoice/${billId}?size=excel`);
+  const cut = () => page.locator("article").evaluate((a) => [...a.querySelectorAll("td,th")].filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent));
+  ok((await cut()).length === 0, "bill on a phone with the largest text: every number fits its box", JSON.stringify(await cut()));
+  for (const format of ["A4", "A5"]) for (const landscape of [false, true]) {
+    const pages = ((await page.pdf({ format, landscape })).toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
+    ok(pages === 1, `bill prints on one ${format} page (${landscape ? "landscape" : "portrait"})`, String(pages));
+  }
+  await page.emulateMedia({ media: "print" });
+  ok(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor === "rgb(255, 255, 255)" && getComputedStyle(document.body).display === "block"), "paper is white and flows as plain blocks (Safari cuts lines otherwise)");
+  await page.emulateMedia({ media: null });
+  await ctx.clearCookies({ name: "hf-fs" }); await ctx.clearCookies({ name: "hf-theme" });
+  await page.goto(BASE + `/monthly/bill/${billId}`);
+
   // ---------- 6b. bill as a picture for the owner's own chat app (nothing is sent by HostFlow) ----------
   await page.locator("[data-make-picture]").click();
   await page.locator("[data-picture-preview]").waitFor({ timeout: 20000 });
@@ -375,7 +391,7 @@ try {
   ok(/\/bill\/[A-Za-z0-9_-]{30,}$/.test(billUrl) && !page.url().includes("newlink"), "bill link shown once and removed from the address bar", billUrl);
   await shot("p2a-06-bill-link");
   const tctx = await browser.newContext(mobile);
-  const tp = await tctx.newPage(); watch(tp);
+  const tp = settle(await tctx.newPage()); watch(tp);
   await tp.goto(billUrl);
   tx = (await tp.locator("body").innerText()).replace(/\s+/g, " ");
   ok(tx.includes("3,500") && !tx.includes("ผู้เช่าทดสอบ"), "tenant sees the bill without staff-only data", tx.slice(0, 200));
@@ -428,7 +444,7 @@ try {
   await page.getByRole("button", { name: "สร้างลิงก์เช็กอิน (กรอกข้อมูลบัตร/พาสปอร์ต)" }).click();
   await page.getByTestId("new-link").waitFor({ timeout: 15000 });
   const ciUrl = (await page.getByTestId("new-link").innerText()).trim();
-  const gp = await tctx.newPage(); watch(gp);
+  const gp = settle(await tctx.newPage()); watch(gp);
   // owner's guest guide (Settings > billing form) shows on the check-in link with a contact button
   const gErr = (await sb.from("properties").update({ guest_guide_th: "ทางเข้าอยู่ด้านข้างตึก (ทดสอบ)", guest_guide_en: "Entrance is at the side of the building (test)" }).eq("id", propId)).error;
   ok(!gErr, "owner can save the guest guide", gErr?.message);
@@ -537,7 +553,7 @@ try {
   await shot("pc-01-door-stickers");
   // THE GATE: someone who is not the tenant scans the door QR (fresh browser, no cookies, no link)
   const sctx = await browser.newContext(mobile);
-  const sp = await sctx.newPage(); watch(sp);
+  const sp = settle(await sctx.newPage()); watch(sp);
   await sp.goto(BASE + `/r/${doorCode}`);
   const doorHtml = await sp.content();
   tx = (await sp.locator("body").innerText()).replace(/\s+/g, " ");
@@ -630,7 +646,7 @@ try {
   ok(!!(await h.rpc("finance_range", { p_property: propId, p_from: "2026-01-01", p_to: "2026-12-31", p_group: "month" })).error, "housekeeping cannot read the income figures behind the tax documents");
   ok(!!(await h.rpc("set_promptpay", { p_property: propId, p_id: "0898888888", p_name: "x" })).error && !!(await h.rpc("confirm_promptpay", { p_property: propId, p_id: "0812345678" })).error, "housekeeping cannot change or confirm PromptPay");
   const hctx = await browser.newContext(mobile);
-  const hp = await hctx.newPage();
+  const hp = settle(await hctx.newPage());
   await hp.goto(BASE + "/login");
   await hp.fill("#email", helper.email); await hp.fill("#password", helper.password);
   await hp.click("button.btn-primary");
@@ -854,7 +870,7 @@ try {
   try {
     const tenant = { email: `mf-tenant-${run}@example.com`, password: "test-password-555" };
     const tctx = await browser.newContext(mobile);
-    const tq = await tctx.newPage();
+    const tq = settle(await tctx.newPage());
     tq.on("pageerror", (e) => errors.push(e.message));
     await tq.goto(BASE + "/login?mode=up");
     await tq.fill("#email", tenant.email); await tq.fill("#password", tenant.password);

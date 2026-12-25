@@ -1,5 +1,6 @@
 // Single-property lock and join-by-approval, on a LOCAL Supabase stack only (it toggles app_settings through docker psql).
 // All accounts and names are test data. Usage: same env as setup-flow.mjs
+import { settle } from "./settle.mjs";
 import { chromium } from "playwright-core";
 import { createClient } from "@supabase/supabase-js";
 import { execFileSync } from "node:child_process";
@@ -24,7 +25,7 @@ const mobile = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, is
 const errors = [];
 const newPage = async () => {
   const ctx = await browser.newContext(mobile);
-  const p = await ctx.newPage();
+  const p = settle(await ctx.newPage());
   p.on("pageerror", (e) => errors.push(e.message));
   return p;
 };

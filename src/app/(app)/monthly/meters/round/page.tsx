@@ -8,7 +8,7 @@ import { Notice } from "@/components/Notice";
 import { monthName, shiftMonth } from "@/lib/rent";
 import { FLAG_TEXT, GROUPS, STATE_TEXT, billingReady, groupOf, nextRoom, normalizeRound } from "@/lib/meter";
 import { generateBillsAction } from "../../actions";
-import { cycleMonth, pickMonth } from "@/lib/cycle";
+import { cycleMonth, pickMonth, meterRound } from "@/lib/cycle";
 
 /** Monthly walk-round on the phone: progress, rooms still to read, then the draft bills. */
 export default async function MeterRound({ searchParams }: PageProps<"/monthly/meters/round">) {
@@ -19,7 +19,7 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
   const today = todayInBangkok();
   const cycle = await cycleMonth(supabase, prop.property_id, today);
   const month = pickMonth(sp.month, cycle, cycle);
-  const { data, error } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${month}-01`, p_kind: "electric" });
+  const { data, error } = await meterRound(supabase, prop.property_id, month);
   if (error || !data) return <p className="err">{error?.message ?? "error"}</p>;
   const r = normalizeRound(data as Record<string, unknown>);
   const next = nextRoom(r.rooms, null);

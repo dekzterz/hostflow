@@ -1,4 +1,5 @@
 // End-to-end check of Phase 1G TM.30 on a LOCAL Supabase stack. All values are test data.
+import { settle } from "./settle.mjs";
 import { chromium } from "playwright-core";
 import { createClient } from "@supabase/supabase-js";
 
@@ -17,7 +18,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
 const mobile = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const ctx = await browser.newContext(mobile);
-const page = await ctx.newPage();
+const page = settle(await ctx.newPage());
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push(m.text()); });
@@ -140,7 +141,7 @@ const h = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 await h.auth.signUp(helper);
 await sb.rpc("add_member", { p_property: propId, p_email: helper.email, p_role: "housekeeping", p_permissions: {} });
 const hctx = await browser.newContext(mobile);
-const hp = await hctx.newPage();
+const hp = settle(await hctx.newPage());
 await hp.goto(BASE + "/login");
 await hp.fill("#email", helper.email); await hp.fill("#password", helper.password);
 await hp.click("button.btn-primary");

@@ -198,9 +198,27 @@ body { font-family: var(--font-sans); font-size: var(--fs); line-height: 1.5; -w
 @utility label { @apply mb-1 block text-sm text-mute; }
 @utility err { @apply rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad; }
 
+/* A printed document (bill, receipt, contract...). It looks like paper, so its size never follows the app's
+   text-size setting: larger letters pushed the amounts out of the table. Tailwind's rem steps become fixed px here. */
+.paper {
+  --spacing: 4px;
+  --text-xs: 12px; --text-sm: 14px; --text-base: 16px; --text-lg: 18px; --text-xl: 20px; --text-2xl: 24px; --text-3xl: 30px; --text-5xl: 48px;
+  font-size: 15px;
+  overflow-wrap: break-word;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 @media print {
   @page { margin: 12mm; }
-  body { background: #fff !important; }
+  :root { color-scheme: light !important; }
+  html { font-size: 16px !important; height: auto !important; background: #fff !important; }
+  /* Safari (iPhone / iPad) cuts lines in half at the page edge inside flex boxes and clipped boxes: plain blocks on paper. */
+  body { display: block !important; min-height: 0 !important; background: #fff !important; font-size: 15px; }
+  main { display: block !important; }
+  .paper { overflow: visible !important; --spacing: 3.6px; }
+  .paper tr, .paper p, .paper h1, .paper h2, .paper h3, .paper li, .paper svg, .paper img, .paper .keep { break-inside: avoid; }
+  .paper thead { display: table-header-group; }
+  .paper tfoot { display: table-row-group; }
 }
 
 /* Shared hover rules so every clickable thing reacts the same way without per-page classes. */

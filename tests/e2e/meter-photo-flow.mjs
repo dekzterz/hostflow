@@ -1,6 +1,7 @@
 // AI meter-sheet photo reading, on a LOCAL Supabase stack with a MOCK AI server (no real API key, no real data).
 // The dev server must be started with ANTHROPIC_API_KEY=<any fake value> ANTHROPIC_BASE_URL=http://127.0.0.1:4599
 // Usage: same env as access-flow.mjs
+import { settle } from "./settle.mjs";
 import { chromium } from "playwright-core";
 import { createClient } from "@supabase/supabase-js";
 import { createServer } from "node:http";
@@ -42,7 +43,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/
 const desk = { viewport: { width: 1280, height: 900 } };
 const errors = [];
 const newPage = async () => {
-  const p = await (await browser.newContext(desk)).newPage();
+  const p = settle(await (await browser.newContext(desk)).newPage());
   p.on("pageerror", (e) => errors.push(e.message));
   return p;
 };

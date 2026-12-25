@@ -1,5 +1,6 @@
 // In-app backup file and restore of missing rows, on a LOCAL Supabase stack only (it removes rows through docker psql
 // to simulate data loss). Usage: OWNER_EMAIL=<test owner> OWNER_PASSWORD=<test password> CHROME=... node tests/e2e/backup-flow.mjs
+import { settle } from "./settle.mjs";
 import { chromium } from "playwright-core";
 import { execFileSync } from "node:child_process";
 import { writeFileSync, mkdtempSync } from "node:fs";
@@ -15,7 +16,7 @@ const ok = (c, name, d = "") => results.push({ ok: !!c, name, d });
 const dir = mkdtempSync(join(tmpdir(), "hf-backup-"));
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
-const p = await (await browser.newContext()).newPage();
+const p = settle(await (await browser.newContext()).newPage());
 try {
   await p.goto(BASE + "/login");
   await p.fill("#email", owner.email); await p.fill("#password", owner.password);

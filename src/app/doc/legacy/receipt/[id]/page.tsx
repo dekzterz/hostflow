@@ -35,7 +35,7 @@ export default async function LegacyReceipt({ params, searchParams }: PageProps<
           <PrintButton label={t("พิมพ์ / PDF", "Print / PDF")} />
         </span>
       </div>
-      <article className="relative space-y-4 overflow-hidden rounded-2xl border border-line bg-white p-6 text-[14px] text-[#111] print:rounded-none print:border-0" data-legacy-receipt={x.receipt_no}>
+      <article className="paper relative space-y-4 overflow-hidden rounded-2xl border border-line bg-white p-6 text-[14px] text-[#111] print:rounded-none print:border-0" data-legacy-receipt={x.receipt_no}>
         {(x.voided_at || appEnv === "demo") && (
           <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
             <span className="-rotate-12 text-5xl font-bold text-red-600/25">{x.voided_at ? t("ยกเลิกแล้ว", "VOID") : t("ตัวอย่าง (ทดลอง)", "SAMPLE (DEMO)")}</span>
