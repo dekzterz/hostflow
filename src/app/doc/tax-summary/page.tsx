@@ -37,7 +37,7 @@ export default async function TaxSummary({ searchParams }: PageProps<"/doc/tax-s
         </nav>
         <div className="ml-auto"><PrintButton label="พิมพ์ / บันทึกเป็น PDF" /></div>
       </div>
-      <article className="relative overflow-hidden rounded-xl bg-white p-6 text-sm text-[#222] shadow-sm print:rounded-none print:p-0 print:shadow-none">
+      <article className="paper relative overflow-hidden rounded-xl bg-white p-6 text-sm text-[#222] shadow-sm print:rounded-none print:p-0 print:shadow-none">
         {appEnv === "demo" && <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="-rotate-12 text-5xl font-bold text-red-600/20">ตัวอย่าง (ทดลอง)</span></div>}
         <header className="border-b border-[#ddd] pb-3">
           <h1 className="text-lg font-semibold">สรุปรายได้จากการให้เช่าที่พัก ประจำปี {year + 543}</h1>

@@ -4,7 +4,7 @@ import { requireUser, todayInBangkok } from "@/lib/session";
 import { getT } from "@/lib/i18n";
 import { normalizeRound } from "@/lib/meter";
 import { MeterSheet } from "./MeterSheet";
-import { cycleMonth, pickMonth } from "@/lib/cycle";
+import { cycleMonth, pickMonth, meterRound } from "@/lib/cycle";
 import { can } from "@/lib/perm";
 
 /** Desktop / tablet sheet: type every room's electric number in one table, with the same checks as the phone screen. */
@@ -16,7 +16,7 @@ export default async function MeterSheetPage({ searchParams }: PageProps<"/month
   const today = todayInBangkok();
   const cycle = await cycleMonth(supabase, prop.property_id, today);
   const month = pickMonth(sp.month, cycle, cycle);
-  const { data, error } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${month}-01`, p_kind: "electric" });
+  const { data, error } = await meterRound(supabase, prop.property_id, month);
   if (error || !data) return <p className="err">{error?.message ?? "error"}</p>;
   const r = normalizeRound(data as Record<string, unknown>);
   const fin = can(prop, "finance_view");

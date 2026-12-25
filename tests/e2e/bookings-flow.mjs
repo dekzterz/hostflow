@@ -1,5 +1,6 @@
 // End-to-end check of Phase 1D (bookings, calendar, iCal settings) against a LOCAL Supabase stack.
 // All names below are clearly-marked test data. Usage: same env as setup-flow.mjs
+import { settle } from "./settle.mjs";
 import { chromium } from "playwright-core";
 import { createClient } from "@supabase/supabase-js";
 
@@ -15,7 +16,7 @@ const plus = (n) => new Date(Date.parse(today + "T00:00:00Z") + n * 86400000).to
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-const page = await ctx.newPage();
+const page = settle(await ctx.newPage());
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push(m.text()); });

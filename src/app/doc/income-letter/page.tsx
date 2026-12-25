@@ -47,7 +47,7 @@ export default async function IncomeLetter({ searchParams }: PageProps<"/doc/inc
           <button className="btn min-h-9">ใส่</button>
         </form>
       </div>
-      <article className="relative overflow-hidden rounded-xl bg-white p-8 text-sm leading-relaxed text-[#222] shadow-sm print:rounded-none print:p-0 print:shadow-none">
+      <article className="paper relative overflow-hidden rounded-xl bg-white p-8 text-sm leading-relaxed text-[#222] shadow-sm print:rounded-none print:p-0 print:shadow-none">
         {appEnv === "demo" && <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="-rotate-12 text-5xl font-bold text-red-600/20">ตัวอย่าง (ทดลอง)</span></div>}
         <p className="text-right">วันที่ {th(today, { dateStyle: "long" })}</p>
         <h1 className="my-4 text-center text-lg font-semibold">หนังสือรับรองรายได้</h1>

@@ -10,6 +10,6 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/brand/[slot
   if (error || !data) return new Response("Not found", { status: 404 });
   const f = data as { mime: string; data: string };
   return new Response(Buffer.from(f.data, "base64"), {
-    headers: { "Content-Type": f.mime, "Content-Disposition": "inline", "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff" },
+    headers: { "Content-Type": f.mime, "Content-Disposition": "inline", "Cache-Control": "public, max-age=3600, s-maxage=300, stale-while-revalidate=86400", "X-Content-Type-Options": "nosniff" },
   });
 }

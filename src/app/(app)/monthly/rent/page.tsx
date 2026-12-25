@@ -8,7 +8,7 @@ import { Notice } from "@/components/Notice";
 import { fmtMoney } from "@/lib/booking";
 import { monthName, shiftMonth } from "@/lib/rent";
 import { normalizeRound } from "@/lib/meter";
-import { cycleMonth, pickMonth } from "@/lib/cycle";
+import { cycleMonth, pickMonth, meterRound } from "@/lib/cycle";
 
 type Bill = { id: string; status: string; total: number; paid: number; needs_review: boolean; source: string };
 type Step = { n: number; key: string; icon: IconName; title: string; when: string; status: string; done: boolean; href: string; action: string; extra?: React.ReactNode };
@@ -29,7 +29,7 @@ export default async function MonthlyRent({ searchParams }: PageProps<"/monthly/
   const month = pickMonth(sp.month, cycle, cycle);
 
   const [{ data: rd }, { data: bills }, { data: slips }, { count: oldCount }] = await Promise.all([
-    supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${month}-01`, p_kind: "electric" }),
+    meterRound(supabase, prop.property_id, month),
     money ? supabase.from("invoices").select("id,status,total,paid,needs_review,source").eq("property_id", prop.property_id)
       .eq("kind", "monthly").eq("period_month", `${month}-01`).neq("status", "void") : Promise.resolve({ data: [] as Bill[] }),
     money ? supabase.from("payment_slips").select("id").eq("property_id", prop.property_id).eq("status", "pending") : Promise.resolve({ data: [] as { id: string }[] }),

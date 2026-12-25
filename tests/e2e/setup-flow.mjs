@@ -1,5 +1,6 @@
 // End-to-end check of Phase 1B/1C against a LOCAL Supabase stack (sample accounts only).
 // Usage: BASE_URL=http://localhost:3000 SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_KEY=<local publishable key> node tests/e2e/setup-flow.mjs
+import { settle } from "./settle.mjs";
 import { chromium } from "playwright-core";
 import { createClient } from "@supabase/supabase-js";
 
@@ -15,7 +16,7 @@ const ok = (cond, name, detail = "") => { results.push({ ok: !!cond, name, detai
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-const page = await ctx.newPage();
+const page = settle(await ctx.newPage());
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });

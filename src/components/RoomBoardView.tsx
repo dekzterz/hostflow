@@ -9,7 +9,7 @@ import { Notice } from "@/components/Notice";
 import { fmtDate, fmtMoney } from "@/lib/booking";
 import { normalizeRound } from "@/lib/meter";
 import { BOARD_STATE, boardState, daysUntil, type BoardState } from "@/lib/board";
-import { cycleMonth, pickMonth } from "@/lib/cycle";
+import { cycleMonth, pickMonth, meterRound } from "@/lib/cycle";
 
 type Lease = {
   id: string; room_id: string; lease_no: string; status: string; start_date: string; end_date: string | null; move_out_date: string | null;
@@ -56,7 +56,7 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
   const floorQ = typeof sp.floor === "string" && /^\d{1,2}$/.test(sp.floor) ? Number(sp.floor) : null;
   const typeQ = typeof sp.type === "string" && /^[0-9a-f-]{36}$/.test(sp.type) ? sp.type : "";
 
-  const [{ data: rooms }, { data: leases }, { data: bal }, { data: slips }, { data: roll }, { data: storage }, { data: bills }, { data: round }] = await Promise.all([
+  const [{ data: rooms }, { data: leases }, { data: bal }, { data: slips }, { data: roll }, { data: storage }, { data: bills }, { data: round }, { data: stays }, { data: typeRows }] = await Promise.all([
     supabase.from("rooms").select("id,code,rental_mode,monthly_rent,status,floor,room_type_id").eq("property_id", prop.property_id).order("code"),
     supabase.from("leases").select("id,room_id,lease_no,status,start_date,end_date,move_out_date,monthly_rent,pending_fields,lease_occupants(is_primary,guests(full_name,phone))")
       .eq("property_id", prop.property_id).in("status", ["active", "notice"]),
@@ -68,12 +68,12 @@ export async function RoomBoardView({ sp, base, top }: { sp: SP; base: string; t
     money ? supabase.from("invoices").select("id,lease_id,status,total,paid,due_date").eq("property_id", prop.property_id)
       .eq("kind", "monthly").eq("period_month", `${month}-01`).neq("status", "void")
       : Promise.resolve({ data: [] as Bill[] }),
-    supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${month}-01`, p_kind: "electric" }),
+    meterRound(supabase, prop.property_id, month),
+    // Daily (Airbnb) rooms: who is in, arriving or leaving today.
+    supabase.rpc("housekeeping_board", { p_property: prop.property_id, p_from: today, p_to: today }),
+    supabase.from("room_types").select("id,name").eq("property_id", prop.property_id).order("name"),
   ]);
-  // Daily (Airbnb) rooms: who is in, arriving or leaving today.
-  const { data: stays } = await supabase.rpc("housekeeping_board", { p_property: prop.property_id, p_from: today, p_to: today });
   const billList = (bills ?? []) as Bill[];
-  const { data: typeRows } = await supabase.from("room_types").select("id,name").eq("property_id", prop.property_id).order("name");
   const floors = [...new Set((rooms ?? []).map((r) => r.floor).filter((f): f is number => f != null))].sort((a, b) => a - b);
   const types = (typeRows ?? []).filter((x) => (rooms ?? []).some((r) => r.room_type_id === x.id));
   const { data: lineRows } = money && billList.length

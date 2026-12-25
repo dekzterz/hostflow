@@ -8,7 +8,7 @@ import { loadAlerts } from "@/lib/alerts-load";
 import { dueState, fmtDue } from "@/lib/alerts";
 import { Icon, type IconName } from "@/components/Icon";
 import { getPropertyImages } from "@/lib/images";
-import { cycleMonth } from "@/lib/cycle";
+import { cycleMonth, meterRound, buildingOverview } from "@/lib/cycle";
 
 type Overview = {
   rooms: { total: number; daily: number; monthly: number; occupied_today: number; monthly_occupied: number; daily_occupied: number };
@@ -30,23 +30,28 @@ export async function OverviewView() {
   const { t, lang } = await getT();
   const prop = properties[0];
   const today = todayInBangkok();
+  const money = can(prop, "finance_view");
   const cycle = await cycleMonth(supabase, prop.property_id, today);
 
-  const [imgs, alerts, { data: board }, { data: levels }, { data: items }] = await Promise.all([
+  const [imgs, alerts, { data: board }, { data: levels }, { data: items }, { data: ov }, { data: rd }, { data: roomRows }, { data: billRows }, { data: leaseRows }] = await Promise.all([
     getPropertyImages(supabase, prop.property_id),
     loadAlerts(),
     supabase.rpc("housekeeping_board", { p_property: prop.property_id, p_from: today, p_to: today }),
     supabase.from("inventory_levels").select("item_id,on_hand,reserved").eq("property_id", prop.property_id),
     supabase.from("inventory_items").select("id,name_th,name_en,unit_th,unit_en").eq("property_id", prop.property_id).eq("active", true),
+    money ? buildingOverview(supabase, prop.property_id, today) : Promise.resolve({ data: null }),
+    meterRound(supabase, prop.property_id, cycle),
+    // Rooms by type, this cycle's bills and the rent in active leases: real rows, nothing hard-coded.
+    supabase.from("rooms").select("rental_mode,status").eq("property_id", prop.property_id),
+    money ? supabase.from("invoices").select("status,total,paid").eq("property_id", prop.property_id).eq("kind", "monthly").eq("period_month", `${cycle}-01`).neq("status", "void")
+      : Promise.resolve({ data: [] as { status: string; total: number; paid: number }[] }),
+    money ? supabase.from("leases").select("monthly_rent").eq("property_id", prop.property_id).in("status", ["active", "notice"])
+      : Promise.resolve({ data: [] as { monthly_rent: number }[] }),
   ]);
   const banners = alerts.items.filter((a) => a.banner && !a.done);
 
-  const { data: ov } = can(prop, "finance_view")
-    ? await supabase.rpc("building_overview", { p_property: prop.property_id, p_month: today })
-    : { data: null };
   const o = ov as Overview | null;
   // monthly cycle: read meters (day 24) → check and issue bills (25) → payment due (5)
-  const { data: rd } = await supabase.rpc("meter_round", { p_property: prop.property_id, p_month: `${cycle}-01`, p_kind: "electric" });
   const round = rd ? normalizeRound(rd as Record<string, unknown>) : null;
   const meterLeft = round ? round.required - round.done : 0;
   const rows = (board ?? []) as BoardRow[];
@@ -56,16 +61,7 @@ export async function OverviewView() {
   const dateLabel = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "th-TH", { dateStyle: "full", timeZone: "Asia/Bangkok" }).format(new Date());
 
   const isEn = lang === "en";
-  const money = can(prop, "finance_view");
   const canImages = prop.role === "owner" || (prop.role === "admin" && !!prop.permissions?.settings);
-  // Rooms by type, this cycle's bills and the rent in active leases: real rows, nothing hard-coded.
-  const [{ data: roomRows }, { data: billRows }, { data: leaseRows }] = await Promise.all([
-    supabase.from("rooms").select("rental_mode,status").eq("property_id", prop.property_id),
-    money ? supabase.from("invoices").select("status,total,paid").eq("property_id", prop.property_id).eq("kind", "monthly").eq("period_month", `${cycle}-01`).neq("status", "void")
-      : Promise.resolve({ data: [] as { status: string; total: number; paid: number }[] }),
-    money ? supabase.from("leases").select("monthly_rent").eq("property_id", prop.property_id).in("status", ["active", "notice"])
-      : Promise.resolve({ data: [] as { monthly_rent: number }[] }),
-  ]);
   const byMode = (m: string) => (roomRows ?? []).filter((r) => r.rental_mode === m).length;
   const roomsTotal = (roomRows ?? []).length;
   const issued = (billRows ?? []).filter((b) => b.status !== "draft");

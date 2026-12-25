@@ -28,7 +28,7 @@ export default async function MeterSheet({ searchParams }: PageProps<"/doc/meter
         <a href={`/monthly/meters/export?month=${month}`} className="btn ml-auto min-h-9 px-3 text-sm">ดาวน์โหลด Excel</a>
         <PrintButton label="พิมพ์ / บันทึกเป็น PDF" />
       </div>
-      <article className="rounded-xl bg-white p-6 text-sm text-[#222] shadow-sm print:rounded-none print:p-0 print:shadow-none" data-meter-sheet={month}>
+      <article className="paper rounded-xl bg-white p-6 text-sm text-[#222] shadow-sm print:rounded-none print:p-0 print:shadow-none" data-meter-sheet={month}>
         <h1 className="text-lg font-semibold">เลขมิเตอร์ไฟฟ้า บิลเดือน{monthName(month, "th")}</h1>
         <div className="text-[#555]">{p?.name} · จดวันที่ 24 {read}</div>
         <table className="mt-3 w-full border-collapse text-center tabular-nums">
