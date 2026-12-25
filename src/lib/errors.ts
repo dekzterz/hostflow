@@ -16,6 +16,9 @@ const EXACT: Record<string, Pair> = {
   "only the owner can confirm the PromptPay number": ["เฉพาะเจ้าของที่พักเท่านั้นที่ยืนยันเลขพร้อมเพย์ได้", "Only the owner can confirm the PromptPay number"],
   "the PromptPay number changed, check it again": ["เลขพร้อมเพย์ถูกเปลี่ยนระหว่างนั้น กรุณาสแกนทดสอบอีกครั้ง", "The PromptPay number changed, please test it again"],
   "use the PromptPay settings to change this": ["เปลี่ยนเลขพร้อมเพย์ได้เฉพาะในหน้าตั้งค่าพร้อมเพย์", "Change the PromptPay number on its own settings"],
+  // bill message to tenants
+  bill_message_word: ["มีคำในวงเล็บปีกกา { } ที่ระบบไม่รู้จัก จึงยังไม่บันทึก กรุณาใช้ปุ่มแทรกข้อมูล", "A word in { } isn't known, so nothing was saved. Please use the insert buttons"],
+  bill_message_long: ["ข้อความยาวเกิน 2,000 ตัวอักษร", "The text is over 2,000 characters"],
   // property pictures
   "invalid picture": ["รูปไม่ถูกต้อง ลองเลือกรูปใหม่", "Invalid picture, please choose again"],
   "please choose a picture": ["กรุณาเลือกรูปก่อน", "Please choose a picture first"],

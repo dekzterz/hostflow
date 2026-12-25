@@ -323,6 +323,33 @@ try {
   ok(/2,500\.00$/.test(qrLabel ?? ""), "bill QR carries the remaining balance after a part payment (2,500)", qrLabel);
   await shot("pb-01-bill-qr");
 
+  // ---------- 6a. the owner edits the bill message ----------
+  const msgBox = page.locator('[data-testid="tenant-message"]');
+  ok(/^แจ้ง/.test(await msgBox.innerText()) && (await msgBox.innerText()).includes("ยอดที่ต้องชำระ 2,500.00 บาท"), "standard bill message before any edit", await msgBox.innerText());
+  await page.getByRole("link", { name: "แก้ไขข้อความ" }).click();
+  await page.waitForURL("**/settings/bill-message?bill=*");
+  for (const k of ["bill_msg_th", "bill_msg_overdue_th"]) {
+    await page.fill(`#${k}`, "สวัสดีค่ะ ห้อง ");
+    await page.locator("section", { has: page.locator(`#${k}`) }).getByRole("button", { name: "+ ห้อง" }).click();
+    await page.locator(`#${k}`).pressSequentially(" ยอด {ยอด} บาท");
+  }
+  ok((await page.locator('[data-preview="bill_msg_th"]').innerText()).startsWith("สวัสดีค่ะ ห้อง 000 ยอด 1,234.00 บาท"), "insert button and live preview", await page.locator('[data-preview="bill_msg_th"]').innerText());
+  await shot("bm-01-edit");
+  await Promise.all([okUrl(), page.getByRole("button", { name: "บันทึก", exact: true }).click()]);
+  await page.getByRole("link", { name: "← กลับไปที่บิล" }).click();
+  await page.waitForURL(`**/monthly/bill/${billId}`);
+  ok(/^สวัสดีค่ะ ห้อง \S+ ยอด 2,500\.00 บาท$/.test((await msgBox.innerText()).trim()), "the bill uses the owner's text with its own numbers", await msgBox.innerText());
+  await shot("bm-02-bill");
+  await page.goto(BASE + "/settings/bill-message");
+  await page.fill("#bill_msg_th", "ห้อง {ห้องพัก}");
+  await page.getByRole("button", { name: "บันทึก", exact: true }).click();
+  await page.waitForURL(/error=bill_message_word/);
+  ok((await page.inputValue("#bill_msg_th")).startsWith("สวัสดีค่ะ"), "an unknown {word} is refused and the saved text stays");
+  for (let n = 2; n > 0; n--) await page.getByRole("button", { name: "ใช้ข้อความมาตรฐาน" }).first().click();
+  await Promise.all([okUrl(), page.getByRole("button", { name: "บันทึก", exact: true }).click()]);
+  ok((await sb.from("properties").select("bill_msg_th,bill_msg_overdue_th").eq("id", propId).single()).data.bill_msg_th === null, "back to the standard text");
+  await page.goto(BASE + `/monthly/bill/${billId}`);
+
   // ---------- 6b. bill as a picture for the owner's own chat app (nothing is sent by HostFlow) ----------
   await page.locator("[data-make-picture]").click();
   await page.locator("[data-picture-preview]").waitFor({ timeout: 20000 });
@@ -764,7 +791,7 @@ try {
     await pf.locator('input[name="paid_on"]').fill("2026-03-04");
     await pf.locator('input[name="evidence"]').fill("เดินบัญชี 4 มี.ค. (ทดสอบ)");
     await pf.locator("button").click();
-    await okUrl();
+    await page.getByText(/RB\d{6}-/).first().waitFor({ timeout: 15000 });  // the address already had ok=1: wait for the saved payment itself
     await page.locator("[data-pay-form] input[name=amount]").fill("1000");
     await page.locator("[data-pay-form] input[name=paid_on]").fill("2026-03-04");
     await page.locator("[data-pay-form] input[name=evidence]").fill("เดินบัญชี 4 มี.ค. (ทดสอบ)");

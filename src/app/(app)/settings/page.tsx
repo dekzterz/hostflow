@@ -44,6 +44,7 @@ export default async function Settings() {
         [t("ค่าเช่าและบิล", "Rent and bills"), [
           ["/monthly/settings#defaults", t("ค่าเช่า ค่าน้ำ ค่าไฟ ค่าส่วนกลาง และรูปแบบบิล", "Rent, water, electricity, common fee, bill format"), adminWith("settings")],
           ["/monthly/settings#rules", t("รอบบิลและการจดมิเตอร์", "Billing cycle and meter reading"), adminWith("settings")],
+          ["/settings/bill-message", t("ข้อความแจ้งบิลผู้เช่า", "Bill message to tenants"), adminWith("settings")],
           ["/monthly/settings/rooms", t("ประเภทห้องและค่าเช่า", "Room types and rent"), adminWith("settings")],
           ["/monthly/settings/deductions", t("รายการหักเงินประกันที่ใช้บ่อย", "Usual deposit deductions"), adminWith("settings")],
         ]],

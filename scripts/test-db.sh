@@ -53,4 +53,8 @@ echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
 OUT=$($P -f supabase/tests/47_notification_states_tests.sql)
 echo "$OUT"
 echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
+# The owner's bill message reuses the fixtures above
+OUT=$($P -f supabase/tests/48_bill_message_tests.sql)
+echo "$OUT"
+echo "$OUT" | grep -q ' FAIL ' && { echo "SOME TESTS FAILED"; exit 1; }
 echo "ALL DATABASE TESTS PASSED"

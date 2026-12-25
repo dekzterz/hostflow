@@ -1,33 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
+import { buildTenantMessage, type BillMsgTemplates, type TenantMsg } from "@/lib/bill-message";
 
 /**
  * HostFlow never sends anything by itself. It prepares the text; the owner copies it
  * or uses the phone's share sheet, then picks the chat and presses send.
  * A bill link is included only right after "create bill link" (its token arrives once in the URL fragment).
  */
-export type TenantMsg = { room: string; monthTh: string; monthEn: string; balance: string; dueTh: string; dueEn: string; overdue: boolean };
-
-export function buildTenantMessage(m: TenantMsg, lang: "th" | "en", link: string | null): string {
-  if (lang === "en") {
-    return [
-      m.overdue ? `Reminder: room ${m.room} bill for ${m.monthEn} is past due` : `Room ${m.room} bill for ${m.monthEn}`,
-      `Amount to pay: ${m.balance} baht`,
-      `Due: ${m.dueEn}`,
-      link ? `See the bill, scan the PromptPay QR and send your slip: ${link}` : null,
-      "Please send the slip after paying. Thank you.",
-    ].filter(Boolean).join("\n");
-  }
-  return [
-    m.overdue ? `แจ้งเตือน: บิลห้อง ${m.room} เดือน${m.monthTh} เลยกำหนดชำระแล้ว` : `แจ้งบิลห้อง ${m.room} เดือน${m.monthTh}`,
-    `ยอดที่ต้องชำระ ${m.balance} บาท`,
-    `ครบกำหนด ${m.dueTh}`,
-    link ? `ดูบิล สแกน QR พร้อมเพย์ และแนบสลิปได้ที่ ${link}` : null,
-    "โอนแล้วรบกวนส่งสลิปด้วย ขอบคุณ",
-  ].filter(Boolean).join("\n");
-}
-
-export function SendToTenant({ msg, uiLang }: { msg: TenantMsg; uiLang: "th" | "en" }) {
+export function SendToTenant({ msg, templates, uiLang }: { msg: TenantMsg; templates: BillMsgTemplates; uiLang: "th" | "en" }) {
   const t = (th: string, en: string) => (uiLang === "en" ? en : th);
   const [lang, setLang] = useState<"th" | "en">("th");
   const [link, setLink] = useState<string | null>(null);
@@ -41,7 +21,7 @@ export function SendToTenant({ msg, uiLang }: { msg: TenantMsg; uiLang: "th" | "
     setLink(`${window.location.origin}/bill/${m[1]}`);
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
-  const text = buildTenantMessage(msg, lang, link);
+  const text = buildTenantMessage(msg, lang, link, templates);
   return (
     <div className="space-y-2">
       <div className="flex gap-2" role="group" aria-label={t("ภาษาของข้อความ", "Message language")}>
