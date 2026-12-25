@@ -9,6 +9,7 @@ import { addDays, fmtDate, fmtMoney } from "@/lib/booking";
 import { BILL_STATUS, LINE_KIND, monthName, pick } from "@/lib/rent";
 import { promptPaySvg } from "@/lib/promptpay-qr";
 import { maskPromptPayId } from "@/lib/promptpay";
+import { BILL_MSG_KEYS, type BillMsgTemplates } from "@/lib/bill-message";
 import { SendToTenant } from "@/components/SendToTenant";
 import { BillPicture } from "@/components/BillPicture";
 import { addLineAction, billLinkAction, issueBillAction, refreshBillAction, reissueBillAction, removeLineAction, voidBillAction } from "../../actions";
@@ -27,12 +28,13 @@ export default async function Bill({ params, searchParams }: PageProps<"/monthly
     .select("id,kind,invoice_no,status,total,paid,period_month,issue_date,due_date,needs_review,backdate_reason,void_reason,voided_at,replaces_id,source,legacy_ref,lease_id,reservation_id,leases(rooms(code))")
     .eq("id", id).maybeSingle();
   if (!b) notFound();
-  const [{ data: lines }, { data: allocs }, { data: replaced }, { data: pp }, { data: slips }] = await Promise.all([
+  const [{ data: lines }, { data: allocs }, { data: replaced }, { data: pp }, { data: slips }, { data: templates }] = await Promise.all([
     supabase.from("invoice_lines").select("id,kind,description,quantity,unit_price,amount,prev_reading,curr_reading").eq("invoice_id", id).order("sort"),
     supabase.from("payment_allocations").select("amount,created_at,payments(received_on,method,voided_at)").eq("invoice_id", id).order("created_at"),
     supabase.from("invoices").select("id,invoice_no").eq("replaces_id", id).maybeSingle(),
     supabase.from("properties").select("promptpay_id,promptpay_name,promptpay_confirmed_at").eq("id", prop.property_id).single(),
     supabase.from("payment_slips").select("id,amount,transfer_date,status,reject_reason,submitted_at").eq("invoice_id", id).order("submitted_at", { ascending: false }),
+    supabase.from("properties").select(BILL_MSG_KEYS.join(",")).eq("id", prop.property_id).maybeSingle<BillMsgTemplates>(),
   ]);
   const balance = Math.round((Number(b.total) - Number(b.paid)) * 100) / 100;
   const owing = (b.status === "issued" || b.status === "partial") && balance > 0;
@@ -132,8 +134,11 @@ export default async function Bill({ params, searchParams }: PageProps<"/monthly
           <h2 id="send-h" className="font-semibold">{t("แจ้งบิลผู้เช่า (ส่งเองจากโทรศัพท์)", "Tell the tenant (you send it)")}</h2>
           <p className="text-xs text-mute">{t("ส่งเป็นรูปบิลหรือข้อความ ผ่านแอปแชตที่คุณใช้คุยกับผู้เช่า", "Send a picture or a text in the chat app you use with the tenant.")}</p>
           <BillPicture invoiceId={b.id} room={room} uiLang={lang} />
-          <h3 className="border-t border-line pt-3 font-semibold">{t("หรือส่งเป็นข้อความ", "Or send a text")}</h3>
-          <SendToTenant uiLang={lang} msg={{
+          <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
+            <h3 className="font-semibold">{t("หรือส่งเป็นข้อความ", "Or send a text")}</h3>
+            {can(prop, "settings") && <Link href={`/settings/bill-message?bill=${b.id}`} className="link py-2 text-xs">{t("แก้ไขข้อความ", "Edit the text")}</Link>}
+          </div>
+          <SendToTenant uiLang={lang} templates={templates ?? {}} msg={{
             room, balance: fmtMoney(balance),
             monthTh: b.period_month ? monthName(b.period_month.slice(0, 7), "th") : (b.invoice_no ?? ""),
             monthEn: b.period_month ? monthName(b.period_month.slice(0, 7), "en") : (b.invoice_no ?? ""),

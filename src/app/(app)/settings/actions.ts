@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { randomInt } from "node:crypto";
 import { requireUser } from "@/lib/session";
 import { errorText } from "@/lib/errors";
+import { BILL_MSG_KEYS, BILL_MSG_MAX, cleanTemplate, unknownWords } from "@/lib/bill-message";
 
 const PERMS = ["bookings", "guests", "finance_view", "finance_edit", "inventory_edit", "tm30", "locker_pin", "settings"] as const;
 const BASES = new Set(["per_guest_per_night", "per_guest_per_stay", "per_room_per_stay"]);
@@ -206,4 +207,20 @@ export async function saveBikeAction(formData: FormData) {
     if (r.error) back(path, `error=${encodeURIComponent(r.error.message)}`);
   }
   back(path, "ok=1");
+}
+
+/** The text that tells a tenant about a bill. Empty or unchanged = the standard text. */
+export async function saveBillMessageAction(formData: FormData) {
+  const bill = String(formData.get("bill") ?? "");
+  const path = "/settings/bill-message";
+  const keep = /^[0-9a-f-]{36}$/.test(bill) ? `bill=${bill}&` : "";
+  const { supabase, prop } = await ctx(path);
+  const vals = Object.fromEntries(BILL_MSG_KEYS.map((k) => [k, cleanTemplate(k, String(formData.get(k) ?? ""))]));
+  for (const v of Object.values(vals)) {
+    if (v && v.length > BILL_MSG_MAX) back(path, `${keep}error=bill_message_long`);
+    if (v && unknownWords(v).length) back(path, `${keep}error=bill_message_word`);
+  }
+  const { error } = await supabase.from("properties").update(vals).eq("id", prop.property_id);
+  if (error) back(path, `${keep}error=${encodeURIComponent(error.message)}`);
+  back(path, `${keep}ok=1`);
 }
