@@ -92,18 +92,23 @@ ok(/เหลือ 2[34] ชม\./.test(txt), "after check-in the page counts d
 await shot("g1-tm30-detail");
 
 // 4. Record the official result
+await page.getByRole("link", { name: "มีหลักฐานแล้ว แนบไฟล์" }).click();
+await page.waitForURL(/\/tm30\/attach\?/);
 await page.fill("#reference", "TM30-TEST-0001");
-await page.getByRole("button", { name: "บันทึกว่าแจ้งแล้ว" }).click();
-ok(await page.locator("#evidence").evaluate((e) => !e.checkValidity()) && !(await main()).includes("✓ แจ้งแล้ว"), "without an evidence file the form does not go through");
+ok(await page.getByRole("button", { name: "บันทึก แจ้งสำเร็จแล้ว" }).isDisabled(), "without a result file nothing can be saved");
 const guestId = detailUrl.split("/").pop();
 const { error: noEv } = await sb.rpc("confirm_tm30", { p_reservation: rid, p_guest: guestId, p_reference: "X", p_reported_at: new Date().toISOString(), p_evidence: null });
 const { error: fakeEv } = await sb.rpc("confirm_tm30", { p_reservation: rid, p_guest: guestId, p_reference: "X", p_reported_at: new Date().toISOString(), p_evidence: `${propId}/${rid}/not-there.png` });
 ok(noEv?.message === "evidence file is required" && fakeEv?.message === "invalid evidence file", "the database refuses no evidence and a file that is not in storage", `${noEv?.message} / ${fakeEv?.message}`);
-await page.setInputFiles("#evidence", { name: "tm30.png", mimeType: "image/png", buffer: PNG });
-await page.getByRole("button", { name: "บันทึกว่าแจ้งแล้ว" }).click();
+await page.setInputFiles("#result-file", { name: "tm30.png", mimeType: "image/png", buffer: PNG });
+await page.locator("[data-result-page]").waitFor();
+await page.check("#is_result");
+ok(await page.getByRole("button", { name: "บันทึก แจ้งสำเร็จแล้ว" }).isDisabled(), "both confirmations are needed before saving");
+await page.check("#is_theirs");
+await page.getByRole("button", { name: "บันทึก แจ้งสำเร็จแล้ว" }).click();
 await page.waitForURL(/ok=1/, { timeout: 20000 });
 txt = await main();
-ok(txt.includes("แจ้งแล้ว เลขอ้างอิง TM30-TEST-0001") && await page.getByRole("link", { name: "ดูหลักฐาน" }).count() === 1, "reported with reference number and private evidence file");
+ok(txt.includes("เลขอ้างอิง TM30-TEST-0001") && await page.locator('[data-doc-status="wait_passport"]').count() === 1, "reported with reference and result; the passport photo is still asked for");
 await page.goto(BASE + "/");
 ok(!(await main()).includes("ตม.30 ต้องแจ้ง"), "home reminder disappears after reporting");
 await page.goto(BASE + "/tm30");

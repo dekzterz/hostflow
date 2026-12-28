@@ -5,7 +5,6 @@ import { requireUser } from "@/lib/session";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif", "application/pdf": "pdf" };
 
 function ids(f: FormData) {
   const res = s(f, "res"), guest = s(f, "guest");
@@ -34,25 +33,77 @@ export async function saveInfoAction(f: FormData) {
   done(back, error?.message);
 }
 
-export async function confirmAction(f: FormData) {
+const when = (local: string) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) ? `${local}:00+07:00` : null); // Bangkok time
+
+/** "Reported, the file comes later", or a correction of the time / reference. The database keeps it as "waiting for the file". */
+export async function markReportedAction(f: FormData) {
   const { res, guest, back } = ids(f);
-  const { supabase, properties } = await requireUser();
-  const local = s(f, "reported_at"); // yyyy-mm-ddThh:mm in Bangkok time
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) done(back, "invalid date");
-  let path: string | null = null;
-  const file = f.get("evidence");
-  if (file instanceof File && file.size > 0) {
-    const ext = EXT[file.type];
-    if (!ext || file.size > 3.5 * 1024 * 1024) done(back, "evidence_invalid");
-    path = `${properties[0].property_id}/${res}/${guest}-${Date.now()}.${ext}`;
-    const { error: up } = await supabase.storage.from("tm30").upload(path, file, { contentType: file.type, upsert: false });
-    if (up) done(back, "evidence_upload_failed");
-  }
-  const args = { p_guest: guest, p_reference: s(f, "reference"), p_reported_at: `${local}:00+07:00`, p_evidence: path };
-  const { error } = s(f, "kind") === "monthly"
-    ? await supabase.rpc("confirm_tm30_lease", { p_lease: res, ...args })
-    : await supabase.rpc("confirm_tm30", { p_reservation: res, ...args });
+  const at = when(s(f, "reported_at"));
+  if (!at) done(back, "invalid date");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("tm30_mark_reported", { p_stay: res, p_guest: guest, p_reported_at: at, p_reference: s(f, "reference") || null });
   done(back, error?.message);
+}
+
+type Area = { p: number; x: number; y: number; w: number; h: number };
+export type AttachInput = {
+  people: { stay: string; guest: string; areas: Area[] }[]; other_areas: Area[]; reported_at: string; reference: string;
+  mime: string; b64: string; is_result: boolean; is_theirs: boolean;
+};
+/** One official TM.30 result for one or more people. The database checks everything again and saves all of it or nothing. */
+export async function attachResultAction(p: AttachInput): Promise<{ error?: string }> {
+  const at = when(p.reported_at);
+  if (!at) return { error: "invalid date" };
+  const { supabase, properties } = await requireUser();
+  const { error } = await supabase.rpc("tm30_attach", { p_property: properties[0].property_id, p: { ...p, reported_at: at } });
+  if (error) return { error: error.message };
+  for (const x of p.people) if (UUID.test(x.stay) && UUID.test(x.guest)) revalidatePath(`/tm30/${x.stay}/${x.guest}`);
+  revalidatePath("/tm30", "layout");
+  return {};
+}
+
+/** Passport photo or another document of one person in one stay. */
+export async function addDocAction(stay: string, guest: string, kind: "passport" | "other", mime: string, b64: string, label: string): Promise<{ error?: string }> {
+  if (!UUID.test(stay) || !UUID.test(guest)) return { error: "not found" };
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("guest_doc_add", { p_stay: stay, p_guest: guest, p_kind: kind, p_mime: mime, p_b64: b64, p_label: label || null });
+  if (error) return { error: error.message };
+  revalidatePath(`/tm30/${stay}/${guest}`);
+  revalidatePath("/tm30", "layout");
+  return {};
+}
+
+/** Owner only: remove a wrong file. */
+export async function removeDocAction(f: FormData) {
+  const { back } = ids(f);
+  const doc = s(f, "doc");
+  if (!UUID.test(doc)) done(back, "not found");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("guest_doc_remove", { p_doc: doc, p_reason: s(f, "reason") });
+  done(back, error?.message);
+}
+
+/** The file itself, only when somebody asks for it. The database logs who opened it and why. */
+export async function openDocAction(doc: string, purpose: "view" | "pdf"): Promise<{ mime?: string; data?: string; error?: string }> {
+  if (!UUID.test(doc)) return { error: "not found" };
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("guest_doc_open", { p_doc: doc, p_purpose: purpose });
+  return error ? { error: error.message } : (data as { mime: string; data: string });
+}
+export async function logPdfAction(stay: string, guest: string, what: "open" | "download" | "print"): Promise<{ error?: string }> {
+  if (!UUID.test(stay) || !UUID.test(guest)) return { error: "not found" };
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("guest_doc_log", { p_stay: stay, p_guest: guest, p_what: what });
+  return error ? { error: error.message } : {};
+}
+
+/** Owner: how many days after check-out files are kept. */
+export async function retentionAction(f: FormData) {
+  const n = (k: string) => (/^\d{1,4}$/.test(s(f, k)) ? Number(s(f, k)) : null);
+  const { supabase, properties } = await requireUser();
+  const { error } = await supabase.rpc("set_doc_retention", { p_property: properties[0].property_id, p_photo: n("photo_days"), p_result: n("result_days") });
+  revalidatePath("/tm30", "layout");
+  redirect(`/tm30/documents?${error ? `error=${encodeURIComponent(error.message)}` : "ok=1"}`);
 }
 
 export async function setPortalAction(f: FormData) {

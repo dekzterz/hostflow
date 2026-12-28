@@ -21,6 +21,7 @@ select t || '=' || n from (
   select 'invoice_lines', count(*) from public.invoice_lines union all
   select 'payment_allocations', count(*) from public.payment_allocations union all
   select 'deposit_ledger', count(*) from public.deposit_ledger union all
+  select 'stay_documents', count(*) from public.stay_documents union all
   select 'secure_files', count(*) from public.secure_files union all
   select 'checkin_submissions', count(*) from public.checkin_submissions union all
   select 'payment_slips', count(*) from public.payment_slips union all
