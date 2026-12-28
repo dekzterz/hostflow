@@ -138,8 +138,8 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
         <section data-photo-status className="card space-y-2 text-sm">
           <h2 className="font-semibold">{t("รูปพาสปอร์ตที่เก็บไว้", "Passport photos kept")} ({photos.total})</h2>
           <p className="text-mute">{photos.next_on
-            ? t(`รูปถูกลบภายใน 90 วันหลังแขกส่ง รูปถัดไปครบกำหนด ${fmtDate(photos.next_on, lang, { dateStyle: "medium" })}`, `Photos are deleted within 90 days of being sent. Next one due ${fmtDate(photos.next_on, lang, { dateStyle: "medium" })}.`)
-            : t("ตอนนี้ไม่มีรูปที่เก็บไว้ รูปที่แขกส่งมาจะถูกลบภายใน 90 วัน", "No photos kept now. Photos guests send are deleted within 90 days.")}</p>
+            ? t(`รูปถูกลบภายใน 60 วันหลังแขกส่ง รูปถัดไปครบกำหนด ${fmtDate(photos.next_on, lang, { dateStyle: "medium" })}`, `Photos are deleted within 60 days of being sent. Next one due ${fmtDate(photos.next_on, lang, { dateStyle: "medium" })}.`)
+            : t("ตอนนี้ไม่มีรูปที่เก็บไว้ รูปที่แขกส่งมาจะถูกลบภายใน 60 วัน", "No photos kept now. Photos guests send are deleted within 60 days.")}</p>
           {!photos.auto && <p className="text-warn">{t("การลบอัตโนมัติยังไม่ได้เปิดในฐานข้อมูลนี้ เจ้าของต้องกดลบเองเมื่อครบกำหนด", "Automatic deletion is not switched on in this database. The owner must delete due photos by hand.")}</p>}
           {photos.overdue > 0 && <p className="text-bad">{t(`มีรูปเลยกำหนดลบ ${photos.overdue} รูป`, `${photos.overdue} photo(s) past the delete date`)}</p>}
           {prop.role === "owner" && (photos.overdue > 0 || (photos.next_on !== null && photos.next_on <= today)) && (

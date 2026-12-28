@@ -10138,6 +10138,8 @@ alter table public.properties
 --   4. Approving a check-in again updates the same people instead of adding them twice
 --   5. The passport's issuing country is what the passport says, never copied from the nationality
 -- Additive: no stored guest, booking, lease, bill or report is changed or deleted by running this file.
+-- The delete date of passport photos already kept moves from 90 to 60 days after they were sent (owner, 2026-12-29):
+-- encrypted backups live 30 days longer, so a photo is gone everywhere within the 90 days promised to guests.
 -- (From then on the daily job deletes passport photos whose delete date has come.)
 -- =====================================================================
 
@@ -10178,6 +10180,10 @@ begin
   end if;
   return n;
 end $$;
+
+-- photos already kept: same 60 days as new ones (the date only ever moves earlier)
+update public.secure_files set purge_after = (created_at at time zone 'Asia/Bangkok')::date + 60
+ where kind = 'id_photo' and purge_after > (created_at at time zone 'Asia/Bangkok')::date + 60;
 
 -- every property (called by the daily job; nobody signed in can call it)
 create or replace function private.purge_id_photos_all()
@@ -10525,7 +10531,7 @@ begin
       if ed > today then raise exception 'entry date cannot be in the future' using errcode = 'P0001'; end if;
       if until is not null and until < ed then raise exception 'permitted stay ends before entry' using errcode = 'P0001'; end if;
     end if;
-    fid := private.store_file(l.property_id, 'id_photo', g->>'photo_mime', g->>'photo_b64', today + 90);
+    fid := private.store_file(l.property_id, 'id_photo', g->>'photo_mime', g->>'photo_b64', today + 60);
     insert into public.checkin_submission_guests(property_id, submission_id, is_primary, first_name, middle_name, last_name,
       nationality, gender, birth_date, phone, id_kind, id_no_enc, id_last4, entry_date, visa_type, point_of_entry,
       arrival_card_no, stay_permitted_until, issuing_country, doc_file_id)
