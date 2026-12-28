@@ -195,11 +195,13 @@ end $$;
 do $$ begin
   perform test.ok((select count(*) from public.tm30_status where reservation_id='70000000-0000-0000-0000-000000000001') = 2,
     'TM.30 is tracked per person (foreign guest + guest with unknown nationality)');
-  perform test.ok((select status from public.tm30_status where guest_id='80000000-0000-0000-0000-000000000002') = 'waiting_info',
-    'unknown nationality -> waiting_info');
+  perform test.ok((select status from public.tm30_status where guest_id='80000000-0000-0000-0000-000000000002') = 'need_nationality',
+    'unknown nationality -> need_nationality (rule of 2026-12-21)');
   perform public.set_passport('80000000-0000-0000-0000-000000000001','TP1234567','JPN','Visa exempt','2027-01-09','Suvarnabhumi','TDAC-TEST',null);
   perform test.ok((select passport_last4 from public.guest_documents where guest_id='80000000-0000-0000-0000-000000000001') = '4567', 'passport stored encrypted, last 4 visible');
   perform test.ok(public.reveal_passport('80000000-0000-0000-0000-000000000001') = 'TP1234567', 'owner can decrypt passport (audited)');
+  perform test.ok((select status from public.tm30_status where guest_id='80000000-0000-0000-0000-000000000001') = 'waiting_info', 'passport and entry date alone are not enough (name, gender, birth date missing)');
+  update public.guests set first_name = 'Test', last_name = 'Guest', gender = 'F', birth_date = '1990-01-01' where id = '80000000-0000-0000-0000-000000000001';
   perform test.ok((select status from public.tm30_status where guest_id='80000000-0000-0000-0000-000000000001') = 'ready', 'complete data -> ready');
   update public.reservations set status='checked_in', actual_check_in_at = now() - interval '25 hours' where id='70000000-0000-0000-0000-000000000001';
   perform test.ok((select status from public.tm30_status where guest_id='80000000-0000-0000-0000-000000000001') = 'overdue', 'deadline = actual check-in + 24h -> overdue');
@@ -622,7 +624,7 @@ do $$ declare bk uuid; g uuid; l record; begin
     perform public.save_tm30_info(bk, g, jsonb_build_object('entry_date','2099-01-01'));
     perform test.ok(false, 'entry date in the future is rejected');
   exception when others then perform test.ok(true, 'entry date in the future is rejected'); end;
-  perform public.save_tm30_info(bk, g, jsonb_build_object('nationality','DEU','passport_no','c01x 2345 6','issuing_country','DEU',
+  perform public.save_tm30_info(bk, g, jsonb_build_object('first_name','Test','last_name','Foreign Guest','gender','M','birth_date','1985-05-05','nationality','DEU','passport_no','c01x 2345 6','issuing_country','DEU',
      'visa_type','Visa exempt','entry_date', (now() at time zone 'Asia/Bangkok')::date - 41,'point_of_entry','Suvarnabhumi','arrival_card_no','tdac-test-1'));
   select * into l from public.tm30_list('20000000-0000-0000-0000-00000000000a', '2000-01-01') where guest_id = g;
   perform test.ok(l.status = 'ready' and l.passport_last4 = '3456' and l.arrival_card_no = 'TDAC-TEST-1', 'complete info -> ready, passport cleaned and masked', l.status || ' ' || l.passport_last4);

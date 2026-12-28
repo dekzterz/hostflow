@@ -472,15 +472,15 @@ try {
   ok(await gp.inputValue("#g0_fn") === "", "nothing is filled before the guest presses Use");
   await gp.getByRole("button", { name: "Use these (editable)" }).click();
   ok(await gp.inputValue("#g0_fn") === "ANNA" && await gp.inputValue("#g0_mn") === "MARIA" && await gp.inputValue("#g0_ln") === "ERIKSSON"
-    && await gp.inputValue("#g0_id") === "L898902C3" && await gp.inputValue("#g0_bd") === "1974-08-12" && await gp.inputValue("#g0_gender") === "F",
-    "Use fills name, passport no., birth date and gender; the guest can still edit");
+    && await gp.inputValue("#g0_id") === "L898902C3" && await gp.inputValue("#g0_bd") === "1974-08-12" && await gp.inputValue("#g0_gender") === "F" && await gp.inputValue("#g0_iss") === "UTO",
+    "Use fills name, passport no., issuing country, birth date and gender; the guest can still edit");
   await shot("p2a-10a-passport-scan", gp);
   // the guest edits back to this test's own mock values
   await gp.selectOption("#g0_nat", "MMR"); await gp.fill("#g0_mn", "");
   await gp.fill("#g0_fn", "Mock"); await gp.fill("#g0_ln", "Tenant");
   await gp.selectOption("#g0_gender", "M");
   await gp.fill("#g0_bd", "1990-01-01");
-  await gp.fill("#g0_id", "MA1234567");
+  await gp.fill("#g0_id", "MA1234567"); await gp.fill("#g0_iss", "");
   await gp.fill("#g0_entry", plus(-10));
   // a Thai person in the same stay: no TM.30 fields, decided person by person
   await gp.getByRole("button", { name: "+ Add a guest" }).click();
@@ -502,7 +502,7 @@ try {
   await okUrl();
   const { data: ppl } = await sb.rpc("tm30_people", { p_property: propId, p_from: plus(-30) });
   const me = ppl.find((x) => x.stay_id === leaseId && x.first_name === "Mock");
-  ok(me && me.kind === "monthly" && me.passport_last4 === "4567", "approved tenant is on the TM.30 list without re-typing", JSON.stringify(me));
+  ok(me && me.kind === "monthly" && me.passport_last4 === "4567" && me.issuing_country === null, "approved tenant is on the TM.30 list without re-typing", JSON.stringify(me));
   ok(!ppl.some((x) => x.last_name === "ThaiRoommate"), "the Thai roommate gets no TM.30 item");
   await page.goto(BASE + `/tm30/export?g=${me?.guest_id}`);
   ok((await text()).includes("MA1234567"), "TM.30 copy page shows the full passport to the owner (logged)");
@@ -510,10 +510,12 @@ try {
   ok((logs ?? []).length >= 1, "opening the TM.30 copy page is written to the audit log");
   await page.goto(BASE + `/tm30/${leaseId}/${me?.guest_id}`);
   await page.fill("#reference", "TEST-TM30-001");
+  await page.setInputFiles("#evidence", { name: "tm30.png", mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
   await page.getByRole("button", { name: "บันทึกว่าแจ้งแล้ว" }).click();
   await okUrl();
   const { data: ppl2 } = await sb.rpc("tm30_people", { p_property: propId, p_from: plus(-30) });
-  ok(ppl2.find((x) => x.guest_id === me?.guest_id)?.status === "reported", "monthly tenant TM.30 marked reported with reference");
+  ok(ppl2.find((x) => x.guest_id === me?.guest_id)?.status === "reported", "monthly tenant TM.30 marked reported with reference and evidence");
   const { data: reuse } = await anon.rpc("checkin_open", { p_token: /checkin\/(.+)$/.exec(ciUrl)[1] });
   ok(reuse?.ok === true && !JSON.stringify(reuse).includes("Mock"), "check-in link shows no names", JSON.stringify(reuse).slice(0, 200));
 

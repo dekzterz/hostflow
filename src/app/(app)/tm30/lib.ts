@@ -11,6 +11,7 @@ export type Tm30Row = {
 export type Tm30Person = {
   kind: "daily" | "monthly"; stay_id: string; guest_id: string; full_name: string;
   first_name: string | null; middle_name: string | null; last_name: string | null; gender: string | null; birth_date: string | null;
+  no_last_name?: boolean; missing?: string[]; // details still needed before reporting (migration 0042)
   nationality: string | null; room: string | null; check_in: string; check_out: string | null;
   arrived_at: string | null; due_at: string | null; status: "need_nationality" | "waiting_info" | "ready" | "overdue" | "reported";
   passport_last4: string | null; issuing_country: string | null; visa_type: string | null; entry_date: string | null;
@@ -25,6 +26,19 @@ export const TM30_STATUS: Record<string, [string, string, string]> = {
   overdue: ["เลยกำหนด 24 ชม.", "Over 24 hours", "bg-bad-bg text-bad"],
   reported: ["แจ้งแล้ว", "Reported", "bg-soft text-mute"],
 };
+
+/** Names of the details the database says are missing (private.tm30_missing). */
+export const MISSING: Record<string, [string, string]> = {
+  first_name: ["ชื่อ", "First name"],
+  last_name: ["นามสกุล", "Last name"],
+  gender: ["เพศ", "Gender"],
+  birth_date: ["วันเกิด", "Birth date"],
+  nationality: ["สัญชาติ", "Nationality"],
+  passport_no: ["เลขพาสปอร์ต", "Passport no."],
+  entry_date: ["วันที่เดินทางเข้า", "Entry date"],
+};
+export const missingText = (keys: string[] | null | undefined, lang: "th" | "en") =>
+  (keys ?? []).map((k) => MISSING[k]?.[lang === "en" ? 1 : 0] ?? k).join(", ");
 
 export const dt = (v: string, lang: "th" | "en") =>
   new Date(v).toLocaleString(lang === "en" ? "en-GB" : "th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" });

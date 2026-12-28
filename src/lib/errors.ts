@@ -204,6 +204,8 @@ const EXACT: Record<string, Pair> = {
   "permitted stay ends before entry": ["วันที่อยู่ได้ถึงต้องอยู่หลังวันที่เดินทางเข้า", "Permitted-until must be after the entry date"],
   "reference number is required": ["กรุณาใส่เลขอ้างอิงจากระบบ ตม.", "Please enter the official reference number"],
   "reported time cannot be in the future": ["วันเวลาที่แจ้งต้องไม่เกินตอนนี้", "Reported time can't be in the future"],
+  "evidence file is required": ["กรุณาแนบภาพหน้าจอหรือ PDF ใบตอบรับจาก ตม. ก่อนบันทึกว่าแจ้งแล้ว", "Please attach the screenshot or PDF of the official confirmation first"],
+  "name is too long": ["ชื่อยาวเกินไป (ไม่เกิน 80 ตัวอักษรต่อช่อง)", "The name is too long (80 characters per box at most)"],
   "invalid evidence file": ["ไฟล์หลักฐานไม่ถูกต้อง", "Invalid evidence file"],
   evidence_invalid: ["ไฟล์หลักฐานต้องเป็นรูปหรือ PDF ขนาดไม่เกิน 3.5 MB", "Evidence must be an image or PDF up to 3.5 MB"],
   evidence_upload_failed: ["อัปโหลดไฟล์หลักฐานไม่สำเร็จ ยังไม่ได้บันทึก ลองใหม่อีกครั้ง", "Evidence upload failed; nothing was saved. Please try again."],

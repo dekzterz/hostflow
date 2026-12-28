@@ -63,6 +63,17 @@ await page.fill("#point_of_entry", "Suvarnabhumi"); await page.fill("#arrival_ca
 await page.getByRole("button", { name: "บันทึกข้อมูล" }).click();
 await page.waitForURL(/ok=1/);
 txt = await main();
+ok(txt.includes("รอข้อมูลแขก") && (await page.locator("[data-missing]").innerText()).includes("ยังขาด: ชื่อ, นามสกุล, เพศ, วันเกิด"), "passport alone is not Ready: the page names what is still missing");
+await shot("g1a-tm30-missing");
+await page.goto(BASE + "/tm30");
+ok((await main()).includes("ขาด: ชื่อ, นามสกุล, เพศ, วันเกิด"), "the list also says which details are missing");
+await page.goto(detailUrl);
+await page.fill("#first_name", "Mock"); await page.fill("#last_name", "Foreign Guest");
+await page.selectOption("#gender", "F"); await page.fill("#birth_date", "1990-02-03");
+await page.getByRole("button", { name: "บันทึกข้อมูล" }).click();
+await page.waitForURL(/ok=1/);
+await page.locator("[data-missing]").waitFor({ state: "detached" });
+txt = await main();
 ok(txt.includes("พร้อมแจ้ง") && txt.includes("•••••4567") && !txt.includes("X1234567"), "details saved; status Ready; passport masked");
 await page.getByRole("button", { name: "แสดง" }).click();
 await page.getByText("X1234567").waitFor();
@@ -82,6 +93,12 @@ await shot("g1-tm30-detail");
 
 // 4. Record the official result
 await page.fill("#reference", "TM30-TEST-0001");
+await page.getByRole("button", { name: "บันทึกว่าแจ้งแล้ว" }).click();
+ok(await page.locator("#evidence").evaluate((e) => !e.checkValidity()) && !(await main()).includes("✓ แจ้งแล้ว"), "without an evidence file the form does not go through");
+const guestId = detailUrl.split("/").pop();
+const { error: noEv } = await sb.rpc("confirm_tm30", { p_reservation: rid, p_guest: guestId, p_reference: "X", p_reported_at: new Date().toISOString(), p_evidence: null });
+const { error: fakeEv } = await sb.rpc("confirm_tm30", { p_reservation: rid, p_guest: guestId, p_reference: "X", p_reported_at: new Date().toISOString(), p_evidence: `${propId}/${rid}/not-there.png` });
+ok(noEv?.message === "evidence file is required" && fakeEv?.message === "invalid evidence file", "the database refuses no evidence and a file that is not in storage", `${noEv?.message} / ${fakeEv?.message}`);
 await page.setInputFiles("#evidence", { name: "tm30.png", mimeType: "image/png", buffer: PNG });
 await page.getByRole("button", { name: "บันทึกว่าแจ้งแล้ว" }).click();
 await page.waitForURL(/ok=1/, { timeout: 20000 });
@@ -90,7 +107,9 @@ ok(txt.includes("แจ้งแล้ว เลขอ้างอิง TM30-TE
 await page.goto(BASE + "/");
 ok(!(await main()).includes("ตม.30 ต้องแจ้ง"), "home reminder disappears after reporting");
 await page.goto(BASE + "/tm30");
-ok((await main()).includes("แจ้งแล้ว (14 วันล่าสุด)"), "reported guests move to the done list");
+txt = await main();
+ok(txt.includes("แจ้งแล้ว (14 วันล่าสุด)"), "reported guests move to the done list");
+ok(txt.includes("รูปพาสปอร์ตที่เก็บไว้ (0)") && !txt.includes("การลบอัตโนมัติยังไม่ได้เปิด"), "the page shows the photo deletion status and the daily job is on");
 await shot("g2-tm30-list");
 
 // 4b. Nationality person by person (2026-12-21 rule): Thai main booker + foreign co-guest + unknown co-guest

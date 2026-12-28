@@ -18,6 +18,7 @@ do $$ declare r uuid; g uuid; begin
   insert into public.reservation_guests(property_id,reservation_id,guest_id,is_primary) values ('20000000-0000-0000-0000-00000000000a',r,g,true);
   perform test.ok((select status from public.tm30_status where guest_id = g) = 'waiting_info', 'no passport yet -> waiting_info');
   perform public.set_passport(g,'TEST99887766','GBR','Visa exempt','2031-03-01','Suvarnabhumi',null,null);
+  update public.guests set first_name = 'Test', last_name = 'UAT Guest', gender = 'M', birth_date = '1990-01-01' where id = g;
   perform test.ok((select status from public.tm30_status where guest_id = g) = 'ready', 'passport + entry date without TDAC -> ready');
 end $$;
 

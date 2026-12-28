@@ -3,7 +3,7 @@ import { useState } from "react";
 import { findMrzLines, parseMrz, splitGiven, type MrzResult } from "@/lib/mrz";
 
 export type ScanFill = {
-  first_name: string; middle_name: string; last_name: string; nationality: string; gender: string; birth_date: string; id_no: string;
+  first_name: string; middle_name: string; last_name: string; nationality: string; gender: string; birth_date: string; id_no: string; issuing_country: string;
 };
 
 /** Load the photo into a canvas, keep the bottom part (where the MRZ is), grey + strong contrast, about 1600 px wide. */
@@ -82,6 +82,7 @@ export function PassportScan({ file, lang, onApply }: { file: File | null; lang:
             {row(t("ชื่อ", "Given names"), res.given, null)}
             {row(t("เลขพาสปอร์ต", "Passport no."), res.passport_no.value, res.passport_no.ok)}
             {row(t("สัญชาติ", "Nationality"), res.nationality.value, res.nationality.ok)}
+            {row(t("ประเทศที่ออก", "Issuing country"), res.issuing_country.value, res.issuing_country.ok)}
             {row(t("วันเกิด", "Date of birth"), res.birth_date.value, res.birth_date.ok)}
             {row(t("เพศ", "Gender"), res.gender.value, res.gender.ok)}
             {row(t("หมดอายุ", "Expires"), res.expiry_date.value, res.expiry_date.ok)}
@@ -91,7 +92,8 @@ export function PassportScan({ file, lang, onApply }: { file: File | null; lang:
             <button type="button" className="btn-primary" onClick={() => {
               const g = splitGiven(res.given);
               onApply({ first_name: g.first, middle_name: g.middle, last_name: res.surname, nationality: res.nationality.value,
-                gender: res.gender.value, birth_date: res.birth_date.ok ? res.birth_date.value : "", id_no: res.passport_no.value });
+                gender: res.gender.value, birth_date: res.birth_date.ok ? res.birth_date.value : "", id_no: res.passport_no.value,
+                issuing_country: res.issuing_country.ok ? res.issuing_country.value : "" });
               setRes(null);
             }}>{t("ใช้ข้อมูลนี้ (แก้ได้)", "Use these (editable)")}</button>
             <button type="button" className="btn" onClick={() => setRes(null)}>{t("ไม่ใช้", "Discard")}</button>

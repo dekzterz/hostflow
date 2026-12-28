@@ -7310,6 +7310,3374 @@ end $$;
 revoke all on function public.set_notification_state(uuid, text[], boolean, boolean) from public, anon;
 grant execute on function public.set_notification_state(uuid, text[], boolean, boolean) to authenticated;
 
+-- ===== 20261231000021_promptpay.sql =====
+-- =====================================================================
+-- HostFlow · Phase B: PromptPay QR on bills
+--   * the owner types the PromptPay number and the receiver name the bank shows,
+--     scans a 1-baht test QR with their own bank app, then confirms; only then do tenants see a QR
+--   * changing the number always removes the confirmation (no silent switch of where money goes)
+--   * a QR is only a way to pay: showing or scanning it never marks a bill as paid
+--   * the number may only be changed through these functions, and every change is in the audit log
+-- =====================================================================
+
+alter table public.properties
+  add column if not exists promptpay_id           text check (promptpay_id ~ '^([0-9]{10}|[0-9]{13}|[0-9]{15})$'),
+  add column if not exists promptpay_name         text check (char_length(promptpay_name) between 1 and 80),
+  add column if not exists promptpay_confirmed_at timestamptz,
+  add column if not exists promptpay_confirmed_by uuid;
+
+-- Direct updates of these columns are refused; only set_promptpay / confirm_promptpay may change them.
+create or replace function private.promptpay_guard()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if (new.promptpay_id, new.promptpay_name, new.promptpay_confirmed_at, new.promptpay_confirmed_by)
+     is distinct from (old.promptpay_id, old.promptpay_name, old.promptpay_confirmed_at, old.promptpay_confirmed_by)
+     and coalesce(current_setting('hostflow.promptpay', true), '') <> '1' then
+    raise exception 'use the PromptPay settings to change this' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists promptpay_guard on public.properties;
+create trigger promptpay_guard before update on public.properties for each row execute function private.promptpay_guard();
+
+-- Save (or clear with null) the number and name. Owner, or an admin with the settings permission.
+create or replace function public.set_promptpay(p_property uuid, p_id text, p_name text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v text := regexp_replace(coalesce(p_id, ''), '[^0-9]', '', 'g'); n text := nullif(btrim(coalesce(p_name, '')), ''); old record;
+begin
+  if not private.can(p_property, 'settings') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if v = '' then v := null; n := null;
+  elsif v !~ '^([0-9]{10}|[0-9]{13}|[0-9]{15})$' then raise exception 'invalid promptpay' using errcode = 'P0001';
+  elsif v ~ '^[0-9]{10}$' and v !~ '^0[689]' then raise exception 'invalid promptpay' using errcode = 'P0001';
+  elsif n is null or char_length(n) > 80 then raise exception 'please enter the receiver name' using errcode = 'P0001';
+  end if;
+  select promptpay_id, promptpay_name into old from public.properties where id = p_property for update;
+  perform set_config('hostflow.promptpay', '1', true);
+  update public.properties set promptpay_id = v, promptpay_name = n,
+    promptpay_confirmed_at = case when v is not distinct from old.promptpay_id and n is not distinct from old.promptpay_name then promptpay_confirmed_at end,
+    promptpay_confirmed_by = case when v is not distinct from old.promptpay_id and n is not distinct from old.promptpay_name then promptpay_confirmed_by end
+   where id = p_property;
+  perform set_config('hostflow.promptpay', '', true);
+  perform private.audit(p_property, 'promptpay_set', 'property', p_property::text,
+    jsonb_build_object('id_end', right(old.promptpay_id, 4), 'name', old.promptpay_name),
+    jsonb_build_object('id_end', right(v, 4), 'name', n));
+end $$;
+
+-- The owner confirms after scanning the test QR. p_id must match the saved number (so a change in between is caught).
+create or replace function public.confirm_promptpay(p_property uuid, p_id text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare cur text;
+begin
+  if not private.is_owner(p_property) then raise exception 'only the owner can confirm the PromptPay number' using errcode = '42501'; end if;
+  select promptpay_id into cur from public.properties where id = p_property for update;
+  if cur is null or cur <> regexp_replace(coalesce(p_id, ''), '[^0-9]', '', 'g') then
+    raise exception 'the PromptPay number changed, check it again' using errcode = 'P0001'; end if;
+  perform set_config('hostflow.promptpay', '1', true);
+  update public.properties set promptpay_confirmed_at = now(), promptpay_confirmed_by = auth.uid() where id = p_property;
+  perform set_config('hostflow.promptpay', '', true);
+  perform private.audit(p_property, 'promptpay_confirm', 'property', p_property::text, null, jsonb_build_object('id_end', right(cur, 4)));
+end $$;
+
+revoke all on function public.set_promptpay(uuid, text, text) from public, anon;
+revoke all on function public.confirm_promptpay(uuid, text) from public, anon;
+grant execute on function public.set_promptpay(uuid, text, text) to authenticated;
+grant execute on function public.confirm_promptpay(uuid, text) to authenticated;
+
+-- Tenant bill link: add the PromptPay number and name, only when the owner has confirmed them.
+create or replace function public.bill_open(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b public.bill_links; v jsonb;
+begin
+  select * into b from public.bill_links where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now();
+  if not found then return jsonb_build_object('ok', false); end if;
+  update public.bill_links set opened_at = coalesce(opened_at, now()) where id = b.id;
+  select jsonb_build_object('ok', true, 'property', p.name, 'room', rm.code, 'pay_to', p.pay_to, 'note', p.bill_note,
+    'promptpay', case when p.promptpay_confirmed_at is not null and p.promptpay_id is not null
+                      then jsonb_build_object('id', p.promptpay_id, 'name', p.promptpay_name) end,
+    'bills', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'number', i.invoice_no, 'period_month', i.period_month,
+                'issue_date', i.issue_date, 'due_date', i.due_date, 'status', i.status, 'total', i.total, 'paid', i.paid,
+                'balance', i.total - i.paid, 'lines', i.snapshot->'lines') order by i.period_month desc nulls last, i.issue_date desc)
+              from public.invoices i where i.lease_id = b.lease_id and i.status in ('issued','partial','paid')
+                and i.issue_date > private.today_at(b.property_id) - 370), '[]'::jsonb),
+    'slips', coalesce((select jsonb_agg(jsonb_build_object('amount', s.amount, 'transfer_date', s.transfer_date, 'status', s.status,
+                'reject_reason', s.reject_reason, 'submitted_at', s.submitted_at) order by s.submitted_at desc)
+              from public.payment_slips s where s.lease_id = b.lease_id and s.submitted_at > now() - interval '120 days'), '[]'::jsonb))
+    into v
+    from public.leases l join public.properties p on p.id = l.property_id join public.rooms rm on rm.id = l.room_id
+   where l.id = b.lease_id;
+  return v;
+end $$;
+
+-- ===== 20270101000022_tm30_nationality.sql =====
+-- =====================================================================
+-- HostFlow · TM.30 by nationality, person by person (2026-12-21)
+--   Rule: TM.30 is decided for each person from that person's own nationality,
+--   never from the main booker. Same rule for Airbnb, direct bookings and
+--   monthly tenants.
+--     THA            -> no TM.30 item, no TM.30 alert
+--     other ISO-3    -> TM.30 item with the 24-hour deadline (unchanged)
+--     not known yet  -> NEW status 'need_nationality': listed separately so the
+--                       owner confirms the nationality. It is not counted as a
+--                       TM.30 report or as overdue, and HostFlow never guesses it.
+--   Adds set_guest_nationality() so the owner can confirm many people at once.
+-- Nothing here changes or deletes stored guests, bills or reports.
+-- =====================================================================
+
+create or replace view public.tm30_status with (security_invoker = true) as
+select g.property_id, rg.reservation_id, g.id as guest_id, t.id as report_id,
+       r.actual_check_in_at,
+       (r.actual_check_in_at + interval '24 hours') as due_at,
+       case
+         when t.confirmed_at is not null then 'reported'
+         when g.nationality is null then 'need_nationality'
+         when r.actual_check_in_at is not null and now() > r.actual_check_in_at + interval '24 hours' then 'overdue'
+         when d.passport_last4 is null or d.entry_date is null then 'waiting_info'
+         else 'ready'
+       end as status,
+       null::uuid as lease_id
+from public.reservation_guests rg
+join public.guests g on g.id = rg.guest_id
+join public.reservations r on r.id = rg.reservation_id
+left join public.guest_documents d on d.guest_id = g.id and d.doc_type = 'passport'
+left join public.tm30_reports t on t.reservation_id = rg.reservation_id and t.guest_id = g.id
+where r.status not in ('cancelled','no_show')
+  and (g.nationality is null or g.nationality <> 'THA')
+union all
+select g.property_id, null::uuid, g.id, t.id, l.moved_in_at, (l.moved_in_at + interval '24 hours'),
+       case
+         when t.confirmed_at is not null then 'reported'
+         when g.nationality is null then 'need_nationality'
+         when l.moved_in_at is not null and now() > l.moved_in_at + interval '24 hours' then 'overdue'
+         when d.passport_last4 is null or d.entry_date is null then 'waiting_info'
+         else 'ready'
+       end,
+       l.id
+from public.lease_occupants o
+join public.guests g on g.id = o.guest_id
+join public.leases l on l.id = o.lease_id
+left join public.guest_documents d on d.guest_id = g.id and d.doc_type = 'passport'
+left join public.tm30_reports t on t.lease_id = l.id and t.guest_id = g.id
+where l.status in ('active','notice')
+  and (g.nationality is null or g.nationality <> 'THA');
+
+-- Confirm the nationality of one or more people of this property (e.g. tick 10 tenants -> "Thai").
+-- Needs 'guests' or 'tm30'. Every person must belong to the property. Audited per person.
+create or replace function public.set_guest_nationality(p_property uuid, p_guests uuid[], p_nationality text)
+returns int language plpgsql security definer set search_path = '' as $$
+declare nat text := upper(btrim(coalesce(p_nationality, ''))); n int := 0; g record;
+begin
+  if not (private.can(p_property, 'guests') or private.can(p_property, 'tm30')) then
+    raise exception 'forbidden' using errcode = '42501'; end if;
+  if nat !~ '^[A-Z]{3}$' then raise exception 'nationality_invalid' using errcode = 'P0001'; end if;
+  if p_guests is null or cardinality(p_guests) = 0 or cardinality(p_guests) > 200 then
+    raise exception 'please choose at least one person' using errcode = 'P0001'; end if;
+  if exists (select 1 from unnest(p_guests) x(id) where not exists
+              (select 1 from public.guests gu where gu.id = x.id and gu.property_id = p_property)) then
+    raise exception 'guest not found' using errcode = 'P0002'; end if;
+  for g in select id, nationality from public.guests where property_id = p_property and id = any(p_guests) loop
+    if g.nationality is distinct from nat then
+      update public.guests set nationality = nat where id = g.id;
+      perform private.audit(p_property, 'set_guest_nationality', 'guests', g.id::text,
+        jsonb_build_object('nationality', g.nationality), jsonb_build_object('nationality', nat));
+      n := n + 1;
+    end if;
+  end loop;
+  return n;
+end $$;
+
+revoke all on function public.set_guest_nationality(uuid, uuid[], text) from public, anon;
+grant execute on function public.set_guest_nationality(uuid, uuid[], text) to authenticated;
+
+-- ===== 20270102000023_phase_c.sql =====
+-- =====================================================================
+-- HostFlow · Phase C · daily building work + tenant page (2026-12-21)
+--   * Repairs (photo, status, cost -> expense in category 'repair')
+--   * Parcels (log, tenant sees "waiting", mark picked up)
+--   * Announcements (shown on the tenant page while active)
+--   * Tenant page: opened only with the tenant's private bill link (the token is the proof of who they are)
+--   * Room door QR: a public code per room. It shows ONLY the property name and room number and lets
+--     anyone report a repair (rate limited). No name, amount, contract or code is ever shown from it.
+-- Costs: 0 baht (the owner prints the QR stickers).
+-- Nothing here changes bills, money rules or existing data.
+-- =====================================================================
+
+-- 1. Private photo kind for repairs ------------------------------------
+alter table public.secure_files drop constraint if exists secure_files_kind_check;
+alter table public.secure_files add constraint secure_files_kind_check
+  check (kind in ('slip','id_photo','contract','meter_photo','brand_image','repair_photo'));
+
+create or replace function public.file_get(p_file uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare f record; ok boolean;
+begin
+  select * into f from public.secure_files where id = p_file;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  ok := case f.kind when 'slip' then private.can(f.property_id, 'finance_view')
+                    when 'contract' then private.can(f.property_id, 'contracts')
+                    when 'meter_photo' then private.is_member(f.property_id)
+                    when 'brand_image' then private.is_member(f.property_id)
+                    when 'repair_photo' then private.is_member(f.property_id)
+                    else private.can(f.property_id, 'tm30') end;
+  if not ok then raise exception 'forbidden' using errcode = '42501'; end if;
+  if f.kind <> 'brand_image' then
+    perform private.audit(f.property_id, 'read_file', 'secure_files', f.id::text, null, jsonb_build_object('kind', f.kind));
+  end if;
+  return jsonb_build_object('mime', f.mime, 'kind', f.kind,
+                            'data', encode(extensions.pgp_sym_decrypt_bytea(f.data_enc, private.data_key()), 'base64'));
+end $$;
+
+-- 2. Tables ------------------------------------------------------------
+create table public.maintenance_requests (
+  id             uuid primary key default gen_random_uuid(),
+  property_id    uuid not null references public.properties(id) on delete cascade,
+  room_id        uuid,
+  lease_id       uuid,
+  source         text not null check (source in ('staff','tenant','door')),
+  title          text not null check (length(btrim(title)) between 1 and 120),
+  detail         text check (detail is null or length(detail) <= 1000),
+  status         text not null default 'new' check (status in ('new','in_progress','done','cancelled')),
+  photo_file_id  uuid,
+  cost           numeric(12,2) check (cost is null or cost > 0),
+  expense_txn_id uuid,
+  staff_note     text check (staff_note is null or length(staff_note) <= 500),
+  created_by     uuid default auth.uid(),
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  resolved_at    timestamptz,
+  foreign key (property_id, room_id) references public.rooms(property_id, id),
+  foreign key (property_id, lease_id) references public.leases(property_id, id),
+  foreign key (property_id, photo_file_id) references public.secure_files(property_id, id)
+);
+create index on public.maintenance_requests (property_id, status, created_at desc);
+
+create table public.parcels (
+  id           uuid primary key default gen_random_uuid(),
+  property_id  uuid not null references public.properties(id) on delete cascade,
+  room_id      uuid not null,
+  lease_id     uuid,
+  carrier      text check (carrier is null or length(carrier) <= 60),
+  note         text check (note is null or length(note) <= 200),
+  arrived_at   timestamptz not null default now(),
+  picked_up_at timestamptz,
+  created_by   uuid default auth.uid(),
+  foreign key (property_id, room_id) references public.rooms(property_id, id),
+  foreign key (property_id, lease_id) references public.leases(property_id, id)
+);
+create index on public.parcels (property_id, picked_up_at, arrived_at desc);
+
+create table public.announcements (
+  id          uuid primary key default gen_random_uuid(),
+  property_id uuid not null references public.properties(id) on delete cascade,
+  title       text not null check (length(btrim(title)) between 1 and 120),
+  body        text not null check (length(btrim(body)) between 1 and 2000),
+  starts_on   date not null,
+  ends_on     date,
+  published   boolean not null default true,
+  created_by  uuid default auth.uid(),
+  created_at  timestamptz not null default now(),
+  check (ends_on is null or ends_on >= starts_on)
+);
+create index on public.announcements (property_id, published, starts_on desc);
+
+alter table public.rooms add column if not exists door_code text;
+create unique index if not exists rooms_door_code_key on public.rooms (door_code) where door_code is not null;
+
+-- RLS: read through policies, write only through the functions below
+alter table public.maintenance_requests enable row level security;
+alter table public.maintenance_requests force row level security;
+alter table public.parcels enable row level security;
+alter table public.parcels force row level security;
+alter table public.announcements enable row level security;
+alter table public.announcements force row level security;
+create policy mr_read on public.maintenance_requests for select to authenticated using (private.is_member(property_id));
+create policy parcels_read on public.parcels for select to authenticated using (private.is_member(property_id));
+create policy ann_read on public.announcements for select to authenticated using (private.is_member(property_id));
+revoke insert, update, delete on public.maintenance_requests, public.parcels, public.announcements from authenticated, anon;
+revoke all on public.maintenance_requests, public.parcels, public.announcements from anon;
+grant select on public.maintenance_requests, public.parcels, public.announcements to authenticated;
+
+create trigger audit_maintenance_requests after insert or update or delete on public.maintenance_requests
+  for each row execute function private.audit_row();
+create trigger audit_parcels after insert or update or delete on public.parcels
+  for each row execute function private.audit_row();
+create trigger audit_announcements after insert or update or delete on public.announcements
+  for each row execute function private.audit_row();
+
+-- helper: the lease living in a room now (active / notice)
+create or replace function private.current_lease(p_room uuid)
+returns uuid language sql stable security definer set search_path = '' as $$
+  select id from public.leases where room_id = p_room and status in ('active','notice') order by start_date desc limit 1
+$$;
+
+-- 3. Staff: repairs ------------------------------------------------------
+-- p: {room_id?, title, detail?, photo_b64?, photo_mime?}
+create or replace function public.repair_create(p_property uuid, p jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare rid uuid := private.try_uuid(nullif(p->>'room_id','')); fid uuid; mid uuid;
+begin
+  if not private.is_member(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if rid is not null and not exists (select 1 from public.rooms where id = rid and property_id = p_property) then
+    raise exception 'room not found' using errcode = 'P0002'; end if;
+  if length(btrim(coalesce(p->>'title',''))) = 0 then raise exception 'please describe the problem' using errcode = 'P0001'; end if;
+  fid := private.store_file(p_property, 'repair_photo', p->>'photo_mime', p->>'photo_b64', null);
+  insert into public.maintenance_requests(property_id, room_id, lease_id, source, title, detail, photo_file_id)
+  values (p_property, rid, case when rid is not null then private.current_lease(rid) end, 'staff',
+          left(btrim(p->>'title'), 120), nullif(left(btrim(p->>'detail'), 1000), ''), fid)
+  returning id into mid;
+  return mid;
+end $$;
+
+-- p: {status?, staff_note?}
+create or replace function public.repair_update(p_id uuid, p jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare m record; st text := nullif(p->>'status','');
+begin
+  select * into m from public.maintenance_requests where id = p_id for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_member(m.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if st is not null and st not in ('new','in_progress','done','cancelled') then raise exception 'invalid status' using errcode = 'P0001'; end if;
+  update public.maintenance_requests set
+    status = coalesce(st, status),
+    staff_note = case when p ? 'staff_note' then nullif(left(btrim(p->>'staff_note'), 500), '') else staff_note end,
+    resolved_at = case when coalesce(st, status) in ('done','cancelled') then coalesce(resolved_at, now()) else null end,
+    updated_at = now()
+  where id = m.id;
+end $$;
+
+-- Record the repair cost as an expense (category 'repair', same room). Once per request unless that expense was voided.
+create or replace function public.repair_cost(p_id uuid, p_amount numeric, p_date date)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare m record; tid uuid;
+begin
+  select * into m from public.maintenance_requests where id = p_id for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(m.property_id, 'finance_edit') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if m.expense_txn_id is not null and exists (select 1 from public.transactions where id = m.expense_txn_id and voided_at is null) then
+    raise exception 'repair cost already recorded' using errcode = 'P0001'; end if;
+  tid := public.record_expense(m.property_id, jsonb_build_object('category', 'repair', 'amount', p_amount, 'occurred_on', p_date,
+           'note', left('งานซ่อม: ' || m.title, 200), 'idempotency_key', gen_random_uuid(), 'room_id', m.room_id));
+  update public.maintenance_requests set cost = p_amount, expense_txn_id = tid, updated_at = now() where id = m.id;
+  return tid;
+end $$;
+
+-- 4. Staff: parcels ------------------------------------------------------
+create or replace function public.parcel_add(p_property uuid, p jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare rid uuid := private.try_uuid(p->>'room_id'); pid uuid;
+begin
+  if not private.is_member(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if rid is null or not exists (select 1 from public.rooms where id = rid and property_id = p_property) then
+    raise exception 'room not found' using errcode = 'P0002'; end if;
+  insert into public.parcels(property_id, room_id, lease_id, carrier, note)
+  values (p_property, rid, private.current_lease(rid), nullif(left(btrim(p->>'carrier'), 60), ''), nullif(left(btrim(p->>'note'), 200), ''))
+  returning id into pid;
+  return pid;
+end $$;
+
+create or replace function public.parcel_pickup(p_id uuid, p_undo boolean default false)
+returns void language plpgsql security definer set search_path = '' as $$
+declare x record;
+begin
+  select * into x from public.parcels where id = p_id for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_member(x.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  update public.parcels set picked_up_at = case when p_undo then null else coalesce(picked_up_at, now()) end where id = x.id;
+end $$;
+
+-- 5. Staff: announcements (settings permission) -------------------------
+-- p: {id?, title, body, starts_on, ends_on?, published}
+create or replace function public.announcement_save(p_property uuid, p jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare aid uuid := private.try_uuid(nullif(p->>'id','')); s date; e date;
+begin
+  if not private.can(p_property, 'settings') then raise exception 'forbidden' using errcode = '42501'; end if;
+  begin s := coalesce(nullif(p->>'starts_on','')::date, private.today_at(p_property)); e := nullif(p->>'ends_on','')::date;
+  exception when others then raise exception 'invalid date' using errcode = 'P0001'; end;
+  if e is not null and e < s then raise exception 'end date is before start date' using errcode = 'P0001'; end if;
+  if length(btrim(coalesce(p->>'title',''))) = 0 or length(btrim(coalesce(p->>'body',''))) = 0 then
+    raise exception 'title and message are required' using errcode = 'P0001'; end if;
+  if aid is null then
+    insert into public.announcements(property_id, title, body, starts_on, ends_on, published)
+    values (p_property, left(btrim(p->>'title'), 120), left(btrim(p->>'body'), 2000), s, e, coalesce((p->>'published')::boolean, true))
+    returning id into aid;
+  else
+    update public.announcements set title = left(btrim(p->>'title'), 120), body = left(btrim(p->>'body'), 2000), starts_on = s, ends_on = e,
+      published = coalesce((p->>'published')::boolean, published)
+    where id = aid and property_id = p_property;
+    if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  end if;
+  return aid;
+end $$;
+
+-- 6. Door QR codes -------------------------------------------------------
+-- Give every monthly room a door code (keeps existing ones). p_room + p_rotate: make a new code for one room
+-- (the old sticker stops working at once).
+create or replace function public.door_codes(p_property uuid, p_room uuid default null, p_rotate boolean default false)
+returns int language plpgsql security definer set search_path = '' as $$
+declare r record; n int := 0;
+begin
+  if not private.can(p_property, 'settings') then raise exception 'forbidden' using errcode = '42501'; end if;
+  for r in select id, door_code from public.rooms where property_id = p_property
+             and (p_room is null or id = p_room) and rental_mode in ('monthly','flex') and status <> 'inactive' loop
+    if r.door_code is null or (p_rotate and p_room is not null) then
+      update public.rooms set door_code = upper(encode(extensions.gen_random_bytes(6), 'hex')) where id = r.id;
+      n := n + 1;
+    end if;
+  end loop;
+  perform private.audit(p_property, 'door_codes', 'rooms', coalesce(p_room::text, 'all'), null, jsonb_build_object('changed', n, 'rotate', p_rotate));
+  return n;
+end $$;
+
+-- Public (anon). Shows ONLY the property name and the room number.
+create or replace function public.door_open(p_code text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v jsonb;
+begin
+  if coalesce(p_code, '') !~ '^[0-9A-F]{12}$' then return jsonb_build_object('ok', false); end if;
+  select jsonb_build_object('ok', true, 'property', p.name, 'room', r.code) into v
+    from public.rooms r join public.properties p on p.id = r.property_id where r.door_code = p_code;
+  return coalesce(v, jsonb_build_object('ok', false));
+end $$;
+
+-- Public (anon) repair report from the door QR. Not verified, so it is marked 'door' and rate limited.
+-- p: {title, detail?}
+create or replace function public.door_repair(p_code text, p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r record;
+begin
+  if coalesce(p_code, '') !~ '^[0-9A-F]{12}$' then return jsonb_build_object('ok', false); end if;
+  select * into r from public.rooms where door_code = p_code for update;
+  if not found then return jsonb_build_object('ok', false); end if;
+  if length(btrim(coalesce(p->>'title',''))) = 0 then raise exception 'please describe the problem' using errcode = 'P0001'; end if;
+  if (select count(*) from public.maintenance_requests where room_id = r.id and source = 'door' and created_at > now() - interval '24 hours') >= 3
+     or (select count(*) from public.maintenance_requests where property_id = r.property_id and source = 'door' and created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'too many reports, please try later' using errcode = 'P0001'; end if;
+  insert into public.maintenance_requests(property_id, room_id, source, title, detail, created_by)
+  values (r.property_id, r.id, 'door', left(btrim(p->>'title'), 120), nullif(left(btrim(p->>'detail'), 1000), ''), null);
+  perform private.notify(r.property_id, 'settings', 'repair_reported', jsonb_build_object('room', r.code, 'source', 'door'));
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 7. Tenant page (the private bill link token) ---------------------------
+create or replace function public.portal_open(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b public.bill_links; v jsonb; today date;
+begin
+  select * into b from public.bill_links where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now();
+  if not found then return jsonb_build_object('ok', false); end if;
+  today := private.today_at(b.property_id);
+  select jsonb_build_object('ok', true,
+    'contract', jsonb_build_object('start_date', l.start_date, 'end_date', l.end_date, 'move_out_date', l.move_out_date,
+                  'monthly_rent', l.monthly_rent, 'deposit', l.deposit_amount, 'due_day', l.due_day, 'status', l.status),
+    'announcements', coalesce((select jsonb_agg(jsonb_build_object('title', a.title, 'body', a.body, 'starts_on', a.starts_on) order by a.starts_on desc)
+                  from public.announcements a where a.property_id = b.property_id and a.published
+                    and a.starts_on <= today and (a.ends_on is null or a.ends_on >= today)), '[]'::jsonb),
+    'parcels', coalesce((select jsonb_agg(jsonb_build_object('arrived_at', x.arrived_at, 'carrier', x.carrier) order by x.arrived_at desc)
+                  from public.parcels x where x.room_id = l.room_id and x.picked_up_at is null
+                    and (x.lease_id is null or x.lease_id = l.id) and x.arrived_at > now() - interval '60 days'), '[]'::jsonb),
+    'repairs', coalesce((select jsonb_agg(jsonb_build_object('title', m.title, 'status', m.status, 'created_at', m.created_at) order by m.created_at desc)
+                  from public.maintenance_requests m where m.lease_id = l.id and m.created_at > now() - interval '180 days'), '[]'::jsonb))
+    into v from public.leases l where l.id = b.lease_id;
+  return v;
+end $$;
+
+-- p: {title, detail?, photo_b64?, photo_mime?}
+create or replace function public.portal_repair(p_token text, p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b public.bill_links; l record; fid uuid;
+begin
+  select * into b from public.bill_links where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now()
+  for update;
+  if not found then return jsonb_build_object('ok', false); end if;
+  select * into l from public.leases where id = b.lease_id;
+  if length(btrim(coalesce(p->>'title',''))) = 0 then raise exception 'please describe the problem' using errcode = 'P0001'; end if;
+  if (select count(*) from public.maintenance_requests where lease_id = l.id and status in ('new','in_progress')) >= 5 then
+    raise exception 'too many open repair requests' using errcode = 'P0001'; end if;
+  fid := private.store_file(b.property_id, 'repair_photo', p->>'photo_mime', p->>'photo_b64', null);
+  insert into public.maintenance_requests(property_id, room_id, lease_id, source, title, detail, photo_file_id, created_by)
+  values (b.property_id, l.room_id, l.id, 'tenant', left(btrim(p->>'title'), 120), nullif(left(btrim(p->>'detail'), 1000), ''), fid, null);
+  perform private.notify(b.property_id, 'settings', 'repair_reported', jsonb_build_object('source', 'tenant'));
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 8. Grants --------------------------------------------------------------
+revoke all on function private.current_lease(uuid) from public, anon, authenticated;
+revoke all on function public.repair_create(uuid, jsonb), public.repair_update(uuid, jsonb), public.repair_cost(uuid, numeric, date),
+  public.parcel_add(uuid, jsonb), public.parcel_pickup(uuid, boolean), public.announcement_save(uuid, jsonb),
+  public.door_codes(uuid, uuid, boolean), public.door_open(text), public.door_repair(text, jsonb),
+  public.portal_open(text), public.portal_repair(text, jsonb) from public;
+grant execute on function public.repair_create(uuid, jsonb), public.repair_update(uuid, jsonb), public.repair_cost(uuid, numeric, date),
+  public.parcel_add(uuid, jsonb), public.parcel_pickup(uuid, boolean), public.announcement_save(uuid, jsonb),
+  public.door_codes(uuid, uuid, boolean) to authenticated;
+grant execute on function public.door_open(text), public.door_repair(text, jsonb), public.portal_open(text), public.portal_repair(text, jsonb)
+  to anon, authenticated;
+
+-- ===== 20270103000024_line.sql =====
+-- =====================================================================
+-- HostFlow · LINE: send bills and reminders to monthly tenants (2026-12-21)
+--   * A tenant links their LINE from their own private bill page: they get a one-time code (30 min)
+--     and send it to the property's LINE Official Account. The webhook (signature checked) claims it.
+--   * Staff with finance_edit queue a bill / reminder; the server pushes it and records the result.
+--   * Never twice the same kind for the same bill on the same day. Every send is logged.
+--   * The app only really sends when it runs in production with LINE sending switched on;
+--     otherwise each send is recorded as 'simulated' (no message leaves).
+-- Costs: LINE OA free plan (300 pushed messages a month). Nothing here changes bills or money.
+-- =====================================================================
+
+create table public.line_contacts (
+  id           uuid primary key default gen_random_uuid(),
+  property_id  uuid not null references public.properties(id) on delete cascade,
+  lease_id     uuid not null,
+  line_user_id text not null check (line_user_id ~ '^U[0-9a-f]{32}$'),
+  linked_at    timestamptz not null default now(),
+  unlinked_at  timestamptz,
+  unlink_reason text,
+  foreign key (property_id, lease_id) references public.leases(property_id, id) on delete cascade
+);
+create unique index line_contacts_one_live on public.line_contacts (lease_id) where unlinked_at is null;
+create index on public.line_contacts (line_user_id) where unlinked_at is null;
+
+create table public.line_link_codes (
+  id          uuid primary key default gen_random_uuid(),
+  property_id uuid not null references public.properties(id) on delete cascade,
+  lease_id    uuid not null,
+  code_hash   bytea not null unique,
+  expires_at  timestamptz not null,
+  used_at     timestamptz,
+  created_at  timestamptz not null default now(),
+  foreign key (property_id, lease_id) references public.leases(property_id, id) on delete cascade
+);
+
+create table public.line_messages (
+  id          uuid primary key default gen_random_uuid(),
+  property_id uuid not null references public.properties(id) on delete cascade,
+  lease_id    uuid not null,
+  invoice_id  uuid not null,
+  kind        text not null check (kind in ('bill','reminder')),
+  sent_on     date not null,
+  status      text not null default 'pending' check (status in ('pending','sent','simulated','failed')),
+  error       text check (error is null or length(error) <= 300),
+  created_by  uuid default auth.uid(),
+  created_at  timestamptz not null default now(),
+  finished_at timestamptz,
+  foreign key (property_id, lease_id) references public.leases(property_id, id) on delete cascade,
+  foreign key (property_id, invoice_id) references public.invoices(property_id, id)
+);
+-- the same bill never gets the same kind of message twice on one day (a failed try can be repeated)
+create unique index line_messages_once_a_day on public.line_messages (invoice_id, kind, sent_on) where status <> 'failed';
+
+alter table public.line_contacts enable row level security;   alter table public.line_contacts force row level security;
+alter table public.line_link_codes enable row level security; alter table public.line_link_codes force row level security;
+alter table public.line_messages enable row level security;   alter table public.line_messages force row level security;
+create policy line_contacts_read on public.line_contacts for select to authenticated using (private.can(property_id, 'finance_view'));
+create policy line_messages_read on public.line_messages for select to authenticated using (private.can(property_id, 'finance_view'));
+revoke all on public.line_contacts, public.line_link_codes, public.line_messages from anon, authenticated;
+grant select on public.line_contacts, public.line_messages to authenticated;
+
+create trigger audit_line_contacts after insert or update or delete on public.line_contacts for each row execute function private.audit_row();
+
+-- Tenant (anon, with their private bill token): get a one-time code to send to the LINE OA.
+create or replace function public.line_link_code(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b public.bill_links; code text;
+begin
+  select * into b from public.bill_links where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now();
+  if not found then return jsonb_build_object('ok', false); end if;
+  if (select count(*) from public.line_link_codes where lease_id = b.lease_id and created_at > now() - interval '1 hour') >= 5 then
+    raise exception 'too many codes, please try later' using errcode = 'P0001'; end if;
+  code := 'HF-' || upper(substr(encode(extensions.gen_random_bytes(8), 'hex'), 1, 8));
+  insert into public.line_link_codes(property_id, lease_id, code_hash, expires_at)
+  values (b.property_id, b.lease_id, private.token_hash(code), now() + interval '30 minutes');
+  return jsonb_build_object('ok', true, 'code', code);
+end $$;
+
+-- Tenant (anon): is this lease linked to LINE?
+create or replace function public.line_status(p_token text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare b public.bill_links;
+begin
+  select * into b from public.bill_links where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now();
+  if not found then return jsonb_build_object('ok', false); end if;
+  return jsonb_build_object('ok', true, 'linked', exists (select 1 from public.line_contacts where lease_id = b.lease_id and unlinked_at is null));
+end $$;
+
+-- Webhook (server, after checking LINE's signature): claim a code for a LINE user. Returns the room only.
+create or replace function public.line_link_claim(p_code text, p_user text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare c record; room text;
+begin
+  if coalesce(p_code, '') !~ '^HF-[0-9A-F]{8}$' or coalesce(p_user, '') !~ '^U[0-9a-f]{32}$' then return jsonb_build_object('ok', false); end if;
+  select * into c from public.line_link_codes where code_hash = private.token_hash(p_code) for update;
+  if not found or c.used_at is not null or c.expires_at < now() then return jsonb_build_object('ok', false); end if;
+  update public.line_link_codes set used_at = now() where id = c.id;
+  update public.line_contacts set unlinked_at = now(), unlink_reason = 'relinked' where lease_id = c.lease_id and unlinked_at is null;
+  insert into public.line_contacts(property_id, lease_id, line_user_id) values (c.property_id, c.lease_id, p_user);
+  select r.code into room from public.leases l join public.rooms r on r.id = l.room_id where l.id = c.lease_id;
+  perform private.notify(c.property_id, 'finance_view', 'line_linked', jsonb_build_object('room', room));
+  return jsonb_build_object('ok', true, 'room', room);
+end $$;
+
+-- Webhook: the user blocked / removed the OA. Stop sending to them.
+create or replace function public.line_unfollow(p_user text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if coalesce(p_user, '') !~ '^U[0-9a-f]{32}$' then return; end if;
+  update public.line_contacts set unlinked_at = now(), unlink_reason = 'unfollowed' where line_user_id = p_user and unlinked_at is null;
+end $$;
+
+-- Staff: unlink a tenant's LINE.
+create or replace function public.line_unlink(p_lease uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare l record;
+begin
+  select * into l from public.leases where id = p_lease;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(l.property_id, 'finance_edit') then raise exception 'forbidden' using errcode = '42501'; end if;
+  update public.line_contacts set unlinked_at = now(), unlink_reason = 'staff' where lease_id = l.id and unlinked_at is null;
+end $$;
+
+-- Staff: reserve one send. Returns what the message needs, or why it can't be sent.
+create or replace function public.line_queue(p_invoice uuid, p_kind text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare i record; c record; mid uuid; today date; bal numeric; room text;
+begin
+  if p_kind not in ('bill','reminder') then raise exception 'invalid kind' using errcode = 'P0001'; end if;
+  select * into i from public.invoices where id = p_invoice;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(i.property_id, 'finance_edit') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if i.kind <> 'monthly' or i.lease_id is null or i.status not in ('issued','partial') then return jsonb_build_object('ok', false, 'why', 'not_open'); end if;
+  bal := round(i.total - i.paid, 2);
+  if bal <= 0 then return jsonb_build_object('ok', false, 'why', 'paid'); end if;
+  select * into c from public.line_contacts where lease_id = i.lease_id and unlinked_at is null;
+  if not found then return jsonb_build_object('ok', false, 'why', 'not_linked'); end if;
+  today := private.today_at(i.property_id);
+  begin
+    insert into public.line_messages(property_id, lease_id, invoice_id, kind, sent_on) values (i.property_id, i.lease_id, i.id, p_kind, today)
+    returning id into mid;
+  exception when unique_violation then return jsonb_build_object('ok', false, 'why', 'already_today'); end;
+  select r.code into room from public.leases l join public.rooms r on r.id = l.room_id where l.id = i.lease_id;
+  return jsonb_build_object('ok', true, 'message_id', mid, 'to', c.line_user_id, 'lease_id', i.lease_id, 'room', room,
+    'invoice_no', i.invoice_no, 'period_month', i.period_month, 'due_date', i.due_date, 'balance', bal,
+    'property', (select name from public.properties where id = i.property_id));
+end $$;
+
+-- Staff: record how the send went.
+create or replace function public.line_done(p_message uuid, p_status text, p_error text default null)
+returns void language plpgsql security definer set search_path = '' as $$
+declare m record;
+begin
+  if p_status not in ('sent','simulated','failed') then raise exception 'invalid status' using errcode = 'P0001'; end if;
+  select * into m from public.line_messages where id = p_message for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(m.property_id, 'finance_edit') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if m.status <> 'pending' then raise exception 'already finished' using errcode = 'P0001'; end if;
+  update public.line_messages set status = p_status, error = left(p_error, 300), finished_at = now() where id = m.id;
+  perform private.audit(m.property_id, 'line_' || m.kind, 'invoices', m.invoice_id::text, null, jsonb_build_object('status', p_status));
+end $$;
+
+revoke all on function public.line_link_code(text), public.line_status(text), public.line_link_claim(text, text), public.line_unfollow(text),
+  public.line_unlink(uuid), public.line_queue(uuid, text), public.line_done(uuid, text, text) from public;
+grant execute on function public.line_link_code(text), public.line_status(text), public.line_link_claim(text, text), public.line_unfollow(text) to anon, authenticated;
+grant execute on function public.line_unlink(uuid), public.line_queue(uuid, text), public.line_done(uuid, text, text) to authenticated;
+
+-- ===== 20270104000025_single_property.sql =====
+-- Single-property mode: this installation serves Ban Rim Nam Apartment only.
+-- The multi-property tables (organizations, properties, memberships) stay as they are for the SaaS later;
+-- this migration only closes "create a new property" and adds a members-by-approval flow.
+-- No existing row is changed or deleted.
+
+-- 1. One-row settings table ----------------------------------------------------------------
+create table if not exists public.app_settings (
+  id               boolean primary key default true check (id),
+  single_property  boolean not null default true,
+  primary_property uuid references public.properties(id) on delete set null,
+  updated_at       timestamptz not null default now()
+);
+alter table public.app_settings enable row level security;
+alter table public.app_settings force row level security;
+revoke all on public.app_settings from public, anon, authenticated;
+
+-- The primary property is the oldest real (non-demo) property, or the oldest one in a demo-only database.
+insert into public.app_settings(id, primary_property)
+select true, coalesce(
+  (select id from public.properties where not is_demo order by created_at limit 1),
+  (select id from public.properties order by created_at limit 1))
+on conflict (id) do nothing;
+
+create or replace function private.primary_property()
+returns uuid language sql stable security definer set search_path = '' as $$
+  select primary_property from public.app_settings where id
+$$;
+
+-- 2. Creating a property: closed once one exists (checked in the database, not only by hiding a button) ----
+create or replace function public.create_property(p_name text, p_province text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); org uuid; prop uuid;
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
+  if coalesce((select single_property from public.app_settings where id), true)
+     and exists (select 1 from public.properties) then
+    raise exception 'single property: creating a new property is closed' using errcode = '42501';
+  end if;
+  if coalesce(btrim(p_name), '') = '' then raise exception 'property name is required' using errcode = '22023'; end if;
+  if exists (select 1 from public.memberships where user_id = uid and role = 'owner') then
+    raise exception 'this account already owns a property' using errcode = 'P0001';
+  end if;
+  insert into public.organizations(name) values (btrim(p_name)) returning id into org;
+  insert into public.properties(organization_id, name, province, is_demo)
+    values (org, btrim(p_name), nullif(btrim(p_province), ''), false) returning id into prop;
+  insert into public.memberships(property_id, user_id, role) values (prop, uid, 'owner');
+  insert into public.app_settings(id, primary_property) values (true, prop)
+    on conflict (id) do update set primary_property = coalesce(public.app_settings.primary_property, excluded.primary_property);
+  perform private.audit(prop, 'create_property', 'properties', prop::text, null, null);
+  return prop;
+end $$;
+
+-- What a signed-in person without a property may do next: true only while the database has no property at all.
+create or replace function public.can_create_property()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select not (coalesce((select single_property from public.app_settings where id), true)
+              and exists (select 1 from public.properties))
+$$;
+
+-- 3. Access requests: a new account asks to join; only the Owner approves -----------------------
+create table if not exists public.access_requests (
+  id          uuid primary key default gen_random_uuid(),
+  property_id uuid not null references public.properties(id) on delete cascade,
+  user_id     uuid not null unique references auth.users(id) on delete cascade,
+  full_name   text not null check (length(btrim(full_name)) between 1 and 100),
+  phone       text check (phone is null or length(phone) <= 30),
+  wanted      text not null check (wanted in ('housekeeping','admin')),
+  note        text check (note is null or length(note) <= 300),
+  status      text not null default 'pending' check (status in ('pending','approved','rejected')),
+  decided_by  uuid,
+  decided_at  timestamptz,
+  created_at  timestamptz not null default now()
+);
+alter table public.access_requests enable row level security;
+alter table public.access_requests force row level security;
+drop policy if exists access_requests_read on public.access_requests;
+create policy access_requests_read on public.access_requests for select to authenticated
+  using (user_id = auth.uid() or private.is_owner(property_id));
+revoke all on public.access_requests from public, anon, authenticated;
+grant select on public.access_requests to authenticated;
+
+create or replace function public.request_access(p_full_name text, p_phone text, p_wanted text, p_note text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); prop uuid := private.primary_property(); rid uuid;
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
+  if prop is null then raise exception 'no property yet' using errcode = 'P0002'; end if;
+  if exists (select 1 from public.memberships where user_id = uid) then raise exception 'already a member' using errcode = 'P0001'; end if;
+  if p_wanted not in ('housekeeping','admin') then raise exception 'invalid role' using errcode = '22023'; end if;
+  if coalesce(btrim(p_full_name), '') = '' then raise exception 'name is required' using errcode = '22023'; end if;
+  insert into public.access_requests(property_id, user_id, full_name, phone, wanted, note)
+  values (prop, uid, btrim(p_full_name), nullif(btrim(p_phone), ''), p_wanted, nullif(btrim(p_note), ''))
+  on conflict (user_id) do update
+    set full_name = excluded.full_name, phone = excluded.phone, wanted = excluded.wanted, note = excluded.note,
+        status = 'pending', decided_by = null, decided_at = null, created_at = now()
+    where public.access_requests.status <> 'approved'
+  returning id into rid;
+  if rid is null then raise exception 'already approved' using errcode = 'P0001'; end if;
+  perform private.audit(prop, 'request_access', 'access_requests', rid::text, null, jsonb_build_object('wanted', p_wanted));
+  return rid;
+end $$;
+
+-- Owner decides. Approving adds the person as Admin (with the chosen permission flags) or Staff/Housekeeping.
+create or replace function public.decide_access_request(p_id uuid, p_approve boolean, p_role public.member_role, p_permissions jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare r public.access_requests;
+begin
+  select * into r from public.access_requests where id = p_id for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(r.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if r.status <> 'pending' then raise exception 'already decided' using errcode = 'P0001'; end if;
+  if p_approve then
+    if p_role is null or p_role = 'owner' then raise exception 'choose Admin or Staff' using errcode = '22023'; end if;
+    insert into public.memberships(property_id, user_id, role, permissions)
+    values (r.property_id, r.user_id, p_role,
+            case when p_role = 'admin' then private.clean_permissions(coalesce(p_permissions, '{}'::jsonb)) else '{}'::jsonb end)
+    on conflict do nothing;
+  end if;
+  update public.access_requests set status = case when p_approve then 'approved' else 'rejected' end,
+         decided_by = auth.uid(), decided_at = now() where id = p_id;
+  perform private.audit(r.property_id, case when p_approve then 'approve_access' else 'reject_access' end,
+                        'access_requests', p_id::text, null, jsonb_build_object('role', p_role));
+end $$;
+
+-- 4. Branding on the sign-in page (before anyone signs in) ----------------------------------------
+-- Only the primary property's name and its logo / English logo / cover picture. Nothing else is exposed.
+create or replace function public.brand_info()
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('name', p.name,
+           'images', coalesce((select jsonb_agg(i.slot) from public.property_images i
+                               where i.property_id = p.id and i.slot in ('logo','logo_en','cover')), '[]'::jsonb))
+  from public.properties p where p.id = private.primary_property()
+$$;
+
+create or replace function public.brand_image(p_slot text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare f record;
+begin
+  if p_slot not in ('logo','logo_en','cover') then raise exception 'not found' using errcode = 'P0002'; end if;
+  select s.id, s.mime, s.data_enc into f
+  from public.property_images i join public.secure_files s on s.id = i.file_id
+  where i.property_id = private.primary_property() and i.slot = p_slot and i.room_id is null
+  limit 1;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  return jsonb_build_object('id', f.id, 'mime', f.mime,
+                            'data', encode(extensions.pgp_sym_decrypt_bytea(f.data_enc, private.data_key()), 'base64'));
+end $$;
+
+revoke all on function private.primary_property() from public, anon, authenticated;
+revoke all on function public.can_create_property() from public, anon;
+revoke all on function public.request_access(text, text, text, text) from public, anon;
+revoke all on function public.decide_access_request(uuid, boolean, public.member_role, jsonb) from public, anon;
+revoke all on function public.brand_info() from public;
+revoke all on function public.brand_image(text) from public;
+grant execute on function public.can_create_property() to authenticated;
+grant execute on function public.request_access(text, text, text, text) to authenticated;
+grant execute on function public.decide_access_request(uuid, boolean, public.member_role, jsonb) to authenticated;
+grant execute on function public.brand_info() to anon, authenticated;
+grant execute on function public.brand_image(text) to anon, authenticated;
+
+-- ===== 20270105000026_tenant_accounts.sql =====
+-- Tenant accounts: a monthly tenant signs in and sees only their own lease (bills, slips, receipts, repairs).
+-- A tenant is NOT a team member: no row in memberships, so every table policy keeps them out.
+-- They reach their own data only through the security-definer functions below, which resolve the lease from auth.uid().
+-- The bill-link functions are split into a lease-based core so the link page and the account page share one code path.
+-- No existing row is changed or deleted.
+
+-- 1. Requests can now ask to be a tenant (with the room they live in) -------------------------------------
+alter table public.access_requests drop constraint if exists access_requests_wanted_check;
+alter table public.access_requests add constraint access_requests_wanted_check check (wanted in ('housekeeping','admin','tenant'));
+alter table public.access_requests add column if not exists room_code text check (room_code is null or length(room_code) <= 20);
+alter table public.access_requests add column if not exists lease_id uuid;
+
+-- 2. The link between an account and a lease ---------------------------------------------------------------
+create table if not exists public.tenant_accounts (
+  user_id     uuid primary key references auth.users(id) on delete cascade,
+  property_id uuid not null,
+  lease_id    uuid not null,
+  created_by  uuid,
+  created_at  timestamptz not null default now(),
+  revoked_at  timestamptz,
+  revoked_by  uuid,
+  foreign key (property_id, lease_id) references public.leases(property_id, id) on delete cascade
+);
+create index if not exists tenant_accounts_lease on public.tenant_accounts (lease_id);
+alter table public.tenant_accounts enable row level security;
+alter table public.tenant_accounts force row level security;
+drop policy if exists tenant_accounts_read on public.tenant_accounts;
+create policy tenant_accounts_read on public.tenant_accounts for select to authenticated
+  using (user_id = auth.uid() or private.is_owner(property_id));
+revoke all on public.tenant_accounts from public, anon, authenticated;
+grant select on public.tenant_accounts to authenticated;
+
+-- The signed-in tenant's lease, or null. Access ends when the owner revokes it.
+create or replace function private.tenant_lease()
+returns uuid language sql stable security definer set search_path = '' as $$
+  select lease_id from public.tenant_accounts where user_id = auth.uid() and revoked_at is null
+$$;
+
+-- 3. Asking: same request_access, now also for tenants (room number helps the owner find the lease) ---------
+drop function if exists public.request_access(text, text, text, text);
+create or replace function public.request_access(p_full_name text, p_phone text, p_wanted text, p_note text, p_room text default null)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); prop uuid := private.primary_property(); rid uuid;
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
+  if prop is null then raise exception 'no property yet' using errcode = 'P0002'; end if;
+  if exists (select 1 from public.memberships where user_id = uid) then raise exception 'already a member' using errcode = 'P0001'; end if;
+  if exists (select 1 from public.tenant_accounts where user_id = uid and revoked_at is null) then raise exception 'already a member' using errcode = 'P0001'; end if;
+  if p_wanted not in ('housekeeping','admin','tenant') then raise exception 'invalid role' using errcode = '22023'; end if;
+  if coalesce(btrim(p_full_name), '') = '' then raise exception 'name is required' using errcode = '22023'; end if;
+  if p_wanted = 'tenant' and coalesce(btrim(p_room), '') = '' then raise exception 'room is required' using errcode = '22023'; end if;
+  insert into public.access_requests(property_id, user_id, full_name, phone, wanted, note, room_code)
+  values (prop, uid, btrim(p_full_name), nullif(btrim(p_phone), ''), p_wanted, nullif(btrim(p_note), ''),
+          case when p_wanted = 'tenant' then left(btrim(p_room), 20) end)
+  on conflict (user_id) do update
+    set full_name = excluded.full_name, phone = excluded.phone, wanted = excluded.wanted, note = excluded.note,
+        room_code = excluded.room_code, lease_id = null,
+        status = 'pending', decided_by = null, decided_at = null, created_at = now()
+    where public.access_requests.status <> 'approved'
+       or not exists (select 1 from public.memberships m where m.user_id = uid)
+      and not exists (select 1 from public.tenant_accounts t where t.user_id = uid and t.revoked_at is null)
+  returning id into rid;
+  if rid is null then raise exception 'already approved' using errcode = 'P0001'; end if;
+  perform private.audit(prop, 'request_access', 'access_requests', rid::text, null, jsonb_build_object('wanted', p_wanted));
+  return rid;
+end $$;
+
+-- Owner approves a tenant request by choosing the existing lease it belongs to (active or under notice).
+create or replace function public.decide_tenant_request(p_id uuid, p_approve boolean, p_lease uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare r public.access_requests; l record;
+begin
+  select * into r from public.access_requests where id = p_id for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(r.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if r.status <> 'pending' then raise exception 'already decided' using errcode = 'P0001'; end if;
+  if r.wanted <> 'tenant' then raise exception 'not a tenant request' using errcode = '22023'; end if;
+  if p_approve then
+    select * into l from public.leases where id = p_lease and property_id = r.property_id and status in ('active','notice');
+    if not found then raise exception 'choose the tenant''s current lease' using errcode = 'P0001'; end if;
+    insert into public.tenant_accounts(user_id, property_id, lease_id, created_by)
+    values (r.user_id, r.property_id, l.id, auth.uid())
+    on conflict (user_id) do update set property_id = excluded.property_id, lease_id = excluded.lease_id,
+      created_by = excluded.created_by, created_at = now(), revoked_at = null, revoked_by = null;
+  end if;
+  update public.access_requests set status = case when p_approve then 'approved' else 'rejected' end,
+         lease_id = case when p_approve then p_lease end, decided_by = auth.uid(), decided_at = now() where id = p_id;
+  perform private.audit(r.property_id, case when p_approve then 'approve_tenant' else 'reject_access' end,
+                        'access_requests', p_id::text, null, jsonb_build_object('lease_id', case when p_approve then p_lease end));
+end $$;
+
+-- The generic decide function must not turn a tenant request into a team member.
+create or replace function public.decide_access_request(p_id uuid, p_approve boolean, p_role public.member_role, p_permissions jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare r public.access_requests;
+begin
+  select * into r from public.access_requests where id = p_id for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(r.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if r.status <> 'pending' then raise exception 'already decided' using errcode = 'P0001'; end if;
+  if r.wanted = 'tenant' and p_approve then raise exception 'not a tenant request' using errcode = '22023'; end if;
+  if p_approve then
+    if p_role is null or p_role = 'owner' then raise exception 'choose Admin or Staff' using errcode = '22023'; end if;
+    insert into public.memberships(property_id, user_id, role, permissions)
+    values (r.property_id, r.user_id, p_role,
+            case when p_role = 'admin' then private.clean_permissions(coalesce(p_permissions, '{}'::jsonb)) else '{}'::jsonb end)
+    on conflict do nothing;
+  end if;
+  update public.access_requests set status = case when p_approve then 'approved' else 'rejected' end,
+         decided_by = auth.uid(), decided_at = now() where id = p_id;
+  perform private.audit(r.property_id, case when p_approve then 'approve_access' else 'reject_access' end,
+                        'access_requests', p_id::text, null, jsonb_build_object('role', p_role));
+end $$;
+
+create or replace function public.revoke_tenant_account(p_user uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare t public.tenant_accounts;
+begin
+  select * into t from public.tenant_accounts where user_id = p_user for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(t.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  update public.tenant_accounts set revoked_at = coalesce(revoked_at, now()), revoked_by = auth.uid() where user_id = p_user;
+  perform private.audit(t.property_id, 'revoke_tenant', 'tenant_accounts', p_user::text, null, jsonb_build_object('lease_id', t.lease_id));
+end $$;
+
+-- Owner's list: open leases with room and primary tenant name, to pick from when approving.
+create or replace function public.tenant_lease_choices(p_property uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.is_owner(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('lease_id', l.id, 'room', rm.code,
+            'name', (select g.full_name from public.lease_occupants o join public.guests g on g.id = o.guest_id
+                      where o.lease_id = l.id order by o.is_primary desc limit 1)) order by rm.code)
+    from public.leases l join public.rooms rm on rm.id = l.room_id
+   where l.property_id = p_property and l.status in ('active','notice')), '[]'::jsonb);
+end $$;
+
+-- 4. Lease-based cores (bodies unchanged from the link versions) -------------------------------------------
+create or replace function private.bill_view(p_lease uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v jsonb; prop uuid;
+begin
+  select property_id into prop from public.leases where id = p_lease;
+  select jsonb_build_object('ok', true, 'property', p.name, 'room', rm.code, 'pay_to', p.pay_to, 'note', p.bill_note,
+    'promptpay', case when p.promptpay_confirmed_at is not null and p.promptpay_id is not null
+                      then jsonb_build_object('id', p.promptpay_id, 'name', p.promptpay_name) end,
+    'bills', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'number', i.invoice_no, 'period_month', i.period_month,
+                'issue_date', i.issue_date, 'due_date', i.due_date, 'status', i.status, 'total', i.total, 'paid', i.paid,
+                'balance', i.total - i.paid, 'lines', i.snapshot->'lines') order by i.period_month desc nulls last, i.issue_date desc)
+              from public.invoices i where i.lease_id = p_lease and i.status in ('issued','partial','paid')
+                and i.issue_date > private.today_at(prop) - 370), '[]'::jsonb),
+    'slips', coalesce((select jsonb_agg(jsonb_build_object('amount', s.amount, 'transfer_date', s.transfer_date, 'status', s.status,
+                'reject_reason', s.reject_reason, 'submitted_at', s.submitted_at) order by s.submitted_at desc)
+              from public.payment_slips s where s.lease_id = p_lease and s.submitted_at > now() - interval '120 days'), '[]'::jsonb))
+    into v
+    from public.leases l join public.properties p on p.id = l.property_id join public.rooms rm on rm.id = l.room_id
+   where l.id = p_lease;
+  return v;
+end $$;
+
+-- p: {invoice_id?, amount, transfer_date, note?, file_b64, file_mime}. The caller has locked the link / account row.
+-- Fix: a slip without a chosen bill no longer fails on the unassigned bill record.
+create or replace function private.slip_submit(p_lease uuid, p_link uuid, p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare prop uuid; amt numeric; d date; inv record; inv_id uuid; fid uuid; sha bytea; flags text[] := '{}'; sid uuid; today date;
+begin
+  select property_id into prop from public.leases where id = p_lease;
+  today := private.today_at(prop);
+  if (select count(*) from public.payment_slips where lease_id = p_lease and status = 'pending') >= 5 then
+    raise exception 'too many slips waiting for review' using errcode = 'P0001'; end if;
+  begin amt := (p->>'amount')::numeric; d := (p->>'transfer_date')::date;
+  exception when others then raise exception 'invalid amount' using errcode = 'P0001'; end;
+  perform private.check_money(amt);
+  if d is null or d > today or d < today - 120 then raise exception 'invalid date' using errcode = 'P0001'; end if;
+  if coalesce(p->>'file_b64', '') = '' then raise exception 'please attach the slip' using errcode = 'P0001'; end if;
+  if p->>'invoice_id' is not null then
+    select * into inv from public.invoices where id = private.try_uuid(p->>'invoice_id') and lease_id = p_lease and status in ('issued','partial');
+    if not found then raise exception 'invoice not payable' using errcode = 'P0001'; end if;
+    if amt <> inv.total - inv.paid then flags := flags || 'amount_mismatch'::text; end if;
+    inv_id := inv.id;
+  end if;
+  begin sha := extensions.digest(decode(p->>'file_b64', 'base64'), 'sha256');
+  exception when others then raise exception 'invalid file' using errcode = 'P0001'; end;
+  if exists (select 1 from public.payment_slips where property_id = prop and file_sha256 = sha and status <> 'rejected') then
+    raise exception 'this slip was already sent' using errcode = 'P0001'; end if;
+  if exists (select 1 from public.payment_slips where lease_id = p_lease and amount = amt and transfer_date = d and status <> 'rejected') then
+    flags := flags || 'duplicate_amount_date'::text; end if;
+  fid := private.store_file(prop, 'slip', p->>'file_mime', p->>'file_b64', null);
+  insert into public.payment_slips(property_id, lease_id, invoice_id, link_id, amount, transfer_date, note, file_id, file_sha256, flags)
+  values (prop, p_lease, inv_id, p_link, amt, d, nullif(left(btrim(p->>'note'), 300), ''), fid, sha, flags)
+  returning id into sid;
+  perform private.notify(prop, 'finance_edit', 'slip_submitted', jsonb_build_object('slip_id', sid, 'amount', amt));
+  return jsonb_build_object('ok', true, 'flags', flags);
+end $$;
+
+create or replace function private.portal_view(p_lease uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v jsonb; today date; prop uuid;
+begin
+  select property_id into prop from public.leases where id = p_lease;
+  today := private.today_at(prop);
+  select jsonb_build_object('ok', true,
+    'contract', jsonb_build_object('start_date', l.start_date, 'end_date', l.end_date, 'move_out_date', l.move_out_date,
+                  'monthly_rent', l.monthly_rent, 'deposit', l.deposit_amount, 'due_day', l.due_day, 'status', l.status),
+    'announcements', coalesce((select jsonb_agg(jsonb_build_object('title', a.title, 'body', a.body, 'starts_on', a.starts_on) order by a.starts_on desc)
+                  from public.announcements a where a.property_id = prop and a.published
+                    and a.starts_on <= today and (a.ends_on is null or a.ends_on >= today)), '[]'::jsonb),
+    'parcels', coalesce((select jsonb_agg(jsonb_build_object('arrived_at', x.arrived_at, 'carrier', x.carrier) order by x.arrived_at desc)
+                  from public.parcels x where x.room_id = l.room_id and x.picked_up_at is null
+                    and (x.lease_id is null or x.lease_id = l.id) and x.arrived_at > now() - interval '60 days'), '[]'::jsonb),
+    'repairs', coalesce((select jsonb_agg(jsonb_build_object('title', m.title, 'status', m.status, 'created_at', m.created_at) order by m.created_at desc)
+                  from public.maintenance_requests m where m.lease_id = l.id and m.created_at > now() - interval '180 days'), '[]'::jsonb))
+    into v from public.leases l where l.id = p_lease;
+  return v;
+end $$;
+
+create or replace function private.portal_repair_for(p_lease uuid, p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare l record; fid uuid;
+begin
+  select * into l from public.leases where id = p_lease;
+  if length(btrim(coalesce(p->>'title',''))) = 0 then raise exception 'please describe the problem' using errcode = 'P0001'; end if;
+  if (select count(*) from public.maintenance_requests where lease_id = l.id and status in ('new','in_progress')) >= 5 then
+    raise exception 'too many open repair requests' using errcode = 'P0001'; end if;
+  fid := private.store_file(l.property_id, 'repair_photo', p->>'photo_mime', p->>'photo_b64', null);
+  insert into public.maintenance_requests(property_id, room_id, lease_id, source, title, detail, photo_file_id, created_by)
+  values (l.property_id, l.room_id, l.id, 'tenant', left(btrim(p->>'title'), 120), nullif(left(btrim(p->>'detail'), 1000), ''), fid, auth.uid());
+  perform private.notify(l.property_id, 'settings', 'repair_reported', jsonb_build_object('source', 'tenant'));
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 5. The link versions now call the cores (same answers as before) ------------------------------------------
+create or replace function public.bill_open(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b public.bill_links;
+begin
+  select * into b from public.bill_links where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now();
+  if not found then return jsonb_build_object('ok', false); end if;
+  update public.bill_links set opened_at = coalesce(opened_at, now()) where id = b.id;
+  return private.bill_view(b.lease_id);
+end $$;
+
+create or replace function public.bill_submit_slip(p_token text, p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b public.bill_links;
+begin
+  select * into b from public.bill_links where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now()
+  for update;
+  if not found then return jsonb_build_object('ok', false); end if;
+  return private.slip_submit(b.lease_id, b.id, p);
+end $$;
+
+create or replace function public.portal_open(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b public.bill_links;
+begin
+  select * into b from public.bill_links where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now();
+  if not found then return jsonb_build_object('ok', false); end if;
+  return private.portal_view(b.lease_id);
+end $$;
+
+-- created_by stays null for the link version, as before (the link has no account).
+create or replace function public.portal_repair(p_token text, p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b public.bill_links; l record; fid uuid;
+begin
+  select * into b from public.bill_links where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now()
+  for update;
+  if not found then return jsonb_build_object('ok', false); end if;
+  select * into l from public.leases where id = b.lease_id;
+  if length(btrim(coalesce(p->>'title',''))) = 0 then raise exception 'please describe the problem' using errcode = 'P0001'; end if;
+  if (select count(*) from public.maintenance_requests where lease_id = l.id and status in ('new','in_progress')) >= 5 then
+    raise exception 'too many open repair requests' using errcode = 'P0001'; end if;
+  fid := private.store_file(b.property_id, 'repair_photo', p->>'photo_mime', p->>'photo_b64', null);
+  insert into public.maintenance_requests(property_id, room_id, lease_id, source, title, detail, photo_file_id, created_by)
+  values (b.property_id, l.room_id, l.id, 'tenant', left(btrim(p->>'title'), 120), nullif(left(btrim(p->>'detail'), 1000), ''), fid, null);
+  perform private.notify(b.property_id, 'settings', 'repair_reported', jsonb_build_object('source', 'tenant'));
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 6. The account versions -------------------------------------------------------------------------------------
+create or replace function public.tenant_home()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare lid uuid := private.tenant_lease();
+begin
+  if lid is null then return jsonb_build_object('ok', false); end if;
+  return jsonb_build_object('ok', true, 'bill', private.bill_view(lid), 'portal', private.portal_view(lid),
+    'receipts', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'number', r.number, 'issued_at', r.issued_at,
+                    'amount', p.amount, 'kind', p.kind) order by r.issued_at desc)
+              from public.receipts r join public.payments p on p.id = r.payment_id
+             where p.lease_id = lid and r.voided_at is null and p.voided_at is null
+               and r.issued_at > now() - interval '400 days'), '[]'::jsonb));
+end $$;
+
+create or replace function public.tenant_submit_slip(p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare lid uuid;
+begin
+  select lease_id into lid from public.tenant_accounts where user_id = auth.uid() and revoked_at is null for update;
+  if lid is null then return jsonb_build_object('ok', false); end if;
+  return private.slip_submit(lid, null, p);
+end $$;
+
+create or replace function public.tenant_repair(p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare lid uuid;
+begin
+  select lease_id into lid from public.tenant_accounts where user_id = auth.uid() and revoked_at is null for update;
+  if lid is null then return jsonb_build_object('ok', false); end if;
+  return private.portal_repair_for(lid, p);
+end $$;
+
+-- One receipt of the tenant's own lease (the frozen snapshot only).
+create or replace function public.tenant_receipt(p_id uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', r.id, 'number', r.number, 'snapshot', r.snapshot, 'voided_at', r.voided_at, 'void_reason', r.void_reason)
+    from public.receipts r join public.payments p on p.id = r.payment_id
+   where r.id = p_id and p.lease_id = private.tenant_lease()
+$$;
+
+-- 7. Grants ------------------------------------------------------------------------------------------------
+revoke all on function private.tenant_lease(), private.bill_view(uuid), private.slip_submit(uuid, uuid, jsonb),
+  private.portal_view(uuid), private.portal_repair_for(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.request_access(text, text, text, text, text), public.decide_tenant_request(uuid, boolean, uuid),
+  public.decide_access_request(uuid, boolean, public.member_role, jsonb), public.revoke_tenant_account(uuid),
+  public.tenant_lease_choices(uuid), public.tenant_home(), public.tenant_submit_slip(jsonb), public.tenant_repair(jsonb),
+  public.tenant_receipt(uuid) from public, anon;
+grant execute on function public.request_access(text, text, text, text, text), public.decide_tenant_request(uuid, boolean, uuid),
+  public.decide_access_request(uuid, boolean, public.member_role, jsonb), public.revoke_tenant_account(uuid),
+  public.tenant_lease_choices(uuid), public.tenant_home(), public.tenant_submit_slip(jsonb), public.tenant_repair(jsonb),
+  public.tenant_receipt(uuid) to authenticated;
+revoke all on function public.bill_open(text), public.bill_submit_slip(text, jsonb), public.portal_open(text), public.portal_repair(text, jsonb) from public;
+grant execute on function public.bill_open(text), public.bill_submit_slip(text, jsonb), public.portal_open(text), public.portal_repair(text, jsonb) to anon, authenticated;
+
+-- ===== 20270106000027_guest_guide.sql =====
+-- Guest guide: a short owner-written guide (how to find the room, Wi-Fi name, parking, nearby food...) shown on the
+-- online check-in link next to the times and house rules. No codes: the link can be forwarded, so locker and door
+-- codes stay out of it (the settings page says so).
+alter table public.properties add column if not exists guest_guide_th text check (guest_guide_th is null or length(guest_guide_th) <= 4000);
+alter table public.properties add column if not exists guest_guide_en text check (guest_guide_en is null or length(guest_guide_en) <= 4000);
+
+create or replace function public.checkin_open(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare l public.checkin_links; v jsonb; ci date; co date; room text;
+begin
+  select * into l from public.checkin_links
+  where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now() and submissions < max_submissions;
+  if not found then return jsonb_build_object('ok', false); end if;
+  update public.checkin_links set opened_at = coalesce(opened_at, now()) where id = l.id;
+  if l.reservation_id is not null then
+    select r.check_in_date, r.check_out_date, (select string_agg(rm.code, ', ') from public.reservation_rooms rr join public.rooms rm on rm.id = rr.room_id where rr.reservation_id = r.id)
+      into ci, co, room from public.reservations r where r.id = l.reservation_id;
+  else
+    select ls.start_date, coalesce(ls.move_out_date, ls.end_date), rm.code into ci, co, room
+      from public.leases ls join public.rooms rm on rm.id = ls.room_id where ls.id = l.lease_id;
+  end if;
+  select jsonb_build_object('ok', true, 'property', p.name, 'expected_guests', l.expected_guests,
+           'kind', case when l.lease_id is null then 'daily' else 'monthly' end,
+           'room', room, 'check_in', ci, 'check_out', co,
+           'check_in_time', to_char(p.check_in_time, 'HH24:MI'), 'check_out_time', to_char(p.check_out_time, 'HH24:MI'),
+           'house_rules_th', p.house_rules_th, 'house_rules_en', p.house_rules_en,
+           'guide_th', p.guest_guide_th, 'guide_en', p.guest_guide_en,
+           'already_sent', l.submissions)
+    into v from public.properties p where p.id = l.property_id;
+  return v;
+end $$;
+
+-- ===== 20270107000028_bill_cycle.sql =====
+-- Billing cycle like the Excel workbook (approved by the owner 22 Dec 2569):
+--   the bill for month M uses the meters read on day 24 of month M-1, is issued on day 25 of month M-1
+--   and is due on day 5 of month M.
+-- Before: the bill for month M was due on day 5 of month M+1, and the next month could not be opened early.
+-- Existing readings and the Excel history already follow this convention, so no data changes.
+
+-- The month whose bills are being prepared now: from 3 days before the meter-read day, it is next month.
+create or replace function private.cycle_month(p_property uuid)
+returns date language sql stable security definer set search_path = '' as $$
+  select (date_trunc('month', t.d) + case when extract(day from t.d) >= greatest(1, coalesce(p.meter_read_day, 24) - 3)
+                                         then interval '1 month' else interval '0' end)::date
+  from public.properties p cross join lateral (select private.today_at(p.id) d) t
+  where p.id = p_property
+$$;
+revoke all on function private.cycle_month(uuid) from public, anon, authenticated;
+
+create or replace function public.cycle_month(p_property uuid)
+returns date language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.is_member(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  return private.cycle_month(p_property);
+end $$;
+revoke all on function public.cycle_month(uuid) from public, anon;
+grant execute on function public.cycle_month(uuid) to authenticated;
+
+create or replace function public.record_meter_readings(p_property uuid, p_month date, p jsonb)
+returns int language plpgsql security definer set search_path = '' as $$
+declare e jsonb; m0 date := date_trunc('month', p_month)::date; mid uuid; v numeric; cur record; prev numeric; why text; n int := 0; k text; rid uuid;
+begin
+  if not private.is_member(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if m0 > private.cycle_month(p_property) then raise exception 'month cannot be in the future' using errcode = 'P0001'; end if;
+  for e in select * from jsonb_array_elements(coalesce(p, '[]'::jsonb)) loop
+    k := e->>'kind';
+    if k not in ('electric','water') then raise exception 'invalid meter' using errcode = 'P0001'; end if;
+    v := private.money_or_null(e->>'reading');
+    if v is null then continue; end if;
+    why := nullif(btrim(e->>'reason'), '');
+    if not exists (select 1 from public.rooms where id = private.try_uuid(e->>'room_id') and property_id = p_property) then
+      raise exception 'room not found' using errcode = 'P0002'; end if;
+    select id into mid from public.meters where room_id = (e->>'room_id')::uuid and kind = k and active;
+    if mid is null then
+      insert into public.meters(property_id, room_id, kind) values (p_property, (e->>'room_id')::uuid, k) returning id into mid;
+    end if;
+    select * into cur from public.meter_readings_current where meter_id = mid and period_month = m0 and read_type = 'regular';
+    if found and cur.reading = v then continue; end if;
+    prev := private.prev_reading(mid, m0, 'regular');
+    if prev is not null and v < prev and why is null and not (found and cur.replaced_new_start is not null) then
+      raise exception 'reading is lower than last month' using errcode = 'P0001'; end if;
+    if found then
+      if why is null then raise exception 'please give a reason' using errcode = 'P0001'; end if;
+      if exists (select 1 from public.invoice_lines il join public.invoices i on i.id = il.invoice_id
+                 where il.meter_reading_id = cur.id and i.status not in ('draft','void')) then
+        raise exception 'this reading is on an issued bill; void the bill first' using errcode = 'P0001'; end if;
+      if cur.replaced_new_start is not null and v < cur.replaced_new_start then
+        raise exception 'reading is lower than the new meter start' using errcode = 'P0001'; end if;
+      insert into public.meter_readings(property_id, meter_id, period_month, read_type, reading, supersedes_id, reason,
+                                        replaced_old_final, replaced_new_start)
+      values (p_property, mid, m0, 'regular', v, cur.id, why, cur.replaced_old_final, cur.replaced_new_start) returning id into rid;
+    else
+      insert into public.meter_readings(property_id, meter_id, period_month, read_type, reading, reason)
+      values (p_property, mid, m0, 'regular', v, why) returning id into rid;
+    end if;
+    perform private.refresh_room_drafts((e->>'room_id')::uuid, m0);
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+create or replace function public.save_meter_reading(p_property uuid, p_month date, p_room uuid, p_kind text,
+  p_reading numeric, p_reason text, p_replace jsonb, p_photo_mime text, p_photo_b64 text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  m0 date := date_trunc('month', p_month)::date; mid uuid; cur record; has_cur boolean; prev numeric; why text;
+  old_f numeric; new_s numeric; rid uuid; fid uuid; keep int; changed boolean;
+begin
+  if not private.is_member(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if m0 > private.cycle_month(p_property) then raise exception 'month cannot be in the future' using errcode = 'P0001'; end if;
+  if p_kind not in ('electric','water') then raise exception 'invalid meter' using errcode = 'P0001'; end if;
+  if not exists (select 1 from public.rooms where id = p_room and property_id = p_property) then
+    raise exception 'room not found' using errcode = 'P0002'; end if;
+  if p_reading is null or p_reading < 0 or p_reading > 9999999 then raise exception 'please enter the meter number' using errcode = 'P0001'; end if;
+  why := nullif(btrim(left(coalesce(p_reason, ''), 300)), '');
+
+  select id into mid from public.meters where room_id = p_room and kind = p_kind and active;
+  if mid is null then
+    insert into public.meters(property_id, room_id, kind) values (p_property, p_room, p_kind) returning id into mid;
+  end if;
+  select * into cur from public.meter_readings_current where meter_id = mid and period_month = m0 and read_type = 'regular';
+  has_cur := found;
+  prev := private.prev_reading(mid, m0, 'regular');
+
+  if p_replace is not null and jsonb_typeof(p_replace) = 'object' then
+    old_f := private.money_or_null(p_replace->>'old_final');
+    new_s := coalesce(private.money_or_null(p_replace->>'new_start'), 0);
+    if old_f is null then raise exception 'enter the last number on the old meter' using errcode = 'P0001'; end if;
+    if prev is not null and old_f < prev then raise exception 'old meter last number is lower than last month' using errcode = 'P0001'; end if;
+    if p_reading < new_s then raise exception 'reading is lower than the new meter start' using errcode = 'P0001'; end if;
+    why := coalesce(why, 'เปลี่ยนมิเตอร์ · meter replaced');
+  elsif prev is not null and p_reading < prev and why is null then
+    raise exception 'reading is lower than last month' using errcode = 'P0001';
+  end if;
+
+  changed := not has_cur or cur.reading <> p_reading
+             or cur.replaced_old_final is distinct from old_f or cur.replaced_new_start is distinct from new_s;
+  if changed then
+    if has_cur then
+      if why is null then raise exception 'please give a reason' using errcode = 'P0001'; end if;
+      if exists (select 1 from public.invoice_lines il join public.invoices i on i.id = il.invoice_id
+                 where il.meter_reading_id = cur.id and i.status not in ('draft','void')) then
+        raise exception 'this reading is on an issued bill; void the bill first' using errcode = 'P0001'; end if;
+    end if;
+    insert into public.meter_readings(property_id, meter_id, period_month, read_type, reading, supersedes_id, reason,
+                                      replaced_old_final, replaced_new_start)
+    values (p_property, mid, m0, 'regular', p_reading, case when has_cur then cur.id end, why, old_f, new_s)
+    returning id into rid;
+    perform private.refresh_room_drafts(p_room, m0);
+  else
+    rid := cur.id;
+  end if;
+
+  if nullif(p_photo_b64, '') is not null then
+    select meter_photo_keep_months into keep from public.properties where id = p_property;
+    fid := private.store_file(p_property, 'meter_photo', p_photo_mime, p_photo_b64, (m0 + make_interval(months => keep + 1))::date);
+    insert into public.meter_photos(property_id, meter_id, period_month, reading_id, file_id)
+    values (p_property, mid, m0, rid, fid);
+  end if;
+
+  perform private.audit(p_property, 'save_meter_reading', 'meter_readings', rid::text,
+    case when has_cur then jsonb_build_object('reading', cur.reading) end,
+    jsonb_build_object('room_id', p_room, 'kind', p_kind, 'month', to_char(m0, 'YYYY-MM'), 'reading', p_reading,
+                       'replaced', old_f is not null, 'photo', fid is not null, 'changed', changed, 'opening', prev is null));
+  return jsonb_build_object('reading_id', rid, 'changed', changed, 'photo', fid is not null, 'opening', prev is null,
+                            'units', private.reading_units(rid));
+end $$;
+
+create or replace function public.issue_invoice(p_invoice uuid, p_issue_date date default null, p_reason text default null)
+returns text language plpgsql security definer set search_path = '' as $$
+declare i record; prop record; today date; d date; due date; num text; who text; room text; l record; r record; stay jsonb;
+begin
+  select * into i from public.invoices where id = p_invoice for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(i.property_id, 'finance_edit') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if i.status <> 'draft' then raise exception 'invoice already issued' using errcode = 'P0001'; end if;
+  if not exists (select 1 from public.invoice_lines where invoice_id = i.id) or i.total <= 0 then
+    raise exception 'bill has no amount' using errcode = 'P0001'; end if;
+  select * into prop from public.properties where id = i.property_id;
+  today := private.today_at(i.property_id);
+  d := coalesce(p_issue_date, today);
+  if d > today then raise exception 'issue date cannot be in the future' using errcode = 'P0001'; end if;
+  if d < today and coalesce(btrim(p_reason), '') = '' then raise exception 'backdated document needs a reason' using errcode = 'P0001'; end if;
+  if d < today - 400 then raise exception 'issue date is too far back' using errcode = 'P0001'; end if;
+
+  if i.kind = 'monthly' then
+    select * into l from public.leases where id = i.lease_id;
+    due := i.period_month + (l.due_day - 1);  -- Excel cycle: the bill for month M is due on day N of month M
+    who := private.lease_tenant_name(l.id);
+    select code into room from public.rooms where id = l.room_id;
+  elsif i.reservation_id is not null then
+    select * into r from public.reservations where id = i.reservation_id;
+    stay := jsonb_build_object('check_in', r.check_in_date, 'check_out', r.check_out_date);
+    due := greatest(d, r.check_in_date);
+    select g.full_name into who from public.reservation_guests rg join public.guests g on g.id = rg.guest_id
+     where rg.reservation_id = r.id and rg.is_primary;
+    select string_agg(rm.code, ', ' order by rm.code) into room from public.reservation_rooms rr join public.rooms rm on rm.id = rr.room_id
+     where rr.reservation_id = r.id;
+  else
+    due := d;
+  end if;
+  if i.lease_id is not null and i.kind <> 'monthly' then
+    who := private.lease_tenant_name(i.lease_id);
+    select rm.code into room from public.leases ls join public.rooms rm on rm.id = ls.room_id where ls.id = i.lease_id;
+  end if;
+  num := prop.invoice_prefix || extract(year from d)::int || '-' || lpad(private.next_doc_no(i.property_id, 'invoice', extract(year from d)::int)::text, 4, '0');
+
+  update public.invoices set status = 'issued', invoice_no = num, issue_date = d, due_date = due,
+         backdate_reason = case when d < today then btrim(p_reason) end, issued_at = now(), issued_by = auth.uid(),
+         snapshot = jsonb_build_object(
+           'number', num, 'issue_date', d, 'due_date', due, 'kind', i.kind, 'period_month', i.period_month,
+           'property', jsonb_build_object('name', prop.name, 'legal_name', coalesce(prop.legal_name, prop.name), 'address', prop.address,
+                                          'phone', prop.phone, 'tax_id', prop.tax_id, 'payee', prop.receipt_payee_name),
+           'customer', who, 'room', room, 'pay_to', prop.pay_to, 'note', prop.bill_note,
+           'stay', stay,
+           'lines', (select jsonb_agg(jsonb_build_object('kind', kind, 'description', description, 'quantity', quantity,
+                       'unit_price', unit_price, 'amount', amount, 'prev', prev_reading, 'curr', curr_reading) order by sort, description)
+                     from public.invoice_lines where invoice_id = i.id),
+           'total', i.total, 'currency', prop.currency, 'backdated', d < today)
+   where id = i.id;
+  perform private.audit(i.property_id, 'issue', 'invoices', i.id::text, null,
+    jsonb_build_object('number', num, 'issue_date', d, 'total', i.total, 'backdate_reason', case when d < today then p_reason end));
+  return num;
+end $$;
+
+create or replace function public.meter_round(p_property uuid, p_month date, p_kind text default 'electric')
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m0 date := date_trunc('month', coalesce(p_month, private.cycle_month(p_property)))::date; m1 date; fin boolean; pr record; rows jsonb;
+begin
+  if not private.is_member(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_kind not in ('electric','water') then raise exception 'invalid meter' using errcode = 'P0001'; end if;
+  m1 := (m0 + interval '1 month')::date;
+  fin := private.can(p_property, 'finance_view');
+  select * into pr from public.properties where id = p_property;
+  with rm as (
+    select r.id, r.code, r.rental_mode::text mode, r.status::text rstatus, r.billing_enabled from public.rooms r
+    where r.property_id = p_property and r.meter_enabled),
+  ls as (
+    select distinct on (l.room_id) l.room_id, l.id from public.leases l join rm on rm.id = l.room_id
+    where l.status in ('active','notice','ended') and l.start_date < m1 and coalesce(l.move_out_date, m1) > m0
+    order by l.room_id, l.start_date desc),
+  base as (
+    select rm.id room_id, rm.code, rm.mode, rm.rstatus,
+           (rm.billing_enabled and rm.mode in ('monthly','flex') and ls.id is not null) billable,
+           ls.id lease_id, mt.id meter_id,
+           c.id reading_id, c.reading, c.read_at, c.replaced_old_final, c.replaced_new_start,
+           case when mt.id is not null then private.prev_reading(mt.id, m0, 'regular') end prev,
+           case when mt.id is not null then private.avg_units(mt.id, m0) end avg3,
+           case when ls.id is not null then (private.lease_rules(ls.id)->>'electric_unit_price')::numeric end price
+    from rm left join ls on ls.room_id = rm.id
+    left join public.meters mt on mt.room_id = rm.id and mt.kind = p_kind and mt.active
+    left join public.meter_readings_current c on c.meter_id = mt.id and c.period_month = m0 and c.read_type = 'regular'),
+  calc as (
+    select b.*, case when b.reading_id is not null then private.reading_units(b.reading_id) end units,
+           case when b.reading_id is not null and b.prev is null and b.replaced_new_start is null then 'opening'
+                when b.reading_id is not null then 'done'
+                when b.prev is null then 'needs_opening'
+                else 'todo' end state
+    from base b)
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'room_id', c.room_id, 'code', c.code, 'mode', c.mode, 'room_status', c.rstatus, 'billable', c.billable,
+      'required', true, 'state', c.state, 'meter_id', c.meter_id,
+      'reading_id', c.reading_id, 'reading', c.reading, 'read_at', c.read_at, 'prev', c.prev, 'avg3', c.avg3,
+      'replaced', case when c.replaced_new_start is not null then jsonb_build_object('old_final', c.replaced_old_final, 'new_start', c.replaced_new_start) end,
+      'units', c.units,
+      'flag', private.meter_flag(p_property, c.units, c.avg3, c.lease_id is not null),
+      'price', case when fin and c.billable then c.price end,
+      'amount', case when fin and c.billable and c.units is not null and c.units >= 0 and c.price is not null then round(c.units * c.price, 2) end,
+      'photos', coalesce((select jsonb_agg(jsonb_build_object('file_id', ph.file_id, 'taken_at', ph.taken_at) order by ph.taken_at desc)
+                          from public.meter_photos ph where ph.meter_id = c.meter_id and ph.period_month = m0), '[]'::jsonb),
+      'checks', coalesce((select jsonb_agg(jsonb_build_object('read_on', mc.read_on, 'reading', mc.reading, 'note', mc.note, 'file_id', mc.file_id)
+                                           order by mc.read_on desc, mc.created_at desc)
+                          from public.meter_checks mc where mc.meter_id = c.meter_id and mc.read_on >= m0 and mc.read_on < m1), '[]'::jsonb)
+    ) order by c.code), '[]'::jsonb) into rows from calc c;
+
+  return jsonb_build_object(
+    'month', to_char(m0, 'YYYY-MM'), 'kind', p_kind, 'cycle_month', to_char(private.cycle_month(p_property), 'YYYY-MM'),
+    'today', private.today_at(p_property),
+    'read_day', pr.meter_read_day, 'bill_day', coalesce(pr.utility_notice_day, 25), 'due_day', pr.bill_due_day,
+    'billing_from', to_char(pr.monthly_billing_from, 'YYYY-MM'),
+    'high_factor', pr.meter_high_factor, 'low_factor', pr.meter_low_factor, 'max_units', pr.meter_max_units,
+    'rooms', rows,
+    'required', jsonb_array_length(rows),
+    'done', (select count(*) from jsonb_array_elements(rows) x where x->>'reading_id' is not null),
+    'needs_opening', (select count(*) from jsonb_array_elements(rows) x where x->>'state' = 'needs_opening'),
+    'billing_required', (select count(*) from jsonb_array_elements(rows) x where (x->>'billable')::boolean),
+    'billing_done', (select count(*) from jsonb_array_elements(rows) x where (x->>'billable')::boolean and x->>'reading_id' is not null),
+    'bills', case when fin then (
+      select jsonb_build_object('draft', count(*) filter (where status = 'draft'),
+                                'issued', count(*) filter (where status not in ('draft','void')),
+                                'needs_review', count(*) filter (where status = 'draft' and needs_review is not null))
+      from public.invoices where property_id = p_property and kind = 'monthly' and period_month = m0) end);
+end $$;
+
+-- ===== 20270108000029_review_items.sql =====
+-- "ข้อมูลรอตรวจสอบ": things in the old files that do not agree, or that have no evidence yet.
+-- The source values stay as they are. Marking an item checked only records the owner's note; it never changes data.
+create table public.review_items (
+  id            uuid primary key default gen_random_uuid(),
+  property_id   uuid not null references public.properties(id) on delete cascade,
+  topic         text not null check (topic in ('amount','meter','contract','tenant','file','deposit','other')),
+  room_code     text,
+  period_month  date check (period_month is null or extract(day from period_month) = 1),
+  title         text not null check (length(title) between 1 and 200),
+  detail        text check (length(detail) <= 1000),
+  source        text check (length(source) <= 300),       -- file / sheet name, never a path
+  status        text not null default 'open' check (status in ('open','checked')),
+  note          text check (length(note) <= 1000),
+  checked_by    uuid,
+  checked_at    timestamptz,
+  created_at    timestamptz not null default now()
+);
+create unique index review_items_once on public.review_items (property_id, topic, coalesce(room_code, ''), coalesce(period_month, '1900-01-01'), title);
+create index on public.review_items (property_id, status);
+
+alter table public.review_items enable row level security;
+alter table public.review_items force row level security;
+create policy ri_read on public.review_items for select to authenticated using (private.is_owner(property_id));
+revoke all on public.review_items from anon, authenticated;
+grant select on public.review_items to authenticated;
+
+create trigger audit_review_items after insert or update or delete on public.review_items
+  for each row execute function private.audit_row();
+
+-- Owner marks an item as checked (with a note), or opens it again. Data is not changed by this.
+create or replace function public.review_item_set(p_item uuid, p_checked boolean, p_note text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare r record;
+begin
+  select * into r from public.review_items where id = p_item for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(r.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_checked and nullif(btrim(coalesce(p_note, '')), '') is null then raise exception 'please give a reason' using errcode = 'P0001'; end if;
+  update public.review_items
+     set status = case when p_checked then 'checked' else 'open' end,
+         note = case when p_checked then left(btrim(p_note), 1000) else r.note end,
+         checked_by = case when p_checked then auth.uid() end,
+         checked_at = case when p_checked then now() end
+   where id = r.id;
+end $$;
+revoke all on function public.review_item_set(uuid, boolean, text) from public, anon;
+grant execute on function public.review_item_set(uuid, boolean, text) to authenticated;
+
+-- ===== 20270109000030_room_documents.sql =====
+-- สัญญาและเอกสาร: every rental contract found, kept per room, with the original file (Word or PDF)
+-- and a PDF copy for viewing on the web. Nothing is re-typed or re-created: the original file is kept as is.
+-- Groups: current tenant / previous tenant / waiting for review. "Expired" is worked out from the end date.
+
+-- 1. Files: Word originals for contracts, and a restricted kind that only the owner can open
+alter table public.secure_files drop constraint if exists secure_files_kind_check;
+alter table public.secure_files add constraint secure_files_kind_check
+  check (kind in ('slip','id_photo','contract','meter_photo','brand_image','repair_photo','restricted_doc'));
+alter table public.secure_files drop constraint if exists secure_files_mime_check;
+alter table public.secure_files add constraint secure_files_mime_check
+  check (mime in ('image/jpeg','image/png','image/webp','application/pdf') or (kind in ('contract','restricted_doc') and mime in
+         ('application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document')));
+alter table public.secure_files drop constraint if exists secure_files_size_bytes_check;
+alter table public.secure_files add constraint secure_files_size_bytes_check
+  check (size_bytes >= 1 and size_bytes <= case when kind in ('contract','restricted_doc') then 10485760 else 3145728 end);
+
+create or replace function private.store_file(p_property uuid, p_kind text, p_mime text, p_b64 text, p_purge date)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare raw bytea; fid uuid;
+begin
+  if p_b64 is null or p_b64 = '' then return null; end if;
+  begin raw := decode(p_b64, 'base64'); exception when others then raise exception 'invalid file' using errcode = 'P0001'; end;
+  if length(raw) > (case when p_kind in ('contract','restricted_doc') then 10485760 else 3145728 end) then raise exception 'file is too large' using errcode = 'P0001'; end if;
+  if not (p_mime in ('image/jpeg','image/png','image/webp','application/pdf')
+          or (p_kind in ('contract','restricted_doc') and p_mime in ('application/msword',
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))) then
+    raise exception 'invalid file' using errcode = 'P0001'; end if;
+  insert into public.secure_files(property_id, kind, mime, size_bytes, sha256, data_enc, purge_after)
+  values (p_property, p_kind, p_mime, length(raw), extensions.digest(raw, 'sha256'),
+          extensions.pgp_sym_encrypt_bytea(raw, private.data_key()), p_purge)
+  returning id into fid;
+  return fid;
+end $$;
+
+create or replace function public.file_get(p_file uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare f record; ok boolean;
+begin
+  select * into f from public.secure_files where id = p_file;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  ok := case f.kind when 'slip' then private.can(f.property_id, 'finance_view')
+                    when 'contract' then private.can(f.property_id, 'contracts')
+                    when 'restricted_doc' then private.is_owner(f.property_id)
+                    when 'meter_photo' then private.is_member(f.property_id)
+                    when 'brand_image' then private.is_member(f.property_id)
+                    when 'repair_photo' then private.is_member(f.property_id)
+                    else private.can(f.property_id, 'tm30') end;
+  if not ok then raise exception 'forbidden' using errcode = '42501'; end if;
+  if f.kind <> 'brand_image' then
+    perform private.audit(f.property_id, 'read_file', 'secure_files', f.id::text, null, jsonb_build_object('kind', f.kind));
+  end if;
+  return jsonb_build_object('mime', f.mime, 'kind', f.kind,
+                            'data', encode(extensions.pgp_sym_decrypt_bytea(f.data_enc, private.data_key()), 'base64'));
+end $$;
+
+-- 2. Documents per room
+create table public.room_documents (
+  id               uuid primary key default gen_random_uuid(),
+  property_id      uuid not null references public.properties(id) on delete cascade,
+  room_code        text not null,
+  lease_id         uuid,
+  category         text not null check (category in ('current','previous','review')),
+  restricted       boolean not null default false,          -- owner only (e.g. a passport number inside)
+  title            text not null check (length(btrim(title)) between 1 and 200),
+  tenant_name      text check (length(tenant_name) <= 200),
+  period_from      date,
+  period_to        date,
+  monthly_rent     numeric(12,2) check (monthly_rent is null or monthly_rent >= 0),
+  deposit_amount   numeric(12,2) check (deposit_amount is null or deposit_amount >= 0),
+  original_file_id uuid not null,
+  original_name    text check (length(original_name) <= 200),
+  pdf_file_id      uuid,
+  note             text check (length(note) <= 1000),
+  created_by       uuid default auth.uid(),
+  created_at       timestamptz not null default now(),
+  removed_at       timestamptz,
+  removed_reason   text,
+  foreign key (property_id, lease_id) references public.leases(property_id, id),
+  foreign key (property_id, original_file_id) references public.secure_files(property_id, id),
+  foreign key (property_id, pdf_file_id) references public.secure_files(property_id, id),
+  check (period_to is null or period_from is null or period_to >= period_from),
+  check (removed_at is null or length(btrim(coalesce(removed_reason, ''))) > 0)
+);
+create index on public.room_documents (property_id, room_code);
+
+alter table public.room_documents enable row level security;
+alter table public.room_documents force row level security;
+create policy rdoc_read on public.room_documents for select to authenticated
+  using (private.can(property_id, 'contracts') and ((category <> 'review' and not restricted) or private.is_owner(property_id)));
+revoke all on public.room_documents from anon, authenticated;
+grant select on public.room_documents to authenticated;
+create trigger audit_room_documents after insert or update or delete on public.room_documents
+  for each row execute function private.audit_row();
+
+-- 3. Add a document (from the room page). p: {room, category, title, tenant_name, period_from, period_to,
+--    monthly_rent, deposit_amount, lease_id, note, original: {mime, b64, name}, pdf: {mime, b64}}
+create or replace function public.room_document_add(p_property uuid, p jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare room text := btrim(coalesce(p->>'room', '')); cat text := coalesce(nullif(p->>'category', ''), 'current');
+        restr boolean := coalesce((p->>'restricted')::boolean, false); k text; ofid uuid; pfid uuid; did uuid; lid uuid;
+        omime text := p->'original'->>'mime';
+begin
+  if not private.can(p_property, 'contracts') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if (cat = 'review' or restr) and not private.is_owner(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if cat not in ('current','previous','review') then raise exception 'invalid' using errcode = 'P0001'; end if;
+  if not exists (select 1 from public.rooms where property_id = p_property and code = room) then
+    raise exception 'room not found' using errcode = 'P0002'; end if;
+  lid := private.try_uuid(p->>'lease_id');
+  if lid is not null and not exists (select 1 from public.leases l join public.rooms r on r.id = l.room_id
+                                     where l.id = lid and l.property_id = p_property and r.code = room) then
+    raise exception 'not found' using errcode = 'P0002'; end if;
+  k := case when cat = 'review' or restr then 'restricted_doc' else 'contract' end;
+  ofid := private.store_file(p_property, k, omime, p->'original'->>'b64', null);
+  if ofid is null then raise exception 'invalid file' using errcode = 'P0001'; end if;
+  if omime = 'application/pdf' then pfid := ofid;
+  elsif p->'pdf' is not null and p->'pdf'->>'b64' is not null then
+    if p->'pdf'->>'mime' <> 'application/pdf' then raise exception 'invalid file' using errcode = 'P0001'; end if;
+    pfid := private.store_file(p_property, k, 'application/pdf', p->'pdf'->>'b64', null);
+  end if;
+  insert into public.room_documents(property_id, room_code, lease_id, category, restricted, title, tenant_name, period_from, period_to,
+      monthly_rent, deposit_amount, original_file_id, original_name, pdf_file_id, note)
+  values (p_property, room, lid, cat, restr,
+      coalesce(nullif(btrim(p->>'title'), ''), 'สัญญาเช่า'), nullif(btrim(p->>'tenant_name'), ''),
+      nullif(p->>'period_from', '')::date, nullif(p->>'period_to', '')::date,
+      private.money_or_null(p->>'monthly_rent'), private.money_or_null(p->>'deposit_amount'),
+      ofid, left(nullif(btrim(p->'original'->>'name'), ''), 200), pfid, nullif(btrim(p->>'note'), ''))
+  returning id into did;
+  return did;
+end $$;
+revoke all on function public.room_document_add(uuid, jsonb) from public, anon;
+grant execute on function public.room_document_add(uuid, jsonb) to authenticated;
+
+-- 4. Owner moves a document between groups (e.g. review -> previous). Never deletes; hiding needs a reason.
+create or replace function public.room_document_set(p_doc uuid, p_category text, p_reason text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare d record;
+begin
+  select * into d from public.room_documents where id = p_doc for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(d.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_category = 'hidden' then
+    if nullif(btrim(coalesce(p_reason, '')), '') is null then raise exception 'please give a reason' using errcode = 'P0001'; end if;
+    update public.room_documents set removed_at = now(), removed_reason = btrim(p_reason) where id = d.id and removed_at is null;
+  elsif p_category in ('current','previous','review') then
+    update public.room_documents set category = p_category, removed_at = null, removed_reason = null where id = d.id;
+  else raise exception 'invalid' using errcode = 'P0001'; end if;
+end $$;
+revoke all on function public.room_document_set(uuid, text, text) from public, anon;
+grant execute on function public.room_document_set(uuid, text, text) to authenticated;
+
+-- ===== 20270110000031_login_accounts.sql =====
+-- User management for a single property: the Owner makes a username + temporary password for each helper
+-- (for example Mom), sets what they may see, can reset the password or suspend the login, and nobody else
+-- can sign up on their own. Existing accounts, members and tenant accounts are not changed.
+
+-- 1. Public sign-up switch (closed by default; the old "register and wait for approval" flow is kept for later)
+alter table public.app_settings add column if not exists allow_public_signup boolean not null default false;
+
+create or replace function public.signup_open()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select allow_public_signup or not single_property from public.app_settings where id), true)
+$$;
+revoke all on function public.signup_open() from public;
+grant execute on function public.signup_open() to anon, authenticated;
+
+-- Blocks sign-up in the database too (not only by hiding the button). Owner-made logins pass with a flag.
+create or replace function private.guard_signup()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if current_setting('hostflow.owner_login', true) = 'on' or public.signup_open() then return new; end if;
+  raise exception 'sign-up is closed' using errcode = '42501';
+end $$;
+drop trigger if exists hostflow_guard_signup on auth.users;
+create trigger hostflow_guard_signup before insert on auth.users for each row execute function private.guard_signup();
+
+-- 2. Logins made by the Owner
+create table if not exists public.login_accounts (
+  user_id      uuid primary key references auth.users(id) on delete cascade,
+  property_id  uuid not null references public.properties(id) on delete cascade,
+  username     text not null check (username ~ '^[a-z0-9][a-z0-9._-]{2,29}$'),
+  display_name text not null check (length(btrim(display_name)) between 1 and 60),
+  must_change  boolean not null default true,
+  suspended_at timestamptz,
+  created_by   uuid,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create unique index if not exists login_accounts_username on public.login_accounts (lower(username));
+alter table public.login_accounts enable row level security;
+alter table public.login_accounts force row level security;
+drop policy if exists login_accounts_read on public.login_accounts;
+create policy login_accounts_read on public.login_accounts for select to authenticated
+  using (user_id = auth.uid() or private.is_owner(property_id));
+revoke all on public.login_accounts from public, anon, authenticated;
+grant select on public.login_accounts to authenticated;
+
+create or replace function private.login_email(p_username text)
+returns text language sql immutable set search_path = '' as $$
+  select lower(btrim(p_username)) || '@login.hostflow.invalid'
+$$;
+
+create or replace function private.check_password(p text)
+returns void language plpgsql immutable set search_path = '' as $$
+begin
+  if p is null or length(p) < 10 or length(p) > 72 then
+    raise exception 'password must be 10 to 72 characters' using errcode = 'P0001'; end if;
+end $$;
+
+-- 3. Owner: make a login. The password is never stored in clear or written to the audit log.
+create or replace function public.team_create_login(p_property uuid, p_username text, p_display_name text, p_password text,
+                                                    p_role public.member_role, p_permissions jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare u text := lower(btrim(coalesce(p_username, ''))); uid uuid := gen_random_uuid(); em text;
+begin
+  if not private.is_owner(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_role not in ('admin', 'housekeeping') then raise exception 'only admin or housekeeping' using errcode = 'P0001'; end if;
+  if u !~ '^[a-z0-9][a-z0-9._-]{2,29}$' then raise exception 'invalid username' using errcode = 'P0001'; end if;
+  perform private.check_password(p_password);
+  em := private.login_email(u);
+  if exists (select 1 from public.login_accounts where lower(username) = u) or exists (select 1 from auth.users where lower(email) = em) then
+    raise exception 'username taken' using errcode = '23505'; end if;
+  perform set_config('hostflow.owner_login', 'on', true);
+  insert into auth.users(instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                         raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                         confirmation_token, recovery_token, email_change_token_new, email_change,
+                         email_change_token_current, phone_change, phone_change_token, reauthentication_token)
+  values ('00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', em,
+          extensions.crypt(p_password, extensions.gen_salt('bf')), now(),
+          '{"provider":"email","providers":["email"]}'::jsonb,
+          jsonb_build_object('username', u, 'display_name', btrim(p_display_name)), now(), now(),
+          '', '', '', '', '', '', '', '');
+  insert into auth.identities(id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), uid, uid::text, jsonb_build_object('sub', uid::text, 'email', em, 'email_verified', true),
+          'email', null, now(), now());
+  perform set_config('hostflow.owner_login', 'off', true);
+  insert into public.login_accounts(user_id, property_id, username, display_name, created_by)
+  values (uid, p_property, u, btrim(p_display_name), auth.uid());
+  insert into public.memberships(property_id, user_id, role, permissions)
+  values (p_property, uid, p_role, case when p_role = 'admin' then private.clean_permissions(p_permissions) else '{}'::jsonb end);
+  perform private.audit(p_property, 'create_login', 'login_accounts', uid::text, null,
+                        jsonb_build_object('username', u, 'role', p_role, 'permissions', p_permissions));
+  return uid;
+end $$;
+
+-- 4. Owner: new temporary password (the person must change it at the next sign-in)
+create or replace function public.team_reset_login(p_property uuid, p_user uuid, p_password text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_owner(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if not exists (select 1 from public.login_accounts where user_id = p_user and property_id = p_property) then
+    raise exception 'not found' using errcode = 'P0002'; end if;
+  perform private.check_password(p_password);
+  update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')), updated_at = now() where id = p_user;
+  delete from auth.refresh_tokens where user_id::text = p_user::text;
+  delete from auth.sessions where user_id = p_user;
+  update public.login_accounts set must_change = true, updated_at = now() where user_id = p_user;
+  perform private.audit(p_property, 'reset_login', 'login_accounts', p_user::text, null, null);
+end $$;
+
+-- 5. Owner: suspend or allow again (signs the person out everywhere when suspended)
+create or replace function public.team_suspend_login(p_property uuid, p_user uuid, p_suspend boolean)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_owner(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if not exists (select 1 from public.login_accounts where user_id = p_user and property_id = p_property) then
+    raise exception 'not found' using errcode = 'P0002'; end if;
+  update auth.users set banned_until = case when p_suspend then '2999-12-31 00:00:00+00'::timestamptz else null end, updated_at = now() where id = p_user;
+  if p_suspend then
+    delete from auth.refresh_tokens where user_id::text = p_user::text;
+    delete from auth.sessions where user_id = p_user;
+  end if;
+  update public.login_accounts set suspended_at = case when p_suspend then now() else null end, updated_at = now() where user_id = p_user;
+  perform private.audit(p_property, case when p_suspend then 'suspend_login' else 'unsuspend_login' end, 'login_accounts', p_user::text, null, null);
+end $$;
+
+-- 6. The person: change their own password (required after a temporary one)
+create or replace function public.change_my_password(p_password text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); a record;
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
+  perform private.check_password(p_password);
+  select * into a from public.login_accounts where user_id = uid;
+  if not found then raise exception 'use the reset link for email accounts' using errcode = 'P0001'; end if;
+  if a.suspended_at is not null then raise exception 'forbidden' using errcode = '42501'; end if;
+  update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')), updated_at = now() where id = uid;
+  update public.login_accounts set must_change = false, updated_at = now() where user_id = uid;
+  perform private.audit(a.property_id, 'change_password', 'login_accounts', uid::text, null, null);
+end $$;
+
+revoke all on function public.team_create_login(uuid, text, text, text, public.member_role, jsonb) from public, anon;
+revoke all on function public.team_reset_login(uuid, uuid, text) from public, anon;
+revoke all on function public.team_suspend_login(uuid, uuid, boolean) from public, anon;
+revoke all on function public.change_my_password(text) from public, anon;
+grant execute on function public.team_create_login(uuid, text, text, text, public.member_role, jsonb) to authenticated;
+grant execute on function public.team_reset_login(uuid, uuid, text) to authenticated;
+grant execute on function public.team_suspend_login(uuid, uuid, boolean) to authenticated;
+grant execute on function public.change_my_password(text) to authenticated;
+
+-- ===== 20270111000032_final_improvement.sql =====
+-- Final Improvement (Dec 2026): screen settings per account, full document management (edit, move, replace, trash,
+-- restore, history), owner can rename a login, and the tenant portal is off unless the Owner turns it on.
+-- Nothing is deleted: a "deleted" document goes to the trash (removed_at) and every change is in the audit log.
+
+-- 1. Screen settings follow the account (theme, colour, text size), not only the device.
+alter table public.profiles add column if not exists ui_prefs jsonb not null default '{}'::jsonb;
+
+create or replace function public.set_my_ui_prefs(p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); cur jsonb; k text; v text;
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
+  select coalesce(ui_prefs, '{}'::jsonb) into cur from public.profiles where id = uid;
+  if not found then insert into public.profiles(id) values (uid) on conflict do nothing; cur := '{}'::jsonb; end if;
+  for k, v in select key, value #>> '{}' from jsonb_each(coalesce(p, '{}'::jsonb)) loop
+    if k = 'theme' and v in ('auto','light','dark') then cur := cur || jsonb_build_object(k, v);
+    elsif k = 'accent' and v in ('blue','emerald','champagne','sky','amber','violet','rose') then cur := cur || jsonb_build_object(k, v);
+    elsif k = 'fs' and v in ('sm','md','lg','xl','xxl') then cur := cur || jsonb_build_object(k, v);
+    elsif k = 'view' and v in ('cards','table') then cur := cur || jsonb_build_object(k, v);
+    end if;
+  end loop;
+  update public.profiles set ui_prefs = cur where id = uid;
+  return cur;
+end $$;
+revoke all on function public.set_my_ui_prefs(jsonb) from public, anon;
+grant execute on function public.set_my_ui_prefs(jsonb) to authenticated;
+
+-- 2. Documents: more groups, edit everything, move to another room, replace the file, trash and restore.
+alter table public.room_documents drop constraint if exists room_documents_category_check;
+alter table public.room_documents add constraint room_documents_category_check
+  check (category in ('current','previous','ended','review','duplicate'));
+alter table public.room_documents add column if not exists updated_at timestamptz;
+alter table public.room_documents add column if not exists replaced_file_ids uuid[] not null default '{}';
+
+create or replace function private.doc_can_edit(d public.room_documents)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select private.can(d.property_id, 'contracts') and ((d.category not in ('review','duplicate') and not d.restricted) or private.is_owner(d.property_id))
+$$;
+
+-- p: any of {title, tenant_name, period_from, period_to, monthly_rent, deposit_amount, note, room, lease_id, category, restricted}
+create or replace function public.room_document_update(p_doc uuid, p jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare d public.room_documents; room text; lid uuid; cat text; restr boolean;
+begin
+  select * into d from public.room_documents where id = p_doc for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.doc_can_edit(d) then raise exception 'forbidden' using errcode = '42501'; end if;
+  room := coalesce(nullif(btrim(p->>'room'), ''), d.room_code);
+  if not exists (select 1 from public.rooms where property_id = d.property_id and code = room) then
+    raise exception 'room not found' using errcode = 'P0002'; end if;
+  lid := case when p ? 'lease_id' then private.try_uuid(p->>'lease_id') when room <> d.room_code then null else d.lease_id end;
+  if lid is not null and not exists (select 1 from public.leases l join public.rooms r on r.id = l.room_id
+                                     where l.id = lid and l.property_id = d.property_id and r.code = room) then
+    raise exception 'not found' using errcode = 'P0002'; end if;
+  cat := coalesce(nullif(p->>'category', ''), d.category);
+  if cat not in ('current','previous','ended','review','duplicate') then raise exception 'invalid' using errcode = 'P0001'; end if;
+  restr := coalesce((p->>'restricted')::boolean, d.restricted);
+  if (cat in ('review','duplicate') or restr) and not private.is_owner(d.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p ? 'title' and length(btrim(coalesce(p->>'title', ''))) not between 1 and 200 then raise exception 'invalid' using errcode = 'P0001'; end if;
+  update public.room_documents set
+    room_code = room, lease_id = lid, category = cat, restricted = restr,
+    title = case when p ? 'title' then btrim(p->>'title') else title end,
+    tenant_name = case when p ? 'tenant_name' then nullif(btrim(p->>'tenant_name'), '') else tenant_name end,
+    period_from = case when p ? 'period_from' then nullif(p->>'period_from', '')::date else period_from end,
+    period_to = case when p ? 'period_to' then nullif(p->>'period_to', '')::date else period_to end,
+    monthly_rent = case when p ? 'monthly_rent' then private.money_or_null(p->>'monthly_rent') else monthly_rent end,
+    deposit_amount = case when p ? 'deposit_amount' then private.money_or_null(p->>'deposit_amount') else deposit_amount end,
+    note = case when p ? 'note' then nullif(btrim(p->>'note'), '') else note end,
+    updated_at = now()
+  where id = d.id;
+end $$;
+
+-- New file instead of the old one. The old files are kept (listed in replaced_file_ids) and the audit log shows the change.
+create or replace function public.room_document_replace(p_doc uuid, p jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare d public.room_documents; k text; ofid uuid; pfid uuid; omime text := p->'original'->>'mime';
+begin
+  select * into d from public.room_documents where id = p_doc for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.doc_can_edit(d) then raise exception 'forbidden' using errcode = '42501'; end if;
+  k := case when d.category in ('review','duplicate') or d.restricted then 'restricted_doc' else 'contract' end;
+  ofid := private.store_file(d.property_id, k, omime, p->'original'->>'b64', null);
+  if ofid is null then raise exception 'invalid file' using errcode = 'P0001'; end if;
+  if omime = 'application/pdf' then pfid := ofid;
+  elsif p->'pdf'->>'b64' is not null then
+    if p->'pdf'->>'mime' <> 'application/pdf' then raise exception 'invalid file' using errcode = 'P0001'; end if;
+    pfid := private.store_file(d.property_id, k, 'application/pdf', p->'pdf'->>'b64', null);
+  end if;
+  update public.room_documents set
+    replaced_file_ids = replaced_file_ids || array_remove(array[d.original_file_id, d.pdf_file_id], null),
+    original_file_id = ofid, pdf_file_id = pfid,
+    original_name = left(coalesce(nullif(btrim(p->'original'->>'name'), ''), original_name), 200), updated_at = now()
+  where id = d.id;
+end $$;
+
+create or replace function public.room_document_trash(p_doc uuid, p_reason text, p_restore boolean default false)
+returns void language plpgsql security definer set search_path = '' as $$
+declare d public.room_documents;
+begin
+  select * into d from public.room_documents where id = p_doc for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.doc_can_edit(d) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_restore then
+    update public.room_documents set removed_at = null, removed_reason = null, updated_at = now() where id = d.id;
+  else
+    if nullif(btrim(coalesce(p_reason, '')), '') is null then raise exception 'please give a reason' using errcode = 'P0001'; end if;
+    update public.room_documents set removed_at = now(), removed_reason = left(btrim(p_reason), 300), updated_at = now() where id = d.id;
+  end if;
+end $$;
+
+-- Change history of one document, newest first (Owner only; reads the audit log).
+create or replace function public.room_document_history(p_doc uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare pid uuid;
+begin
+  select property_id into pid from public.room_documents where id = p_doc;
+  if pid is null then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(pid) then raise exception 'forbidden' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object(
+      'at', a.created_at, 'action', a.action,
+      'by', coalesce(la.display_name, pr.full_name, 'ระบบ'),
+      'changed', (select coalesce(jsonb_agg(k.key), '[]'::jsonb) from jsonb_each(coalesce(a.after, '{}'::jsonb)) k
+                  where k.key not in ('updated_at') and (a.before is null or a.before->k.key is distinct from k.value)))
+      order by a.created_at desc)
+    from public.audit_logs a left join public.login_accounts la on la.user_id = a.actor_id left join public.profiles pr on pr.id = a.actor_id
+    where a.entity = 'room_documents' and a.entity_id = p_doc::text), '[]'::jsonb);
+end $$;
+
+revoke all on function public.room_document_update(uuid, jsonb) from public, anon;
+revoke all on function public.room_document_replace(uuid, jsonb) from public, anon;
+revoke all on function public.room_document_trash(uuid, text, boolean) from public, anon;
+revoke all on function public.room_document_history(uuid) from public, anon;
+grant execute on function public.room_document_update(uuid, jsonb) to authenticated;
+grant execute on function public.room_document_replace(uuid, jsonb) to authenticated;
+grant execute on function public.room_document_trash(uuid, text, boolean) to authenticated;
+grant execute on function public.room_document_history(uuid) to authenticated;
+
+-- Documents in the trash stay readable for the Owner only (to restore them).
+drop policy if exists rdoc_read on public.room_documents;
+create policy rdoc_read on public.room_documents for select to authenticated
+  using (private.can(property_id, 'contracts')
+         and ((category not in ('review','duplicate') and not restricted and removed_at is null) or private.is_owner(property_id)));
+
+-- 3. Owner renames a login (username and/or display name). Sessions stay; the next sign-in uses the new name.
+create or replace function public.team_update_login(p_property uuid, p_user uuid, p_username text, p_display_name text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare u text := lower(btrim(coalesce(p_username, ''))); a record; em text;
+begin
+  if not private.is_owner(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  select * into a from public.login_accounts where user_id = p_user and property_id = p_property for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if u = '' then u := a.username; end if;
+  if u !~ '^[a-z0-9][a-z0-9._-]{2,29}$' then raise exception 'invalid username' using errcode = 'P0001'; end if;
+  if length(btrim(coalesce(p_display_name, a.display_name))) not between 1 and 60 then raise exception 'invalid' using errcode = 'P0001'; end if;
+  em := private.login_email(u);
+  if u <> lower(a.username) and (exists (select 1 from public.login_accounts where lower(username) = u)
+                                 or exists (select 1 from auth.users where lower(email) = em)) then
+    raise exception 'username taken' using errcode = '23505'; end if;
+  update auth.users set email = em, updated_at = now(),
+         raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('username', u, 'display_name', btrim(coalesce(p_display_name, a.display_name)))
+   where id = p_user;
+  update auth.identities set identity_data = identity_data || jsonb_build_object('email', em), updated_at = now()
+   where user_id = p_user and provider = 'email';
+  update public.login_accounts set username = u, display_name = btrim(coalesce(p_display_name, a.display_name)), updated_at = now() where user_id = p_user;
+  perform private.audit(p_property, 'update_login', 'login_accounts', p_user::text,
+                        jsonb_build_object('username', a.username, 'display_name', a.display_name),
+                        jsonb_build_object('username', u, 'display_name', btrim(coalesce(p_display_name, a.display_name))));
+end $$;
+revoke all on function public.team_update_login(uuid, uuid, text, text) from public, anon;
+grant execute on function public.team_update_login(uuid, uuid, text, text) to authenticated;
+
+-- 4. Tenant self-service (portal, repair requests from tenants) is off for this single property unless turned on.
+alter table public.app_settings add column if not exists tenant_portal_enabled boolean not null default false;
+create or replace function public.tenant_portal_open()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select tenant_portal_enabled or not single_property from public.app_settings where id), true)
+$$;
+revoke all on function public.tenant_portal_open() from public;
+grant execute on function public.tenant_portal_open() to anon, authenticated;
+
+-- ===== 20270112000033_backup_restore.sql =====
+-- Owner-only backup file made inside the app, and a safe restore from it.
+-- The restore never overwrites or deletes anything: it only puts back rows that are missing now
+-- (rooms, meters, tenants, leases, occupants, meter readings). Bills and payments are compared only,
+-- because re-adding money rows could change totals; those go through the full backup with the developer.
+
+create or replace function public.backup_snapshot(p_property uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare pid uuid := p_property;
+begin
+  if not private.is_owner(pid) then raise exception 'forbidden' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'format', 'hostflow-backup-1',
+    'property_id', pid,
+    'property_name', (select name from public.properties where id = pid),
+    'made_at', now(),
+    'tables', jsonb_build_object(
+      'room_types',      coalesce((select jsonb_agg(to_jsonb(x)) from public.room_types x where x.property_id = pid), '[]'),
+      'rooms',           coalesce((select jsonb_agg(to_jsonb(x)) from public.rooms x where x.property_id = pid), '[]'),
+      'meters',          coalesce((select jsonb_agg(to_jsonb(x)) from public.meters x where x.property_id = pid), '[]'),
+      'guests',          coalesce((select jsonb_agg(to_jsonb(x) - 'address_enc') from public.guests x where x.property_id = pid), '[]'),
+      'leases',          coalesce((select jsonb_agg(to_jsonb(x)) from public.leases x where x.property_id = pid), '[]'),
+      'lease_occupants', coalesce((select jsonb_agg(to_jsonb(x)) from public.lease_occupants x where x.property_id = pid), '[]'),
+      'meter_readings',  coalesce((select jsonb_agg(to_jsonb(x)) from public.meter_readings x where x.property_id = pid), '[]'),
+      'invoices',        coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'invoice_no', x.invoice_no, 'total', x.total, 'paid', x.paid, 'status', x.status))
+                                   from public.invoices x where x.property_id = pid), '[]'),
+      'payments',        coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'amount', x.amount, 'received_on', x.received_on))
+                                   from public.payments x where x.property_id = pid), '[]')
+    ));
+end $$;
+
+-- p_apply = false: check only. p_apply = true: add the missing rows (all or nothing).
+create or replace function public.backup_restore(p_property uuid, p jsonb, p_apply boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare pid uuid := p_property; t jsonb := p->'tables'; res jsonb := '{}'; n int; f int; miss int; tbl text;
+begin
+  if not private.is_owner(pid) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p->>'format' is distinct from 'hostflow-backup-1' then raise exception 'not a HostFlow backup file' using errcode = 'P0001'; end if;
+  if (p->>'property_id')::uuid is distinct from pid then raise exception 'backup is from another property' using errcode = 'P0001'; end if;
+
+  foreach tbl in array array['room_types','rooms','meters','guests','leases','lease_occupants','meter_readings','invoices','payments'] loop
+    f := jsonb_array_length(coalesce(t->tbl, '[]'));
+    execute format('select count(*) from jsonb_array_elements(coalesce($1, ''[]'')) e
+                    where (e->>''id'')::uuid not in (select id from public.%I where property_id = $2)', tbl)
+      into miss using t->tbl, pid;
+    n := 0;
+    if p_apply and miss > 0 and tbl not in ('invoices','payments') then
+      execute format('insert into public.%1$I select r.* from jsonb_populate_recordset(null::public.%1$I, $1) r
+                      where r.property_id = $2 and not exists (select 1 from public.%1$I x where x.id = r.id)
+                      on conflict do nothing', tbl)
+        using t->tbl, pid;
+      get diagnostics n = row_count;
+    end if;
+    res := res || jsonb_build_object(tbl, jsonb_build_object('in_file', f, 'missing', miss, 'added', n,
+                                                            'restorable', tbl not in ('invoices','payments')));
+  end loop;
+  if p_apply then
+    perform private.audit(pid, 'backup_restore', 'properties', pid::text, null,
+                          jsonb_build_object('made_at', p->>'made_at', 'result', res));
+  end if;
+  return res;
+end $$;
+
+revoke all on function public.backup_snapshot(uuid) from public, anon;
+revoke all on function public.backup_restore(uuid, jsonb, boolean) from public, anon;
+grant execute on function public.backup_snapshot(uuid) to authenticated;
+grant execute on function public.backup_restore(uuid, jsonb, boolean) to authenticated;
+
+-- ===== 20270112000034_tenant_guard.sql =====
+-- Tenant self-service guard in the database: tenant and door-QR functions answer 'closed' while the tenant portal is off.
+-- Only the first lines of each function change; the rest is the existing body.
+
+CREATE OR REPLACE FUNCTION public.door_open(p_code text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v jsonb;
+begin
+  -- Tenant self-service is off unless the Owner turns it on (checked in the database too, not only on the page).
+  if not public.tenant_portal_open() then return jsonb_build_object('ok', false, 'error', 'closed'); end if;
+  if coalesce(p_code, '') !~ '^[0-9A-F]{12}$' then return jsonb_build_object('ok', false); end if;
+  select jsonb_build_object('ok', true, 'property', p.name, 'room', r.code) into v
+    from public.rooms r join public.properties p on p.id = r.property_id where r.door_code = p_code;
+  return coalesce(v, jsonb_build_object('ok', false));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.door_repair(p_code text, p jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare r record;
+begin
+  -- Tenant self-service is off unless the Owner turns it on (checked in the database too, not only on the page).
+  if not public.tenant_portal_open() then return jsonb_build_object('ok', false, 'error', 'closed'); end if;
+  if coalesce(p_code, '') !~ '^[0-9A-F]{12}$' then return jsonb_build_object('ok', false); end if;
+  select * into r from public.rooms where door_code = p_code for update;
+  if not found then return jsonb_build_object('ok', false); end if;
+  if length(btrim(coalesce(p->>'title',''))) = 0 then raise exception 'please describe the problem' using errcode = 'P0001'; end if;
+  if (select count(*) from public.maintenance_requests where room_id = r.id and source = 'door' and created_at > now() - interval '24 hours') >= 3
+     or (select count(*) from public.maintenance_requests where property_id = r.property_id and source = 'door' and created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'too many reports, please try later' using errcode = 'P0001'; end if;
+  insert into public.maintenance_requests(property_id, room_id, source, title, detail, created_by)
+  values (r.property_id, r.id, 'door', left(btrim(p->>'title'), 120), nullif(left(btrim(p->>'detail'), 1000), ''), null);
+  perform private.notify(r.property_id, 'settings', 'repair_reported', jsonb_build_object('room', r.code, 'source', 'door'));
+  return jsonb_build_object('ok', true);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.tenant_home()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare lid uuid := private.tenant_lease();
+begin
+  -- Tenant self-service is off unless the Owner turns it on (checked in the database too, not only on the page).
+  if not public.tenant_portal_open() then return jsonb_build_object('ok', false, 'error', 'closed'); end if;
+  if lid is null then return jsonb_build_object('ok', false); end if;
+  return jsonb_build_object('ok', true, 'bill', private.bill_view(lid), 'portal', private.portal_view(lid),
+    'receipts', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'number', r.number, 'issued_at', r.issued_at,
+                    'amount', p.amount, 'kind', p.kind) order by r.issued_at desc)
+              from public.receipts r join public.payments p on p.id = r.payment_id
+             where p.lease_id = lid and r.voided_at is null and p.voided_at is null
+               and r.issued_at > now() - interval '400 days'), '[]'::jsonb));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.tenant_repair(p jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare lid uuid;
+begin
+  -- Tenant self-service is off unless the Owner turns it on (checked in the database too, not only on the page).
+  if not public.tenant_portal_open() then return jsonb_build_object('ok', false, 'error', 'closed'); end if;
+  select lease_id into lid from public.tenant_accounts where user_id = auth.uid() and revoked_at is null for update;
+  if lid is null then return jsonb_build_object('ok', false); end if;
+  return private.portal_repair_for(lid, p);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.tenant_submit_slip(p jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare lid uuid;
+begin
+  -- Tenant self-service is off unless the Owner turns it on (checked in the database too, not only on the page).
+  if not public.tenant_portal_open() then return jsonb_build_object('ok', false, 'error', 'closed'); end if;
+  select lease_id into lid from public.tenant_accounts where user_id = auth.uid() and revoked_at is null for update;
+  if lid is null then return jsonb_build_object('ok', false); end if;
+  return private.slip_submit(lid, null, p);
+end $function$
+;
+
+-- ===== 20270112000035_free_password.sql =====
+-- =====================================================================
+-- HostFlow · Free password choice (2026-12-22, asked by the owner)
+--   * Any password the person likes: no minimum length or character rules.
+--     It only must not be empty, and at most 72 bytes (bcrypt limit).
+--   * change_my_password now works for every account (email or username),
+--     and asks for the current password unless it is the first change after
+--     a temporary password. Passwords are only ever stored as bcrypt hashes.
+-- =====================================================================
+create or replace function private.check_password(p text)
+returns void language plpgsql immutable set search_path = '' as $$
+begin
+  if p is null or length(p) < 1 or octet_length(p) > 72 then
+    raise exception 'password must be 1 to 72 bytes' using errcode = 'P0001'; end if;
+end $$;
+
+drop function if exists public.change_my_password(text);
+
+create or replace function public.change_my_password(p_password text, p_current text default null)
+returns void language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); a record; is_login boolean; prop uuid; need_current boolean;
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
+  perform private.check_password(p_password);
+  select * into a from public.login_accounts where user_id = uid;
+  is_login := found;
+  if is_login and a.suspended_at is not null then raise exception 'forbidden' using errcode = '42501'; end if;
+  need_current := not (is_login and a.must_change);
+  if need_current and not exists (
+       select 1 from auth.users u where u.id = uid and u.encrypted_password is not null
+         and u.encrypted_password = extensions.crypt(coalesce(p_current, ''), u.encrypted_password)) then
+    raise exception 'wrong current password' using errcode = '28P01'; end if;
+  update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')), updated_at = now() where id = uid;
+  if is_login then
+    update public.login_accounts set must_change = false, updated_at = now() where user_id = uid;
+    prop := a.property_id;
+  else
+    select m.property_id into prop from public.memberships m where m.user_id = uid order by m.created_at limit 1;
+  end if;
+  if prop is not null then perform private.audit(prop, 'change_password', 'auth.users', uid::text, null, null); end if;
+end $$;
+
+revoke all on function public.change_my_password(text, text) from public, anon;
+grant execute on function public.change_my_password(text, text) to authenticated;
+
+-- ===== 20270112000036_future_bill_date.sql =====
+-- HostFlow · Bills may carry a date up to 31 days ahead (owner's choice, 2026-12-22). Earlier dates still need a reason; nothing else changes.
+create or replace function public.issue_invoice(p_invoice uuid, p_issue_date date default null, p_reason text default null)
+returns text language plpgsql security definer set search_path = '' as $$
+declare i record; prop record; today date; d date; due date; num text; who text; room text; l record; r record; stay jsonb;
+begin
+  select * into i from public.invoices where id = p_invoice for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(i.property_id, 'finance_edit') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if i.status <> 'draft' then raise exception 'invoice already issued' using errcode = 'P0001'; end if;
+  if not exists (select 1 from public.invoice_lines where invoice_id = i.id) or i.total <= 0 then
+    raise exception 'bill has no amount' using errcode = 'P0001'; end if;
+  select * into prop from public.properties where id = i.property_id;
+  today := private.today_at(i.property_id);
+  d := coalesce(p_issue_date, today);
+  if d > today + 31 then raise exception 'issue date is too far ahead' using errcode = 'P0001'; end if;
+  if d < today and coalesce(btrim(p_reason), '') = '' then raise exception 'backdated document needs a reason' using errcode = 'P0001'; end if;
+  if d < today - 400 then raise exception 'issue date is too far back' using errcode = 'P0001'; end if;
+
+  if i.kind = 'monthly' then
+    select * into l from public.leases where id = i.lease_id;
+    due := i.period_month + (l.due_day - 1);  -- Excel cycle: the bill for month M is due on day N of month M
+    who := private.lease_tenant_name(l.id);
+    select code into room from public.rooms where id = l.room_id;
+  elsif i.reservation_id is not null then
+    select * into r from public.reservations where id = i.reservation_id;
+    stay := jsonb_build_object('check_in', r.check_in_date, 'check_out', r.check_out_date);
+    due := greatest(d, r.check_in_date);
+    select g.full_name into who from public.reservation_guests rg join public.guests g on g.id = rg.guest_id
+     where rg.reservation_id = r.id and rg.is_primary;
+    select string_agg(rm.code, ', ' order by rm.code) into room from public.reservation_rooms rr join public.rooms rm on rm.id = rr.room_id
+     where rr.reservation_id = r.id;
+  else
+    due := d;
+  end if;
+  if i.lease_id is not null and i.kind <> 'monthly' then
+    who := private.lease_tenant_name(i.lease_id);
+    select rm.code into room from public.leases ls join public.rooms rm on rm.id = ls.room_id where ls.id = i.lease_id;
+  end if;
+  num := prop.invoice_prefix || extract(year from d)::int || '-' || lpad(private.next_doc_no(i.property_id, 'invoice', extract(year from d)::int)::text, 4, '0');
+
+  update public.invoices set status = 'issued', invoice_no = num, issue_date = d, due_date = due,
+         backdate_reason = case when d < today then btrim(p_reason) end, issued_at = now(), issued_by = auth.uid(),
+         snapshot = jsonb_build_object(
+           'number', num, 'issue_date', d, 'due_date', due, 'kind', i.kind, 'period_month', i.period_month,
+           'property', jsonb_build_object('name', prop.name, 'legal_name', coalesce(prop.legal_name, prop.name), 'address', prop.address,
+                                          'phone', prop.phone, 'tax_id', prop.tax_id, 'payee', prop.receipt_payee_name),
+           'customer', who, 'room', room, 'pay_to', prop.pay_to, 'note', prop.bill_note,
+           'stay', stay,
+           'lines', (select jsonb_agg(jsonb_build_object('kind', kind, 'description', description, 'quantity', quantity,
+                       'unit_price', unit_price, 'amount', amount, 'prev', prev_reading, 'curr', curr_reading) order by sort, description)
+                     from public.invoice_lines where invoice_id = i.id),
+           'total', i.total, 'currency', prop.currency, 'backdated', d < today)
+   where id = i.id;
+  perform private.audit(i.property_id, 'issue', 'invoices', i.id::text, null,
+    jsonb_build_object('number', num, 'issue_date', d, 'total', i.total, 'backdate_reason', case when d < today then p_reason end));
+  return num;
+end $$;
+
+-- ===== 20270112000037_legacy_tenant_name.sql =====
+-- HostFlow · Old bills from Excel: keep the tenant name and address written in that month's file (2026-12-22, asked by the owner)
+--   so a month's old bills can be printed in the Excel "ใบแจ้งค่าเช่าห้องพัก" layout.
+--   Owner-only like the rest of legacy_bills (policy lb_read). Never income, never money owed, never billed again.
+alter table public.legacy_bills add column if not exists tenant_name text check (tenant_name is null or length(tenant_name) <= 200);
+alter table public.legacy_bills add column if not exists tenant_address text check (tenant_address is null or length(tenant_address) <= 500);
+
+-- Excel check: a month already imported is still skipped (amounts never change), but the preview says the name will be filled in.
+create or replace function private.excel_row_check(p_property uuid, d jsonb, p_seen text[])
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare k text; m date; n numeric; parts numeric; msg text[] := '{}';
+begin
+  begin m := (d->>'month')::date; exception when others then m := null; end;
+  if m is null then return jsonb_build_object('action','error','message','ไม่รู้ว่าเป็นไฟล์ของเดือนไหน'); end if;
+  k := btrim(coalesce(d->>'room','')) || '|' || to_char(m, 'YYYY-MM');
+  if btrim(coalesce(d->>'room','')) = '' then return jsonb_build_object('action','error','message','ไม่มีเลขห้อง'); end if;
+  if not exists (select 1 from public.rooms where property_id = p_property and code = btrim(d->>'room')) then
+    return jsonb_build_object('action','error','key',k,'message','ไม่พบห้อง ' || (d->>'room') || ' ใน HostFlow'); end if;
+  if k = any(p_seen) then return jsonb_build_object('action','error','key',k,'message','ห้องเดียวกันเดือนเดียวกันซ้ำในไฟล์ที่เลือก'); end if;
+  begin
+    perform nullif(d->>'rent','')::numeric, nullif(d->>'water','')::numeric, nullif(d->>'e_prev','')::numeric,
+            nullif(d->>'e_curr','')::numeric, nullif(d->>'e_amount','')::numeric, nullif(d->>'common','')::numeric, nullif(d->>'total','')::numeric;
+  exception when others then return jsonb_build_object('action','error','key',k,'message','มีช่องที่ไม่ใช่ตัวเลข'); end;
+  if nullif(d->>'e_curr','')::numeric < nullif(d->>'e_prev','')::numeric then
+    msg := msg || 'เลขมิเตอร์ครั้งนี้น้อยกว่าครั้งก่อน'::text; end if;
+  n := nullif(d->>'total','')::numeric;
+  parts := coalesce(nullif(d->>'rent','')::numeric,0) + coalesce(nullif(d->>'water','')::numeric,0)
+         + coalesce(nullif(d->>'e_amount','')::numeric,0) + coalesce(nullif(d->>'common','')::numeric,0);
+  if n is not null and abs(n - parts) > 0.005 then msg := msg || ('ยอดรวมในไฟล์ ' || n || ' ไม่เท่ากับผลรวมรายการ ' || parts)::text; end if;
+  if n is null and parts > 0 and coalesce(btrim(d->>'tenant_name'),'') = '' then msg := msg || 'มีค่าเช่าแต่ไม่มีชื่อผู้เช่าและไม่มียอดรวม'::text; end if;
+  if exists (select 1 from public.legacy_bills where property_id = p_property and room_code = btrim(d->>'room') and period_month = m) then
+    return jsonb_build_object('action','skip_duplicate','key',k,'message',
+      case when coalesce(btrim(d->>'tenant_name'),'') <> '' and exists (select 1 from public.legacy_bills where property_id = p_property and room_code = btrim(d->>'room')
+                and period_month = m and (tenant_name is null or (tenant_address is null and coalesce(btrim(d->>'address'),'') <> '')))
+           then 'มีประวัติบิลห้องนี้เดือนนี้แล้ว · จะเติมชื่อและที่อยู่ผู้เช่าให้ (ยอดเงินไม่เปลี่ยน)'
+           else 'มีประวัติบิลห้องนี้เดือนนี้แล้ว (นำเข้าไปก่อนหน้า)' end); end if;
+  return jsonb_build_object('action','create','key',k,'message', nullif(array_to_string(msg, ' · '), ''));
+end $$;
+
+
+-- Excel write: the old-bill copy now keeps the name and address from that month's file.
+create or replace function private.excel_row_commit(j record, r record)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare d jsonb := r.data; m date := (d->>'month')::date; rm record; bid uuid; newest date; om date; mid uuid; v numeric; cur record;
+begin
+  select * into rm from public.rooms where property_id = j.property_id and code = btrim(d->>'room');
+  insert into public.legacy_bills(property_id, room_code, period_month, rent, water, electric_prev, electric_curr, electric_amount,
+                                  common_fee, total, occupied, legacy_note, import_job_id, file_name, tenant_name, tenant_address)
+  values (j.property_id, rm.code, m, nullif(d->>'rent','')::numeric, nullif(d->>'water','')::numeric,
+          nullif(d->>'e_prev','')::numeric, nullif(d->>'e_curr','')::numeric, nullif(d->>'e_amount','')::numeric,
+          nullif(d->>'common','')::numeric, nullif(d->>'total','')::numeric,
+          coalesce(btrim(d->>'tenant_name'), '') <> '' or nullif(d->>'total','') is not null,
+          nullif(btrim(d->>'note'), ''), j.id, left(nullif(d->>'file',''), 200),
+          left(nullif(btrim(d->>'tenant_name'), ''), 200), left(nullif(btrim(d->>'address'), ''), 500))
+  returning id into bid;
+
+  select max((x.data->>'month')::date) into newest from public.import_rows x where x.job_id = j.id and x.action = 'create';
+  if m = newest and coalesce((j.expected->>'recon')::boolean, true) then
+    delete from public.recon_evidence where property_id = j.property_id and room_code = rm.code and source = 'excel' and as_of <= m;
+    insert into public.recon_evidence(property_id, room_code, source, ref, as_of, data, import_job_id)
+    values (j.property_id, rm.code, 'excel', left(coalesce(nullif(d->>'file',''), j.file_name), 200), m,
+            jsonb_strip_nulls(jsonb_build_object('tenant_name', nullif(btrim(d->>'tenant_name'), ''),
+              'monthly_rent', nullif(d->>'rent','')::numeric, 'water', nullif(d->>'water','')::numeric,
+              'common_fee', nullif(d->>'common','')::numeric, 'meter_prev', nullif(d->>'e_prev','')::numeric,
+              'meter_curr', nullif(d->>'e_curr','')::numeric, 'total', nullif(d->>'total','')::numeric,
+              'note', nullif(btrim(d->>'note'), ''))), j.id)
+    on conflict (property_id, room_code, source, ref) do update set as_of = excluded.as_of, data = excluded.data, import_job_id = excluded.import_job_id;
+  end if;
+
+  if coalesce((j.expected->>'opening_meters')::boolean, false) and m = newest then
+    om := date_trunc('month', coalesce(nullif(j.expected->>'opening_month','')::date, m))::date;
+    v := nullif(d->>'e_curr','')::numeric;
+    if v is not null then
+      select id into mid from public.meters where room_id = rm.id and kind = 'electric' and active;
+      if mid is null then insert into public.meters(property_id, room_id, kind) values (j.property_id, rm.id, 'electric') returning id into mid; end if;
+      select * into cur from public.meter_readings_current where meter_id = mid and period_month = om and read_type = 'regular';
+      if not found then
+        insert into public.meter_readings(property_id, meter_id, period_month, read_type, reading, reason, source)
+        values (j.property_id, mid, om, 'regular', v, 'ยกมาจาก Excel: ' || left(coalesce(nullif(d->>'file',''), j.file_name), 120), 'opening_import');
+      end if;   -- a reading already in HostFlow for that month is kept as it is (shown as a difference)
+    end if;
+  end if;
+  return bid;
+end $$;
+
+
+-- Excel import: rows already imported only get the missing name/address filled in; amounts stay as they were.
+create or replace function public.import_commit(p_job uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare j record; r record; c jsonb; seen text[] := '{}'; tid uuid; n int := 0; f int := 0; bf date; res jsonb;
+begin
+  select * into j from public.import_jobs where id = p_job for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(j.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if j.source <> 'excel_month' then
+    res := public.import_commit_2a(p_job);
+    -- tenants from the old system: facts without proof stay "pending" until the owner confirms them
+    if j.source = 'tenants' then
+      update public.leases l set pending_fields = array_remove(array['start_date','deposit_amount','deposit_received','occupants'],
+               case when nullif(r2.data->>'deposit_received','') is not null then 'deposit_received' end)
+        from public.import_rows r2 where r2.job_id = j.id and r2.target_id = l.id;
+    end if;
+    return res;
+  end if;
+  if j.status <> 'preview' then raise exception 'this import is already finished' using errcode = 'P0001'; end if;
+  for r in select * from public.import_rows where job_id = j.id order by row_no loop
+    c := private.import_check(j.property_id, j.source, r.data, seen);
+    if c->>'action' is distinct from r.action then
+      raise exception 'data changed since preview (row %); make a new preview', r.row_no using errcode = 'P0001'; end if;
+    if c->>'key' is not null and c->>'action' <> 'error' then seen := seen || (c->>'key'); end if;
+    if r.action = 'skip_duplicate' and coalesce(btrim(r.data->>'tenant_name'),'') <> '' then
+      update public.legacy_bills set tenant_name = coalesce(tenant_name, left(btrim(r.data->>'tenant_name'), 200)),
+             tenant_address = coalesce(tenant_address, left(nullif(btrim(r.data->>'address'), ''), 500))
+       where property_id = j.property_id and room_code = btrim(r.data->>'room') and period_month = (r.data->>'month')::date
+         and (tenant_name is null or (tenant_address is null and coalesce(btrim(r.data->>'address'),'') <> ''));
+      if found then f := f + 1; end if;
+    end if;
+    if r.action <> 'create' then continue; end if;
+    tid := private.excel_row_commit(j, r);
+    update public.import_rows set target_id = tid where id = r.id;
+    n := n + 1;
+  end loop;
+  -- the first month HostFlow bills (only moves forward, never back)
+  if nullif(j.expected->>'billing_from','') is not null then
+    bf := date_trunc('month', (j.expected->>'billing_from')::date)::date;
+    update public.properties set monthly_billing_from = bf
+     where id = j.property_id and (monthly_billing_from is null or monthly_billing_from < bf);
+  end if;
+  update public.import_jobs set status = 'committed', committed_at = now() where id = j.id;
+  perform private.audit(j.property_id, 'import_commit', 'import_jobs', j.id::text, null,
+    jsonb_build_object('source', j.source, 'written', n, 'names_filled', f, 'file', j.file_name));
+  return jsonb_build_object('written', n, 'names_filled', f);
+end $$;
+
+
+-- ===== 20270113000038_back_bills.sql =====
+-- HostFlow · Back bills (บิลย้อนหลัง) managed from the monthly bills page (2026-12-23, asked by the owner)
+--
+-- Months before monthly_billing_from were billed in the old Excel system. Their rows stay in legacy_bills (the Excel copy,
+-- with that month's tenant, amounts and meter numbers) and now get a full, owner-only life cycle:
+--   * correct a wrong row, with a reason, every change kept in legacy_bill_edits (before / after)
+--   * create a back bill for a room that never had one that month (starts as a draft; issuing stamps the REAL date)
+--   * record a payment only with evidence; the amount can never pass the bill total (no double receipt); a receipt per payment
+-- Still NEVER counted as income or money owed by itself: nothing here touches invoices, payments or the reports.
+-- The billing month (period_month) and the real document date (doc_date / issued_at) are kept apart:
+--   Excel rows keep the date their sheet carried (25th of the month before); a back bill made now is dated today.
+
+alter table public.legacy_bills
+  add column if not exists origin     text not null default 'excel' check (origin in ('excel','manual')),
+  add column if not exists bill_state text not null default 'excel' check (bill_state in ('excel','draft','issued')),
+  add column if not exists doc_no     text,
+  add column if not exists doc_date   date,          -- real date the back bill was issued (null for Excel rows: their sheet date applies)
+  add column if not exists issued_at  timestamptz,
+  add column if not exists created_by uuid,
+  add column if not exists paid       numeric(12,2) not null default 0 check (paid >= 0),
+  add column if not exists edited_at  timestamptz;
+alter table public.legacy_bills drop constraint if exists legacy_paid_le_total;
+alter table public.legacy_bills add constraint legacy_paid_le_total check (paid <= coalesce(total, 0));
+create unique index if not exists legacy_doc_no on public.legacy_bills (property_id, doc_no) where doc_no is not null;
+
+create table if not exists public.legacy_bill_edits (
+  id          uuid primary key default gen_random_uuid(),
+  property_id uuid not null references public.properties(id) on delete cascade,
+  bill_id     uuid not null references public.legacy_bills(id) on delete cascade,
+  reason      text not null check (length(btrim(reason)) between 1 and 500),
+  before      jsonb,
+  after       jsonb not null,
+  changed_by  uuid default auth.uid(),
+  changed_at  timestamptz not null default now()
+);
+create index if not exists legacy_bill_edits_bill on public.legacy_bill_edits (bill_id, changed_at);
+
+create table if not exists public.legacy_payments (
+  id          uuid primary key default gen_random_uuid(),
+  property_id uuid not null references public.properties(id) on delete cascade,
+  bill_id     uuid not null references public.legacy_bills(id) on delete restrict,
+  amount      numeric(12,2) not null check (amount > 0),
+  paid_on     date not null,
+  method      text not null default 'transfer' check (method in ('transfer','cash','promptpay','other')),
+  evidence    text not null check (length(btrim(evidence)) between 3 and 500),
+  receipt_no  text not null,
+  recorded_by uuid default auth.uid(),
+  recorded_at timestamptz not null default now(),
+  void_reason text,
+  voided_at   timestamptz,
+  voided_by   uuid,
+  unique (property_id, receipt_no),
+  check (voided_at is null or length(btrim(coalesce(void_reason, ''))) > 0)
+);
+create index if not exists legacy_payments_bill on public.legacy_payments (bill_id);
+
+alter table public.legacy_bill_edits enable row level security; alter table public.legacy_bill_edits force row level security;
+alter table public.legacy_payments  enable row level security; alter table public.legacy_payments  force row level security;
+drop policy if exists lbe_read on public.legacy_bill_edits;
+drop policy if exists lp_read on public.legacy_payments;
+create policy lbe_read on public.legacy_bill_edits for select to authenticated using (private.is_owner(property_id));
+create policy lp_read  on public.legacy_payments  for select to authenticated using (private.is_owner(property_id));
+revoke all on public.legacy_bill_edits, public.legacy_payments from anon;
+revoke insert, update, delete on public.legacy_bill_edits, public.legacy_payments from authenticated;
+grant select on public.legacy_bill_edits, public.legacy_payments to authenticated;
+drop trigger if exists audit_legacy_payments on public.legacy_payments;
+create trigger audit_legacy_payments after insert or update or delete on public.legacy_payments for each row execute function private.audit_row();
+
+-- Amounts from a form: '' means "not in the bill" (null), never 0. Negative numbers are refused.
+create or replace function private.legacy_num(p jsonb, k text)
+returns numeric language plpgsql immutable set search_path = '' as $$
+declare v numeric;
+begin
+  if not (p ? k) or btrim(coalesce(p->>k, '')) = '' then return null; end if;
+  v := round((p->>k)::numeric, 2);
+  if v < 0 then raise exception 'amounts cannot be negative' using errcode = 'P0001'; end if;
+  return v;
+exception when invalid_text_representation then raise exception 'please enter numbers only' using errcode = 'P0001';
+end $$;
+
+create or replace function private.legacy_sum(r public.legacy_bills)
+returns numeric language sql immutable set search_path = '' as $$
+  select coalesce(r.rent,0) + coalesce(r.water,0) + coalesce(r.electric_amount,0) + coalesce(r.common_fee,0)
+$$;
+
+-- Correct an Excel row or a back bill. Every change needs a reason and is kept (before / after).
+-- A bill with a recorded payment cannot change its amounts (void the payment first), so a receipt never disagrees with its bill.
+create or replace function public.legacy_bill_update(p_bill uuid, p jsonb, p_reason text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare b public.legacy_bills; n public.legacy_bills; tot numeric;
+begin
+  select * into b from public.legacy_bills where id = p_bill for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(b.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if length(btrim(coalesce(p_reason, ''))) = 0 then raise exception 'please say why this is changed' using errcode = 'P0001'; end if;
+  if b.paid > 0 then raise exception 'this bill has a recorded payment; cancel the payment before changing the amounts' using errcode = 'P0001'; end if;
+  n := b;
+  if p ? 'tenant_name'    then n.tenant_name    := nullif(btrim(left(p->>'tenant_name', 200)), ''); end if;
+  if p ? 'tenant_address' then n.tenant_address := nullif(btrim(left(p->>'tenant_address', 500)), ''); end if;
+  if p ? 'rent'           then n.rent           := private.legacy_num(p, 'rent'); end if;
+  if p ? 'water'          then n.water          := private.legacy_num(p, 'water'); end if;
+  if p ? 'electric_prev'  then n.electric_prev  := private.legacy_num(p, 'electric_prev'); end if;
+  if p ? 'electric_curr'  then n.electric_curr  := private.legacy_num(p, 'electric_curr'); end if;
+  if p ? 'electric_amount' then n.electric_amount := private.legacy_num(p, 'electric_amount'); end if;
+  if p ? 'common_fee'     then n.common_fee     := private.legacy_num(p, 'common_fee'); end if;
+  if n.electric_curr is not null and n.electric_prev is not null and n.electric_curr < n.electric_prev then
+    raise exception 'the meter number this month is lower than last month' using errcode = 'P0001'; end if;
+  tot := private.legacy_sum(n);
+  n.total := case when n.rent is null and n.water is null and n.electric_amount is null and n.common_fee is null then null else tot end;
+  update public.legacy_bills set tenant_name = n.tenant_name, tenant_address = n.tenant_address, rent = n.rent, water = n.water,
+    electric_prev = n.electric_prev, electric_curr = n.electric_curr, electric_amount = n.electric_amount, common_fee = n.common_fee,
+    total = n.total, occupied = n.total is not null or n.tenant_name is not null, edited_at = now()
+   where id = b.id;
+  insert into public.legacy_bill_edits(property_id, bill_id, reason, before, after)
+  values (b.property_id, b.id, btrim(p_reason),
+    jsonb_build_object('tenant_name', b.tenant_name, 'tenant_address', b.tenant_address, 'rent', b.rent, 'water', b.water, 'electric_prev', b.electric_prev,
+      'electric_curr', b.electric_curr, 'electric_amount', b.electric_amount, 'common_fee', b.common_fee, 'total', b.total),
+    jsonb_build_object('tenant_name', n.tenant_name, 'tenant_address', n.tenant_address, 'rent', n.rent, 'water', n.water, 'electric_prev', n.electric_prev,
+      'electric_curr', n.electric_curr, 'electric_amount', n.electric_amount, 'common_fee', n.common_fee, 'total', n.total));
+end $$;
+
+-- A back bill for a room that has no bill that month (no Excel row and no bill from the system). Starts as a draft.
+-- Only months before the system's first billing month (later months use the normal bill flow) and never a future month.
+create or replace function public.legacy_bill_create(p_property uuid, p_room text, p_month date, p jsonb, p_reason text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare bf date; m date := date_trunc('month', p_month)::date; rid uuid; new_id uuid; tot numeric;
+  r public.legacy_bills;
+begin
+  if not private.is_owner(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if length(btrim(coalesce(p_reason, ''))) = 0 then raise exception 'please say why this back bill is made' using errcode = 'P0001'; end if;
+  select monthly_billing_from into bf from public.properties where id = p_property;
+  if m > date_trunc('month', (now() at time zone 'Asia/Bangkok')::date) then raise exception 'cannot make a bill for a future month' using errcode = 'P0001'; end if;
+  if bf is not null and m >= bf then raise exception 'from this month on, make bills with the normal monthly bills' using errcode = 'P0001'; end if;
+  select x.id into rid from public.rooms x where x.property_id = p_property and x.code = btrim(p_room);
+  if rid is null then raise exception 'room not found' using errcode = 'P0002'; end if;
+  if exists (select 1 from public.legacy_bills where property_id = p_property and room_code = btrim(p_room) and period_month = m) then
+    raise exception 'this room already has a bill for this month' using errcode = '23505'; end if;
+  if exists (select 1 from public.invoices i join public.leases l on l.id = i.lease_id
+              where i.property_id = p_property and l.room_id = rid and i.kind = 'monthly' and i.period_month = m and i.status <> 'void') then
+    raise exception 'this room already has a bill for this month' using errcode = '23505'; end if;
+  r.rent := private.legacy_num(p, 'rent'); r.water := private.legacy_num(p, 'water'); r.electric_amount := private.legacy_num(p, 'electric_amount');
+  r.common_fee := private.legacy_num(p, 'common_fee');
+  r.electric_prev := private.legacy_num(p, 'electric_prev'); r.electric_curr := private.legacy_num(p, 'electric_curr');
+  if r.electric_curr is not null and r.electric_prev is not null and r.electric_curr < r.electric_prev then
+    raise exception 'the meter number this month is lower than last month' using errcode = 'P0001'; end if;
+  tot := private.legacy_sum(r);
+  if tot <= 0 then raise exception 'please enter at least one amount' using errcode = 'P0001'; end if;
+  insert into public.legacy_bills(property_id, room_code, period_month, rent, water, electric_prev, electric_curr, electric_amount, common_fee,
+      total, occupied, tenant_name, tenant_address, legacy_note, origin, bill_state, created_by)
+  values (p_property, btrim(p_room), m, r.rent, r.water, r.electric_prev, r.electric_curr, r.electric_amount, r.common_fee,
+      tot, true, nullif(btrim(left(p->>'tenant_name', 200)), ''), nullif(btrim(left(p->>'tenant_address', 500)), ''), btrim(left(p_reason, 500)),
+      'manual', 'draft', auth.uid())
+  returning legacy_bills.id into new_id;
+  return new_id;
+end $$;
+
+-- Issue a back bill draft: gets a number and TODAY's date (never a made-up earlier date).
+create or replace function public.legacy_bill_issue(p_bill uuid)
+returns text language plpgsql security definer set search_path = '' as $$
+declare b public.legacy_bills; no text;
+begin
+  select * into b from public.legacy_bills where id = p_bill for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(b.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if b.bill_state <> 'draft' then raise exception 'this bill is not a draft' using errcode = 'P0001'; end if;
+  if coalesce(b.total, 0) <= 0 then raise exception 'the bill has no amount' using errcode = 'P0001'; end if;
+  no := 'BK' || to_char(b.period_month, 'YYYYMM') || '-' || b.room_code;
+  update public.legacy_bills set bill_state = 'issued', doc_no = no, doc_date = (now() at time zone 'Asia/Bangkok')::date, issued_at = now()
+   where id = b.id;
+  return no;
+end $$;
+
+-- Delete a back bill draft made by mistake (never an Excel row, never an issued one).
+create or replace function public.legacy_bill_discard(p_bill uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare b public.legacy_bills;
+begin
+  select * into b from public.legacy_bills where id = p_bill for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(b.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if b.origin <> 'manual' or b.bill_state <> 'draft' then raise exception 'only a back bill draft can be deleted' using errcode = 'P0001'; end if;
+  delete from public.legacy_bill_edits where bill_id = b.id;
+  delete from public.legacy_bills where id = b.id;
+end $$;
+
+-- Record money received for an old bill, with evidence. Never more than what is left on the bill, and the same
+-- payment (amount + date + evidence) cannot be recorded twice. Paid in full -> the bill is confirmed paid.
+create or replace function public.legacy_payment_record(p_bill uuid, p_amount numeric, p_paid_on date, p_method text, p_evidence text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare b public.legacy_bills; left_ numeric; n int; no text; today date := (now() at time zone 'Asia/Bangkok')::date;
+begin
+  select * into b from public.legacy_bills where id = p_bill for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(b.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if b.bill_state = 'draft' then raise exception 'issue the back bill before recording money' using errcode = 'P0001'; end if;
+  if b.status = 'ignored' then raise exception 'this row is marked not used' using errcode = 'P0001'; end if;
+  if coalesce(b.total, 0) <= 0 then raise exception 'the bill has no amount' using errcode = 'P0001'; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'please enter the amount received' using errcode = 'P0001'; end if;
+  if p_paid_on is null or p_paid_on > today then raise exception 'the payment date cannot be in the future' using errcode = 'P0001'; end if;
+  if length(btrim(coalesce(p_evidence, ''))) < 3 then raise exception 'please say what the evidence is (e.g. bank statement line)' using errcode = 'P0001'; end if;
+  left_ := b.total - b.paid;
+  if round(p_amount, 2) > left_ then raise exception 'more than what is left on this bill (%)', left_ using errcode = 'P0001'; end if;
+  if exists (select 1 from public.legacy_payments where bill_id = b.id and voided_at is null and amount = round(p_amount, 2)
+              and paid_on = p_paid_on and lower(btrim(evidence)) = lower(btrim(p_evidence))) then
+    raise exception 'this payment is already recorded' using errcode = '23505'; end if;
+  select count(*) + 1 into n from public.legacy_payments where bill_id = b.id;
+  no := 'RB' || to_char(b.period_month, 'YYYYMM') || '-' || b.room_code || '-' || n;
+  insert into public.legacy_payments(property_id, bill_id, amount, paid_on, method, evidence, receipt_no)
+  values (b.property_id, b.id, round(p_amount, 2), p_paid_on, coalesce(nullif(p_method, ''), 'transfer'), btrim(p_evidence), no);
+  update public.legacy_bills set paid = paid + round(p_amount, 2),
+    status = case when paid + round(p_amount, 2) >= total then 'confirmed_paid' else status end,
+    status_note = case when paid + round(p_amount, 2) >= total then 'รับเงินครบ ' || no else status_note end,
+    status_by = auth.uid(), status_at = now()
+   where id = b.id;
+  return no;
+end $$;
+
+create or replace function public.legacy_payment_void(p_payment uuid, p_reason text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare x public.legacy_payments;
+begin
+  select * into x from public.legacy_payments where id = p_payment for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.is_owner(x.property_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if x.voided_at is not null then raise exception 'already cancelled' using errcode = 'P0001'; end if;
+  if length(btrim(coalesce(p_reason, ''))) = 0 then raise exception 'please say why' using errcode = 'P0001'; end if;
+  perform 1 from public.legacy_bills where id = x.bill_id for update;
+  update public.legacy_payments set voided_at = now(), voided_by = auth.uid(), void_reason = btrim(p_reason) where id = x.id;
+  update public.legacy_bills set paid = paid - x.amount,
+    status = case when status = 'confirmed_paid' then 'unverified' else status end,
+    status_note = case when status = 'confirmed_paid' then 'ยกเลิกใบเสร็จ ' || x.receipt_no else status_note end
+   where id = x.bill_id;
+end $$;
+
+revoke all on function private.legacy_num(jsonb, text) from public, anon;
+revoke all on function private.legacy_sum(public.legacy_bills) from public, anon;
+do $$
+declare f text;
+begin
+  foreach f in array array['public.legacy_bill_update(uuid, jsonb, text)','public.legacy_bill_create(uuid, text, date, jsonb, text)',
+    'public.legacy_bill_issue(uuid)','public.legacy_bill_discard(uuid)',
+    'public.legacy_payment_record(uuid, numeric, date, text, text)','public.legacy_payment_void(uuid, text)']
+  loop
+    execute format('revoke all on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+end $$;
+
+-- ===== 20270114000039_occupancy_rule.sql =====
+-- HostFlow · One way to count occupied rooms (2026-12-23, asked by the owner)
+-- The dashboard counted a room as empty once its contract end date passed, while the room board (and reality) still had the
+-- tenant living there waiting to renew (rooms 307 and 309: 21/23 vs 23/23). Occupied monthly rooms now come from the same rule
+-- as the room board: an active or notice lease that has started and whose tenant has not moved out. Expired-but-living leases
+-- are counted separately as "waiting to renew", never as empty. Nothing else changes; no data is modified.
+
+create or replace function public.building_overview(p_property uuid, p_month date)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m0 date := date_trunc('month', p_month)::date; m1 date; today date; days int; res jsonb; fm jsonb;
+begin
+  if not private.can(p_property, 'finance_view') then raise exception 'forbidden' using errcode = '42501'; end if;
+  m1 := (m0 + interval '1 month')::date; days := m1 - m0; today := private.today_at(p_property);
+  fm := public.finance_month(p_property, m0);
+  select jsonb_build_object(
+    'month', to_char(m0, 'YYYY-MM'),
+    'rooms', jsonb_build_object(
+      'total', (select count(*) from public.rooms where property_id = p_property and rental_mode <> 'storage' and status <> 'inactive'),
+      'daily', (select count(*) from public.rooms where property_id = p_property and rental_mode in ('daily','flex') and status <> 'inactive'),
+      'monthly', (select count(*) from public.rooms where property_id = p_property and rental_mode = 'monthly' and status <> 'inactive'),
+      'occupied_today', (select count(distinct x.room_id) from (
+          select room_id from public.room_occupancies where property_id = p_property and reservation_room_id is not null and period @> today
+          union select room_id from public.leases where property_id = p_property and status in ('active','notice')
+            and start_date <= today and (move_out_date is null or move_out_date > today)) x),
+      -- a tenant still living in the room counts even when the contract end date has passed (waiting to renew)
+      'monthly_occupied', (select count(distinct room_id) from public.leases where property_id = p_property and status in ('active','notice')
+            and start_date <= today and (move_out_date is null or move_out_date > today)),
+      'daily_occupied', (select count(distinct room_id) from public.room_occupancies where property_id = p_property and reservation_room_id is not null and period @> today)),
+    'income', jsonb_build_object(
+      'monthly', (select coalesce(sum(total), 0) from public.invoices where property_id = p_property and kind = 'monthly'
+                  and status not in ('draft','void') and period_month = m0),
+      'daily', (fm->'stays'->>'gross')::numeric,
+      'daily_channel_fee', (fm->'stays'->>'channel_fee')::numeric,
+      'other', (select coalesce(sum(amount), 0) from public.transactions where property_id = p_property and type = 'income'
+                and voided_at is null and occurred_on >= m0 and occurred_on < m1)),
+    'expenses', (fm->'cash'->>'expenses')::numeric,
+    'expenses_by_category', fm->'expenses_by_category',
+    'cash_in', jsonb_build_object(
+      'monthly', (select coalesce(sum(amount), 0) from public.payments where property_id = p_property and lease_id is not null
+                  and kind = 'payment' and not deposit_offset and voided_at is null and received_on >= m0 and received_on < m1),
+      'daily', (select coalesce(sum(amount), 0) from public.payments where property_id = p_property and reservation_id is not null
+                  and kind in ('payment','deposit','channel_payout') and voided_at is null and received_on >= m0 and received_on < m1),
+      'deposits_received', (select coalesce(sum(amount), 0) from public.payments where property_id = p_property and lease_id is not null
+                  and kind = 'deposit' and voided_at is null and received_on >= m0 and received_on < m1),
+      'refunds', (select coalesce(sum(amount), 0) from public.payments where property_id = p_property
+                  and kind = 'refund' and voided_at is null and received_on >= m0 and received_on < m1)),
+    'receivable', jsonb_build_object(
+      'monthly', (select coalesce(sum(total - paid), 0) from public.invoices where property_id = p_property and kind <> 'daily' and status in ('issued','partial')),
+      'monthly_overdue', (select coalesce(sum(total - paid), 0) from public.invoices where property_id = p_property and kind <> 'daily'
+                          and status in ('issued','partial') and due_date < today),
+      'overdue_bills', (select count(*) from public.invoices where property_id = p_property and kind <> 'daily' and status in ('issued','partial') and due_date < today),
+      'daily', (select coalesce(sum(b.outstanding), 0) from public.reservation_balances b join public.reservations r on r.id = b.reservation_id
+                where b.property_id = p_property and r.status in ('checked_in','checked_out') and b.outstanding > 0)),
+    'unconfirmed_import', jsonb_build_object(
+      'bills', (select count(*) from public.invoices where property_id = p_property and source = 'import' and status = 'draft'),
+      'total', (select coalesce(sum(total), 0) from public.invoices where property_id = p_property and source = 'import' and status = 'draft')),
+    'drafts', (select count(*) from public.invoices where property_id = p_property and source = 'hostflow' and status = 'draft'),
+    'deposits_held', (select coalesce(sum(delta), 0) from public.deposit_ledger where property_id = p_property),
+    'todo', jsonb_build_object(
+      'slips', (select count(*) from public.payment_slips where property_id = p_property and status = 'pending'),
+      'checkins', (select count(*) from public.checkin_submissions where property_id = p_property and status = 'submitted'),
+      'tm30_overdue', (select count(*) from public.tm30_status where property_id = p_property and status = 'overdue'),
+      'leases_ending', (select count(*) from public.leases where property_id = p_property and status in ('active','notice')
+                        and coalesce(move_out_date, end_date) between today and today + 30),
+      'leases_expired', (select count(*) from public.leases where property_id = p_property and status in ('active','notice')
+                        and move_out_date is null and end_date < today)),
+    'occupancy_pct', fm->'stays'->'occupancy_pct'
+  ) into res;
+  return res;
+end $$;
+
+-- ===== 20270114000040_guest_assistant.sql =====
+-- HostFlow · Guest messages on the booking page, bicycles per room (2026-12-23, asked by the owner)
+--
+-- Airbnb stays the place where messages are really sent. HostFlow builds the text from the booking (no AI for the standard
+-- messages), the owner copies it, and presses "sent" herself. Copying is never treated as sending.
+--   * bicycles: which room they belong to (101 has 2, 103 has 2 — set by the owner in Settings), where they are parked,
+--     how to use / return them, and a lock code stored encrypted (written and revealed through functions only, audited).
+--   * guest_message_log: what was marked as sent for a booking (template, when, by whom). Never sent by the system.
+--   * guest_thread: guest messages the owner pasted in and the replies she chose, kept with the booking so the next reply
+--     has the context. The owner can delete any line. No passport or ID data is ever stored here.
+
+alter table public.bicycles
+  add column if not exists room_id     uuid,
+  add column if not exists parking     text check (parking is null or length(parking) <= 300),
+  add column if not exists how_to      text check (how_to is null or length(how_to) <= 1000),
+  add column if not exists code_enc    bytea,
+  add column if not exists code_set_at timestamptz;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'bicycles_room_fk') then
+    alter table public.bicycles add constraint bicycles_room_fk foreign key (property_id, room_id) references public.rooms(property_id, id);
+  end if;
+end $$;
+-- the encrypted code is never readable or writable by a plain query: only the columns below are, the code goes through functions
+revoke select, insert, update on public.bicycles from authenticated, anon;
+grant select (id, property_id, name, status, room_id, parking, how_to, code_set_at) on public.bicycles to authenticated;
+grant insert (property_id, name, status, room_id, parking, how_to) on public.bicycles to authenticated;
+grant update (name, status, room_id, parking, how_to) on public.bicycles to authenticated;
+
+create or replace function public.set_bicycle_code(p_bike uuid, p_code text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare b record;
+begin
+  select * into b from public.bicycles where id = p_bike;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(b.property_id, 'locker_pin') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if coalesce(p_code, '') = '' then
+    update public.bicycles set code_enc = null, code_set_at = null where id = b.id;
+  else
+    if p_code !~ '^[0-9]{3,8}$' then raise exception 'invalid code' using errcode = 'P0001'; end if;
+    update public.bicycles set code_enc = private.enc(p_code), code_set_at = now() where id = b.id;
+  end if;
+  perform private.audit(b.property_id, 'set_pin', 'bicycles', b.id::text, null, null);
+end $$;
+
+create or replace function public.reveal_bicycle_code(p_bike uuid)
+returns text language plpgsql security definer set search_path = '' as $$
+declare b record;
+begin
+  select * into b from public.bicycles where id = p_bike;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(b.property_id, 'locker_pin') then raise exception 'forbidden' using errcode = '42501'; end if;
+  perform private.audit(b.property_id, 'reveal_pin', 'bicycles', b.id::text, null, null);
+  return case when b.code_enc is null then null else private.dec(b.code_enc) end;
+end $$;
+
+create table if not exists public.guest_message_log (
+  id             uuid primary key default gen_random_uuid(),
+  property_id    uuid not null references public.properties(id) on delete cascade,
+  reservation_id uuid not null,
+  template       text not null check (template ~ '^[a-z_]{2,40}$'),
+  sent_at        timestamptz not null default now(),
+  sent_by        uuid default auth.uid(),
+  foreign key (property_id, reservation_id) references public.reservations(property_id, id) on delete cascade
+);
+create index if not exists guest_message_log_res on public.guest_message_log (reservation_id, sent_at);
+
+create table if not exists public.guest_thread (
+  id             uuid primary key default gen_random_uuid(),
+  property_id    uuid not null references public.properties(id) on delete cascade,
+  reservation_id uuid not null,
+  direction      text not null check (direction in ('guest','host')),
+  body           text not null check (length(btrim(body)) between 1 and 4000),
+  created_at     timestamptz not null default now(),
+  created_by     uuid default auth.uid(),
+  foreign key (property_id, reservation_id) references public.reservations(property_id, id) on delete cascade
+);
+create index if not exists guest_thread_res on public.guest_thread (reservation_id, created_at);
+
+alter table public.guest_message_log enable row level security; alter table public.guest_message_log force row level security;
+alter table public.guest_thread enable row level security; alter table public.guest_thread force row level security;
+drop policy if exists gml_all on public.guest_message_log;
+drop policy if exists gt_all on public.guest_thread;
+create policy gml_all on public.guest_message_log for all to authenticated
+  using (private.can(property_id, 'bookings')) with check (private.can(property_id, 'bookings'));
+create policy gt_all on public.guest_thread for all to authenticated
+  using (private.can(property_id, 'bookings')) with check (private.can(property_id, 'bookings'));
+revoke all on public.guest_message_log, public.guest_thread from anon;
+revoke update on public.guest_message_log, public.guest_thread from authenticated;
+grant select, insert, delete on public.guest_message_log, public.guest_thread to authenticated;
+
+revoke all on function public.set_bicycle_code(uuid, text) from public, anon;
+revoke all on function public.reveal_bicycle_code(uuid) from public, anon;
+grant execute on function public.set_bicycle_code(uuid, text) to authenticated;
+grant execute on function public.reveal_bicycle_code(uuid) to authenticated;
+
+-- ===== 20270115000041_bill_message.sql =====
+-- HostFlow · The owner can edit the text that tells a tenant about a bill (asked by the owner, 2026-12-25).
+-- null = use the app's standard text. Words in {braces} are filled in from the bill when the text is shown; nothing is sent by the system.
+-- Row access and the audit trail are those of public.properties (members read, "settings" permission writes).
+alter table public.properties
+  add column if not exists bill_msg_th         text check (bill_msg_th is null or length(bill_msg_th) <= 2000),
+  add column if not exists bill_msg_overdue_th text check (bill_msg_overdue_th is null or length(bill_msg_overdue_th) <= 2000),
+  add column if not exists bill_msg_en         text check (bill_msg_en is null or length(bill_msg_en) <= 2000),
+  add column if not exists bill_msg_overdue_en text check (bill_msg_overdue_en is null or length(bill_msg_overdue_en) <= 2000);
+
+-- ===== 20270116000042_tm30_phase1.sql =====
+-- =====================================================================
+-- HostFlow · TM30 Manager, Phase 1 (approved by the owner 2026-12-28)
+--   1. Passport photos are really deleted when their delete date comes (daily job, was never scheduled)
+--   2. "Ready to report" checks every detail the TM.30 form needs, and says which ones are missing
+--   3. A person counts as reported only with an evidence file, not only a reference number
+--   4. Approving a check-in again updates the same people instead of adding them twice
+--   5. The passport's issuing country is what the passport says, never copied from the nationality
+-- Additive: no stored guest, booking, lease, bill or report is changed or deleted by running this file.
+-- The delete date of passport photos already kept moves from 90 to 60 days after they were sent (owner, 2026-12-29):
+-- encrypted backups live 30 days longer, so a photo is gone everywhere within the 90 days promised to guests.
+-- (From then on the daily job deletes passport photos whose delete date has come.)
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 0. New columns
+-- ---------------------------------------------------------------------
+-- some passports have no last name (e.g. many from Myanmar): say so instead of leaving the detail "missing"
+alter table public.guests add column if not exists no_last_name boolean not null default false;
+alter table public.checkin_submission_guests add column if not exists issuing_country char(3)
+  check (issuing_country is null or issuing_country ~ '^[A-Z]{3}$');
+
+-- The append-only audit log keeps who changed a guest and when, but no longer a copy of the birth date.
+create or replace function private.audit_row()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare b jsonb; a jsonb; pid uuid;
+begin
+  b := case when tg_op in ('UPDATE','DELETE') then to_jsonb(old) - 'pin_enc' - 'passport_no_enc' - 'birth_date' end;
+  a := case when tg_op in ('INSERT','UPDATE') then to_jsonb(new) - 'pin_enc' - 'passport_no_enc' - 'birth_date' end;
+  pid := coalesce((a ->> 'property_id')::uuid, (b ->> 'property_id')::uuid);
+  perform private.audit(pid, lower(tg_op), tg_table_name, coalesce(a ->> 'id', b ->> 'id'), b, a);
+  return coalesce(new, old);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 1. Passport / ID photos: delete when the delete date comes
+-- ---------------------------------------------------------------------
+create or replace function private.purge_id_photos(p_property uuid)
+returns int language plpgsql security definer set search_path = '' as $$
+declare n int; today date := private.today_at(p_property);
+begin
+  update public.checkin_submission_guests set doc_file_id = null
+   where doc_file_id in (select id from public.secure_files
+                          where property_id = p_property and kind = 'id_photo' and purge_after <= today);
+  delete from public.secure_files where property_id = p_property and kind = 'id_photo' and purge_after <= today;
+  get diagnostics n = row_count;
+  if n > 0 then
+    perform private.audit(p_property, 'purge_id_photos', 'secure_files', null, null, jsonb_build_object('deleted', n));
+  end if;
+  return n;
+end $$;
+
+-- photos already kept: same 60 days as new ones (the date only ever moves earlier)
+update public.secure_files set purge_after = (created_at at time zone 'Asia/Bangkok')::date + 60
+ where kind = 'id_photo' and purge_after > (created_at at time zone 'Asia/Bangkok')::date + 60;
+
+-- every property (called by the daily job; nobody signed in can call it)
+create or replace function private.purge_id_photos_all()
+returns int language sql security definer set search_path = '' as $$
+  select coalesce(sum(private.purge_id_photos(p.id)), 0)::int from public.properties p
+$$;
+
+-- the Owner can also delete due photos by hand
+create or replace function public.purge_id_photos(p_property uuid)
+returns int language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_owner(p_property) then raise exception 'forbidden' using errcode = '42501'; end if;
+  return private.purge_id_photos(p_property);
+end $$;
+
+-- What the TM.30 page shows: photos kept, next delete date, photos past their date, and whether the daily job is on.
+create or replace function public.id_photo_status(p_property uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare r record; job boolean := false; today date;
+begin
+  if not private.can(p_property, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  today := private.today_at(p_property);
+  select count(*) as total, count(*) filter (where purge_after < today) as overdue, min(purge_after) as next_on
+    into r from public.secure_files where property_id = p_property and kind = 'id_photo';
+  if to_regclass('cron.job') is not null then
+    execute $q$select exists (select 1 from cron.job where jobname = 'hostflow-purge-id-photos' and active)$q$ into job;
+  end if;
+  return jsonb_build_object('total', r.total, 'overdue', r.overdue, 'next_on', r.next_on, 'auto', job);
+end $$;
+
+-- Daily at 03:30 Bangkok time (20:30 UTC), inside the database: no extra service, key or cost.
+-- Where pg_cron does not exist (plain PostgreSQL used by the tests and the restore drill) it is skipped,
+-- and id_photo_status().auto stays false so the TM.30 page says so.
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    begin
+      create extension if not exists pg_cron with schema pg_catalog;
+      perform cron.schedule('hostflow-purge-id-photos', '30 20 * * *', 'select private.purge_id_photos_all()');
+    exception when others then
+      raise warning 'HostFlow: automatic photo deletion is NOT scheduled: %', sqlerrm;
+    end;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 2. Which details are still missing for one person
+-- ---------------------------------------------------------------------
+create or replace function private.tm30_missing(p_first text, p_last text, p_no_last boolean, p_gender text, p_birth date,
+                                               p_nationality text, p_passport_last4 text, p_entry date)
+returns text[] language sql immutable set search_path = '' as $$
+  select array_remove(array[
+    case when coalesce(btrim(p_first), '') = '' then 'first_name' end,
+    case when coalesce(btrim(p_last), '') = '' and not coalesce(p_no_last, false) then 'last_name' end,
+    case when p_gender is null then 'gender' end,
+    case when p_birth is null then 'birth_date' end,
+    case when p_nationality is null then 'nationality' end,
+    case when p_passport_last4 is null then 'passport_no' end,
+    case when p_entry is null then 'entry_date' end], null)
+$$;
+
+-- "overdue" still comes first (the deadline matters most); the new column "missing" says what to fill in.
+create or replace view public.tm30_status with (security_invoker = true) as
+select g.property_id, rg.reservation_id, g.id as guest_id, t.id as report_id,
+       r.actual_check_in_at,
+       (r.actual_check_in_at + interval '24 hours') as due_at,
+       case
+         when t.confirmed_at is not null then 'reported'
+         when g.nationality is null then 'need_nationality'
+         when r.actual_check_in_at is not null and now() > r.actual_check_in_at + interval '24 hours' then 'overdue'
+         when cardinality(private.tm30_missing(g.first_name, g.last_name, g.no_last_name, g.gender, g.birth_date, g.nationality, d.passport_last4, d.entry_date)) > 0 then 'waiting_info'
+         else 'ready'
+       end as status,
+       null::uuid as lease_id,
+       private.tm30_missing(g.first_name, g.last_name, g.no_last_name, g.gender, g.birth_date, g.nationality, d.passport_last4, d.entry_date) as missing
+from public.reservation_guests rg
+join public.guests g on g.id = rg.guest_id
+join public.reservations r on r.id = rg.reservation_id
+left join public.guest_documents d on d.guest_id = g.id and d.doc_type = 'passport'
+left join public.tm30_reports t on t.reservation_id = rg.reservation_id and t.guest_id = g.id
+where r.status not in ('cancelled','no_show')
+  and (g.nationality is null or g.nationality <> 'THA')
+union all
+select g.property_id, null::uuid, g.id, t.id, l.moved_in_at, (l.moved_in_at + interval '24 hours'),
+       case
+         when t.confirmed_at is not null then 'reported'
+         when g.nationality is null then 'need_nationality'
+         when l.moved_in_at is not null and now() > l.moved_in_at + interval '24 hours' then 'overdue'
+         when cardinality(private.tm30_missing(g.first_name, g.last_name, g.no_last_name, g.gender, g.birth_date, g.nationality, d.passport_last4, d.entry_date)) > 0 then 'waiting_info'
+         else 'ready'
+       end,
+       l.id,
+       private.tm30_missing(g.first_name, g.last_name, g.no_last_name, g.gender, g.birth_date, g.nationality, d.passport_last4, d.entry_date)
+from public.lease_occupants o
+join public.guests g on g.id = o.guest_id
+join public.leases l on l.id = o.lease_id
+left join public.guest_documents d on d.guest_id = g.id and d.doc_type = 'passport'
+left join public.tm30_reports t on t.lease_id = l.id and t.guest_id = g.id
+where l.status in ('active','notice')
+  and (g.nationality is null or g.nationality <> 'THA');
+
+create or replace function public.tm30_people(p_property uuid, p_from date)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.can(p_property, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(x) from (
+    select jsonb_build_object(
+      'kind', case when s.lease_id is null then 'daily' else 'monthly' end,
+      'stay_id', coalesce(s.reservation_id, s.lease_id), 'guest_id', s.guest_id,
+      'full_name', g.full_name, 'first_name', g.first_name, 'middle_name', g.middle_name, 'last_name', g.last_name,
+      'no_last_name', g.no_last_name, 'missing', to_jsonb(s.missing),
+      'gender', g.gender, 'birth_date', g.birth_date, 'nationality', g.nationality,
+      'room', case when s.lease_id is null then (select string_agg(rm.code, ', ') from public.reservation_rooms rr join public.rooms rm on rm.id = rr.room_id where rr.reservation_id = s.reservation_id)
+                   else (select rm.code from public.leases ls join public.rooms rm on rm.id = ls.room_id where ls.id = s.lease_id) end,
+      'check_in', coalesce(r.check_in_date, l.start_date), 'check_out', coalesce(r.check_out_date, l.move_out_date, l.end_date),
+      'arrived_at', s.actual_check_in_at, 'due_at', s.due_at, 'status', s.status,
+      'passport_last4', d.passport_last4, 'issuing_country', d.issuing_country, 'visa_type', d.visa_type,
+      'entry_date', d.entry_date, 'point_of_entry', d.point_of_entry, 'arrival_card_no', d.arrival_card_no,
+      'stay_permitted_until', d.stay_permitted_until,
+      'reference_no', t.reference_no, 'reported_at', t.reported_at, 'evidence_path', t.evidence_path, 'confirmed_at', t.confirmed_at) x,
+      (s.status = 'reported') o1, s.due_at o2, g.full_name o3
+    from public.tm30_status s
+    join public.guests g on g.id = s.guest_id
+    left join public.reservations r on r.id = s.reservation_id
+    left join public.leases l on l.id = s.lease_id
+    left join public.guest_documents d on d.guest_id = s.guest_id and d.doc_type = 'passport'
+    left join public.tm30_reports t on t.id = s.report_id
+    where s.property_id = p_property
+      and (coalesce(r.check_out_date, l.move_out_date, l.end_date, 'infinity'::date) >= p_from or (t.confirmed_at is null and (r.status = 'checked_in' or l.id is not null)))
+    order by o1, o2 nulls last, o3) q), '[]'::jsonb);
+end $$;
+
+-- the first name is no longer filled with the whole name when it is unknown: the page shows it as missing
+create or replace function public.tm30_export_rows(p_property uuid, p_guests uuid[])
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare res jsonb;
+begin
+  if not private.can(p_property, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  select jsonb_agg(jsonb_build_object('guest_id', g.id, 'first_name', g.first_name, 'middle_name', g.middle_name,
+           'last_name', g.last_name, 'no_last_name', g.no_last_name, 'full_name', g.full_name,
+           'missing', to_jsonb(private.tm30_missing(g.first_name, g.last_name, g.no_last_name, g.gender, g.birth_date, g.nationality, d.passport_last4, d.entry_date)), 'gender', g.gender, 'passport_no', private.dec(d.passport_no_enc), 'nationality', g.nationality,
+           'birth_date', g.birth_date, 'stay_until', s.co, 'phone', g.phone) order by g.full_name)
+    into res
+    from public.guests g
+    join public.guest_documents d on d.guest_id = g.id and d.doc_type = 'passport'
+    join lateral (select max(coalesce(r.check_out_date, l.move_out_date, l.end_date)) co from public.tm30_status t
+                  left join public.reservations r on r.id = t.reservation_id left join public.leases l on l.id = t.lease_id
+                  where t.guest_id = g.id) s on true
+   where g.property_id = p_property and g.id = any(p_guests);
+  perform private.audit(p_property, 'tm30_export', 'guest_documents', null, null, jsonb_build_object('people', coalesce(array_length(p_guests, 1), 0)));
+  return coalesce(res, '[]'::jsonb);
+end $$;
+
+-- Staff can now also fix the name, gender and birth date here (same permission as the passport: 'tm30').
+create or replace function public.save_tm30_info(p_reservation uuid, p_guest uuid, p jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare r record; g record; d record; nat text; pass text; country text; entry date; until date; prop uuid;
+        fn text; mn text; ln text; gen text; bd date; nolast boolean; today date;
+begin
+  -- p_reservation may be a booking id or (Phase 2A) a monthly lease id
+  select property_id into prop from public.reservations where id = p_reservation;
+  if prop is null then select property_id into prop from public.leases where id = p_reservation; end if;
+  if prop is null then raise exception 'booking not found' using errcode = 'P0002'; end if;
+  if not private.can(prop, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  select gu.* into g from public.guests gu
+   where gu.id = p_guest and gu.property_id = prop
+     and (exists (select 1 from public.reservation_guests rg where rg.reservation_id = p_reservation and rg.guest_id = gu.id)
+       or exists (select 1 from public.lease_occupants lo where lo.lease_id = p_reservation and lo.guest_id = gu.id));
+  if not found then raise exception 'guest is not in this booking' using errcode = 'P0001'; end if;
+  select prop as property_id into r;
+  today := private.today_at(prop);
+
+  nat := upper(nullif(trim(p->>'nationality'), ''));
+  country := upper(nullif(trim(p->>'issuing_country'), ''));
+  pass := upper(regexp_replace(coalesce(p->>'passport_no', ''), '\s', '', 'g'));
+  if nat is not null and nat !~ '^[A-Z]{3}$' then raise exception 'nationality_invalid' using errcode = 'P0001'; end if;
+  if country is not null and country !~ '^[A-Z]{3}$' then raise exception 'nationality_invalid' using errcode = 'P0001'; end if;
+  if pass <> '' and pass !~ '^[A-Z0-9]{5,20}$' then raise exception 'passport number looks wrong' using errcode = 'P0001'; end if;
+  begin
+    entry := nullif(p->>'entry_date', '')::date;
+    until := nullif(p->>'stay_permitted_until', '')::date;
+    bd := nullif(p->>'birth_date', '')::date;
+  exception when others then raise exception 'invalid date' using errcode = 'P0001'; end;
+  if entry is not null and entry > today then raise exception 'entry date cannot be in the future' using errcode = 'P0001'; end if;
+  if entry is not null and until is not null and until < entry then raise exception 'permitted stay ends before entry' using errcode = 'P0001'; end if;
+
+  -- name, gender, birth date: only the keys that were sent are changed
+  if p ? 'first_name' or p ? 'last_name' or p ? 'gender' or p ? 'birth_date' then
+    fn  := case when p ? 'first_name'  then nullif(btrim(p->>'first_name'), '')  else g.first_name end;
+    mn  := case when p ? 'middle_name' then nullif(btrim(p->>'middle_name'), '') else g.middle_name end;
+    ln  := case when p ? 'last_name'   then nullif(btrim(p->>'last_name'), '')   else g.last_name end;
+    gen := case when p ? 'gender'      then nullif(p->>'gender', '')             else g.gender end;
+    bd  := case when p ? 'birth_date'  then bd else g.birth_date end;
+    nolast := ln is null and coalesce(p->>'no_last_name' in ('1','true','on'), false);
+    if length(fn) > 80 or length(mn) > 80 or length(ln) > 80 then raise exception 'name is too long' using errcode = 'P0001'; end if;
+    if gen is not null and gen not in ('M','F','X') then raise exception 'gender is required' using errcode = 'P0001'; end if;
+    if bd is not null and (bd > today or bd < date '1900-01-01') then raise exception 'invalid date' using errcode = 'P0001'; end if;
+    update public.guests set first_name = fn, middle_name = mn, last_name = ln, no_last_name = nolast, gender = gen, birth_date = bd,
+           full_name = case when fn is not null and (ln is not null or nolast)
+                            then concat_ws(' ', fn, mn, ln) else full_name end
+     where id = g.id;
+  end if;
+
+  if nat is distinct from g.nationality and nat is not null then
+    update public.guests set nationality = nat where id = g.id;
+  end if;
+
+  select * into d from public.guest_documents where guest_id = g.id and doc_type = 'passport';
+  if pass = '' and d.passport_no_enc is null then
+    -- no passport yet: store the other details, passport can follow later
+    insert into public.guest_documents(property_id, guest_id, issuing_country, visa_type, entry_date, point_of_entry, arrival_card_no, stay_permitted_until, updated_at)
+    values (g.property_id, g.id, country, nullif(trim(p->>'visa_type'), ''), entry, nullif(trim(p->>'point_of_entry'), ''),
+            nullif(upper(trim(p->>'arrival_card_no')), ''), until, now())
+    on conflict (guest_id, doc_type) do update set issuing_country = excluded.issuing_country, visa_type = excluded.visa_type,
+      entry_date = excluded.entry_date, point_of_entry = excluded.point_of_entry, arrival_card_no = excluded.arrival_card_no,
+      stay_permitted_until = excluded.stay_permitted_until, updated_at = now();
+  else
+    insert into public.guest_documents(property_id, guest_id, passport_no_enc, passport_last4, issuing_country, visa_type,
+                                       entry_date, point_of_entry, arrival_card_no, stay_permitted_until, updated_at)
+    values (g.property_id, g.id, case when pass <> '' then private.enc(pass) end, case when pass <> '' then right(pass, 4) end,
+            country, nullif(trim(p->>'visa_type'), ''), entry, nullif(trim(p->>'point_of_entry'), ''),
+            nullif(upper(trim(p->>'arrival_card_no')), ''), until, now())
+    on conflict (guest_id, doc_type) do update set
+      passport_no_enc = coalesce(excluded.passport_no_enc, public.guest_documents.passport_no_enc),
+      passport_last4 = coalesce(excluded.passport_last4, public.guest_documents.passport_last4),
+      issuing_country = excluded.issuing_country, visa_type = excluded.visa_type, entry_date = excluded.entry_date,
+      point_of_entry = excluded.point_of_entry, arrival_card_no = excluded.arrival_card_no,
+      stay_permitted_until = excluded.stay_permitted_until, updated_at = now();
+  end if;
+  perform private.audit(g.property_id, 'save_tm30_info', 'guest_documents', g.id::text, null,
+    jsonb_build_object('passport_changed', pass <> '', 'nationality', nat));
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 3. "Reported" needs an evidence file that is really in the private storage
+-- ---------------------------------------------------------------------
+-- Returns the evidence path to store: the new file, or the one already recorded when only correcting the reference.
+create or replace function private.tm30_evidence(p_property uuid, p_new text, p_old text)
+returns text language plpgsql stable security definer set search_path = '' as $$
+declare v text := nullif(btrim(p_new), ''); found_file boolean := true;
+begin
+  if v is null then
+    if p_old is null then raise exception 'evidence file is required' using errcode = 'P0001'; end if;
+    return p_old;
+  end if;
+  if split_part(v, '/', 1) <> p_property::text then raise exception 'invalid evidence file' using errcode = 'P0001'; end if;
+  if to_regclass('storage.objects') is not null then
+    execute 'select exists (select 1 from storage.objects where bucket_id = ''tm30'' and name = $1)' into found_file using v;
+  end if;
+  if not found_file then raise exception 'invalid evidence file' using errcode = 'P0001'; end if;
+  return v;
+end $$;
+
+create or replace function public.confirm_tm30(p_reservation uuid, p_guest uuid, p_reference text, p_reported_at timestamptz, p_evidence text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare r record; tid uuid; ref text := nullif(trim(p_reference), ''); ev text;
+begin
+  select * into r from public.reservations where id = p_reservation;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(r.property_id, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if not exists (select 1 from public.reservation_guests where reservation_id = r.id and guest_id = p_guest) then
+    raise exception 'guest is not in this booking' using errcode = 'P0001'; end if;
+  if ref is null then raise exception 'reference number is required' using errcode = 'P0001'; end if;
+  if p_reported_at is null or p_reported_at > now() + interval '5 minutes' then
+    raise exception 'reported time cannot be in the future' using errcode = 'P0001'; end if;
+  ev := private.tm30_evidence(r.property_id, p_evidence,
+          (select evidence_path from public.tm30_reports where reservation_id = r.id and guest_id = p_guest));
+  insert into public.tm30_reports(property_id, reservation_id, guest_id, reported_at, reference_no, evidence_path, confirmed_by, confirmed_at)
+  values (r.property_id, r.id, p_guest, p_reported_at, ref, ev, auth.uid(), now())
+  on conflict (reservation_id, guest_id) do update set reported_at = excluded.reported_at,
+    reference_no = excluded.reference_no, evidence_path = excluded.evidence_path,
+    confirmed_by = excluded.confirmed_by, confirmed_at = excluded.confirmed_at
+  returning id into tid;
+  perform private.audit(r.property_id, 'confirm_tm30', 'tm30_reports', tid::text, null,
+    jsonb_build_object('reference_no', ref, 'reported_at', p_reported_at, 'guest_id', p_guest));
+  return tid;
+end $$;
+
+create or replace function public.confirm_tm30_lease(p_lease uuid, p_guest uuid, p_reference text, p_reported_at timestamptz, p_evidence text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare l record; tid uuid; ref text := nullif(trim(p_reference), ''); ev text;
+begin
+  select * into l from public.leases where id = p_lease;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  if not private.can(l.property_id, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  if not exists (select 1 from public.lease_occupants where lease_id = l.id and guest_id = p_guest) then
+    raise exception 'guest is not in this booking' using errcode = 'P0001'; end if;
+  if ref is null then raise exception 'reference number is required' using errcode = 'P0001'; end if;
+  if p_reported_at is null or p_reported_at > now() + interval '5 minutes' then
+    raise exception 'reported time cannot be in the future' using errcode = 'P0001'; end if;
+  ev := private.tm30_evidence(l.property_id, p_evidence,
+          (select evidence_path from public.tm30_reports where lease_id = l.id and guest_id = p_guest));
+  insert into public.tm30_reports(property_id, lease_id, guest_id, reported_at, reference_no, evidence_path, confirmed_by, confirmed_at)
+  values (l.property_id, l.id, p_guest, p_reported_at, ref, ev, auth.uid(), now())
+  on conflict (lease_id, guest_id) do update set reported_at = excluded.reported_at, reference_no = excluded.reference_no,
+    evidence_path = excluded.evidence_path,
+    confirmed_by = excluded.confirmed_by, confirmed_at = excluded.confirmed_at
+  returning id into tid;
+  perform private.audit(l.property_id, 'confirm_tm30', 'tm30_reports', tid::text, null,
+    jsonb_build_object('reference_no', ref, 'reported_at', p_reported_at, 'guest_id', p_guest, 'lease_id', l.id));
+  return tid;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 4 + 5. Online check-in: real issuing country, and no duplicate people
+-- ---------------------------------------------------------------------
+create or replace function public.checkin_submit(p_token text, p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare l public.checkin_links; sid uuid; g jsonb; n int := 0; nat text; idno text; kind text; bd date; today date; fid uuid;
+        fn text; ln text; ed date; until date; iss text;
+begin
+  select * into l from public.checkin_links
+  where token_hash = private.token_hash(p_token) and revoked_at is null and expires_at > now() and submissions < max_submissions
+  for update;
+  if not found then return jsonb_build_object('ok', false); end if;
+  today := private.today_at(l.property_id);
+  if jsonb_typeof(p->'guests') <> 'array' or jsonb_array_length(p->'guests') not between 1 and l.expected_guests + 2 then
+    raise exception 'guests required' using errcode = 'P0001'; end if;
+  if not coalesce((p->>'house_rules_ok')::boolean, false) or not coalesce((p->>'privacy_ok')::boolean, false) then
+    raise exception 'please accept the house rules and privacy notice' using errcode = 'P0001'; end if;
+  insert into public.checkin_submissions(property_id, link_id, arrival_date, arrival_time, house_rules_ok, privacy_ok, lang)
+  values (l.property_id, l.id, nullif(p->>'arrival_date','')::date, nullif(p->>'arrival_time','')::time, true, true,
+          case when p->>'lang' = 'en' then 'en' else 'th' end)
+  returning id into sid;
+  for g in select * from jsonb_array_elements(p->'guests') loop
+    n := n + 1;
+    iss := nullif(upper(btrim(coalesce(g->>'issuing_country', ''))), '');
+    fn := btrim(coalesce(g->>'first_name', '')); ln := btrim(coalesce(g->>'last_name', ''));
+    nat := upper(btrim(coalesce(g->>'nationality', '')));
+    idno := upper(regexp_replace(coalesce(g->>'id_no', ''), '[\s-]', '', 'g'));
+    if fn = '' or ln = '' or length(fn) > 80 or length(ln) > 80 then raise exception 'name is required' using errcode = 'P0001'; end if;
+    if nat !~ '^[A-Z]{3}$' then raise exception 'nationality_invalid' using errcode = 'P0001'; end if;
+    if iss is not null and iss !~ '^[A-Z]{3}$' then raise exception 'nationality_invalid' using errcode = 'P0001'; end if;
+    if coalesce(g->>'gender', '') not in ('M','F','X') then raise exception 'gender is required' using errcode = 'P0001'; end if;
+    begin bd := (g->>'birth_date')::date; ed := nullif(g->>'entry_date','')::date; until := nullif(g->>'stay_permitted_until','')::date;
+    exception when others then raise exception 'invalid date' using errcode = 'P0001'; end;
+    if bd is null or bd > today or bd < date '1900-01-01' then raise exception 'invalid date' using errcode = 'P0001'; end if;
+    if nat = 'THA' then
+      kind := 'thai_id';
+      if not private.thai_id_ok(idno) then raise exception 'Thai ID number is not valid' using errcode = 'P0001'; end if;
+    else
+      kind := 'passport';
+      if idno !~ '^[A-Z0-9]{5,20}$' then raise exception 'passport number looks wrong' using errcode = 'P0001'; end if;
+      if ed is null then raise exception 'entry date is required' using errcode = 'P0001'; end if;
+      if ed > today then raise exception 'entry date cannot be in the future' using errcode = 'P0001'; end if;
+      if until is not null and until < ed then raise exception 'permitted stay ends before entry' using errcode = 'P0001'; end if;
+    end if;
+    fid := private.store_file(l.property_id, 'id_photo', g->>'photo_mime', g->>'photo_b64', today + 60);
+    insert into public.checkin_submission_guests(property_id, submission_id, is_primary, first_name, middle_name, last_name,
+      nationality, gender, birth_date, phone, id_kind, id_no_enc, id_last4, entry_date, visa_type, point_of_entry,
+      arrival_card_no, stay_permitted_until, issuing_country, doc_file_id)
+    values (l.property_id, sid, n = 1, fn, nullif(btrim(g->>'middle_name'), ''), ln, nat, g->>'gender', bd,
+      nullif(left(btrim(g->>'phone'), 30), ''), kind, private.enc(idno), right(idno, 4),
+      case when kind = 'passport' then ed end, case when kind = 'passport' then nullif(left(btrim(g->>'visa_type'), 40), '') end,
+      case when kind = 'passport' then nullif(left(btrim(g->>'point_of_entry'), 80), '') end,
+      case when kind = 'passport' then nullif(upper(left(btrim(g->>'arrival_card_no'), 40)), '') end,
+      case when kind = 'passport' then until end, case when kind = 'passport' then iss end, fid);
+  end loop;
+  update public.checkin_links set submissions = submissions + 1 where id = l.id;
+  perform private.notify(l.property_id, 'tm30', 'checkin_submitted', jsonb_build_object('submission_id', sid, 'guests', n));
+  return jsonb_build_object('ok', true, 'guests', n);
+end $$;
+
+create or replace function public.checkin_inbox(p_property uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.can(p_property, 'tm30') then raise exception 'forbidden' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(x order by x->>'submitted_at' desc) from (
+    select jsonb_build_object('id', s.id, 'status', s.status, 'submitted_at', s.submitted_at, 'arrival_date', s.arrival_date,
+      'arrival_time', s.arrival_time, 'lang', s.lang, 'reject_reason', s.reject_reason,
+      'kind', case when l.lease_id is null then 'daily' else 'monthly' end, 'reservation_id', l.reservation_id, 'lease_id', l.lease_id,
+      'room', coalesce((select string_agg(rm.code, ', ') from public.reservation_rooms rr join public.rooms rm on rm.id = rr.room_id where rr.reservation_id = l.reservation_id),
+                       (select rm.code from public.leases ls join public.rooms rm on rm.id = ls.room_id where ls.id = l.lease_id)),
+      'guests', (select jsonb_agg(jsonb_build_object('id', g.id, 'is_primary', g.is_primary, 'first_name', g.first_name,
+                  'middle_name', g.middle_name, 'last_name', g.last_name, 'nationality', g.nationality, 'gender', g.gender,
+                  'birth_date', g.birth_date, 'phone', g.phone, 'id_kind', g.id_kind, 'id_last4', g.id_last4,
+                  'entry_date', g.entry_date, 'visa_type', g.visa_type, 'point_of_entry', g.point_of_entry,
+                  'arrival_card_no', g.arrival_card_no, 'stay_permitted_until', g.stay_permitted_until, 'issuing_country', g.issuing_country,
+                  'has_photo', g.doc_file_id is not null, 'doc_file_id', g.doc_file_id) order by g.is_primary desc, g.last_name)
+                 from public.checkin_submission_guests g where g.submission_id = s.id)) x
+    from public.checkin_submissions s join public.checkin_links l on l.id = s.link_id
+    where s.property_id = p_property and s.submitted_at > now() - interval '120 days') q), '[]'::jsonb);
+end $$;
+
+-- Approve: people already in the stay are updated, only new people are added.
+create or replace function public.checkin_review(p_submission uuid, p_approve boolean, p_reason text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare s record; l record; g record; gid uuid; prim uuid; fullname text; prop uuid;
+        stay uuid; who jsonb := '{}'::jsonb; used uuid[] := '{}';
+begin
+  select * into s from public.checkin_submissions where id = p_submission for update;
+  if not found then raise exception 'not found' using errcode = 'P0002'; end if;
+  prop := s.property_id;
+  if not (private.can(prop, 'tm30') and private.can(prop, 'guests')) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if s.status <> 'submitted' then raise exception 'already reviewed' using errcode = 'P0001'; end if;
+  select * into l from public.checkin_links where id = s.link_id;
+  if not p_approve then
+    if coalesce(btrim(p_reason), '') = '' then raise exception 'please give a reason' using errcode = 'P0001'; end if;
+    update public.checkin_submissions set status = 'rejected', reviewed_by = auth.uid(), reviewed_at = now(), reject_reason = btrim(p_reason) where id = s.id;
+    perform private.audit(prop, 'checkin_reject', 'checkin_submissions', s.id::text, null, jsonb_build_object('reason', p_reason));
+    return;
+  end if;
+  stay := coalesce(l.reservation_id, l.lease_id);
+  -- one approval at a time per stay, so two approvals cannot both add the same person
+  if l.reservation_id is not null then
+    perform 1 from public.reservations where id = stay for update;
+    select guest_id into prim from public.reservation_guests where reservation_id = stay and is_primary;
+  else
+    perform 1 from public.leases where id = stay for update;
+    select guest_id into prim from public.lease_occupants where lease_id = stay and is_primary;
+  end if;
+
+  -- Who is already in this stay? First by the same document number, for everyone ...
+  for g in select * from public.checkin_submission_guests where submission_id = s.id order by is_primary desc, last_name, id loop
+    select x.guest_id into gid
+      from (select guest_id from public.reservation_guests where reservation_id = stay
+            union all select guest_id from public.lease_occupants where lease_id = stay) x
+      join public.guest_documents gd on gd.guest_id = x.guest_id and gd.doc_type = g.id_kind
+     where gd.passport_no_enc is not null and private.dec(gd.passport_no_enc) = private.dec(g.id_no_enc) and x.guest_id <> all(used)
+     order by (x.guest_id = prim) desc nulls last limit 1;
+    if gid is not null then who := who || jsonb_build_object(g.id::text, gid); used := used || gid; end if;
+  end loop;
+  -- ... then by the same name. A different nationality or birth date is another person, and a different
+  -- document number counts as the same person only when the birth date is known and equal.
+  for g in select * from public.checkin_submission_guests where submission_id = s.id order by is_primary desc, last_name, id loop
+    continue when who ? g.id::text;
+    select x.guest_id into gid
+      from (select guest_id from public.reservation_guests where reservation_id = stay
+            union all select guest_id from public.lease_occupants where lease_id = stay) x
+      join public.guests gu on gu.id = x.guest_id
+     where x.guest_id <> all(used)
+       and lower(regexp_replace(btrim(gu.full_name), '\s+', ' ', 'g'))
+           in (lower(regexp_replace(concat_ws(' ', g.first_name, g.middle_name, g.last_name), '\s+', ' ', 'g')),
+               lower(regexp_replace(concat_ws(' ', g.first_name, g.last_name), '\s+', ' ', 'g')))
+       and (gu.nationality is null or gu.nationality = g.nationality)
+       and (gu.birth_date = g.birth_date
+            or (gu.birth_date is null and not exists (select 1 from public.guest_documents gd
+                                                       where gd.guest_id = gu.id and gd.passport_no_enc is not null)))
+     order by (x.guest_id = prim) desc nulls last limit 1;
+    if gid is not null then who := who || jsonb_build_object(g.id::text, gid); used := used || gid; end if;
+  end loop;
+
+  for g in select * from public.checkin_submission_guests where submission_id = s.id order by is_primary desc, last_name, id loop
+    fullname := concat_ws(' ', g.first_name, g.middle_name, g.last_name);
+    gid := (who->>g.id::text)::uuid;
+    -- the main person of the form fills the booking's main guest, unless that is someone else on this form
+    if gid is null and g.is_primary and prim is not null and prim <> all(used) then gid := prim; used := used || gid; end if;
+    if gid is not null then
+      update public.guests set full_name = fullname, first_name = g.first_name, middle_name = g.middle_name, last_name = g.last_name,
+             no_last_name = false, nationality = g.nationality, gender = g.gender, birth_date = g.birth_date,
+             phone = coalesce(g.phone, phone), consent_at = s.submitted_at
+       where id = gid;
+    else
+      insert into public.guests(property_id, full_name, first_name, middle_name, last_name, nationality, gender, birth_date, phone, consent_at)
+      values (prop, fullname, g.first_name, g.middle_name, g.last_name, g.nationality, g.gender, g.birth_date, g.phone, s.submitted_at)
+      returning id into gid;
+      if l.reservation_id is not null then
+        insert into public.reservation_guests(property_id, reservation_id, guest_id, is_primary)
+        values (prop, l.reservation_id, gid, prim is null and g.is_primary);
+      else
+        insert into public.lease_occupants(property_id, lease_id, guest_id, is_primary)
+        values (prop, l.lease_id, gid, prim is null and g.is_primary);
+      end if;
+    end if;
+    insert into public.guest_documents(property_id, guest_id, doc_type, passport_no_enc, passport_last4, issuing_country,
+        visa_type, entry_date, point_of_entry, arrival_card_no, stay_permitted_until, updated_at)
+    values (prop, gid, g.id_kind, g.id_no_enc, g.id_last4, g.issuing_country,
+        g.visa_type, g.entry_date, g.point_of_entry, g.arrival_card_no, g.stay_permitted_until, now())
+    on conflict (guest_id, doc_type) do update set passport_no_enc = excluded.passport_no_enc, passport_last4 = excluded.passport_last4,
+        -- keep a known country when the same passport is sent again without one
+        issuing_country = coalesce(excluded.issuing_country,
+          case when private.dec(public.guest_documents.passport_no_enc) = private.dec(excluded.passport_no_enc)
+               then public.guest_documents.issuing_country end), visa_type = excluded.visa_type, entry_date = excluded.entry_date,
+        point_of_entry = excluded.point_of_entry, arrival_card_no = excluded.arrival_card_no,
+        stay_permitted_until = excluded.stay_permitted_until, updated_at = now();
+    update public.checkin_submission_guests set guest_id = gid where id = g.id;
+  end loop;
+  if l.reservation_id is not null and s.arrival_time is not null then
+    update public.reservations set expected_arrival_time = s.arrival_time where id = l.reservation_id and expected_arrival_time is null;
+  end if;
+  update public.checkin_submissions set status = 'approved', reviewed_by = auth.uid(), reviewed_at = now() where id = s.id;
+  perform private.audit(prop, 'checkin_approve', 'checkin_submissions', s.id::text, null, null);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 6. Who may call what
+-- ---------------------------------------------------------------------
+revoke all on function private.purge_id_photos(uuid), private.purge_id_photos_all(),
+  private.tm30_evidence(uuid, text, text) from public, anon, authenticated;
+revoke all on function private.tm30_missing(text, text, boolean, text, date, text, text, date) from public, anon;
+grant execute on function private.tm30_missing(text, text, boolean, text, date, text, text, date) to authenticated;
+revoke all on function public.purge_id_photos(uuid), public.id_photo_status(uuid) from public, anon;
+grant execute on function public.purge_id_photos(uuid), public.id_photo_status(uuid) to authenticated;
+
 -- กุญแจเข้ารหัส: Supabase สุ่มให้เองและเก็บใน Vault (สร้างครั้งเดียว ถ้ามีอยู่แล้วจะข้าม)
 select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'hostflow_data_key') where not exists (select 1 from vault.secrets where name = 'hostflow_data_key');
 commit;
