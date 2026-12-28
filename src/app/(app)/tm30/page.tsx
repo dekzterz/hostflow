@@ -4,9 +4,9 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { addDays, fmtDate } from "@/lib/booking";
-import { reviewCheckinAction, setNationalityAction, setPortalAction } from "./actions";
+import { purgePhotosAction, reviewCheckinAction, setNationalityAction, setPortalAction } from "./actions";
 import { NATIONALITIES } from "@/lib/nationalities";
-import { TM30_STATUS, dt, dueText, type Tm30Person } from "./lib";
+import { TM30_STATUS, dt, dueText, missingText, type Tm30Person } from "./lib";
 import { ViewPhoto } from "./ViewPhoto";
 import { CheckAll } from "./CheckAll";
 import { nowMs } from "@/lib/rent";
@@ -15,12 +15,14 @@ import { NationalityEdit } from "./NationalityEdit";
 type SubGuest = {
   id: string; is_primary: boolean; first_name: string; middle_name: string | null; last_name: string; nationality: string; gender: string | null;
   birth_date: string | null; phone: string | null; id_kind: string; id_last4: string; entry_date: string | null; visa_type: string | null;
-  point_of_entry: string | null; arrival_card_no: string | null; stay_permitted_until: string | null; has_photo: boolean; doc_file_id: string | null;
+  point_of_entry: string | null; arrival_card_no: string | null; stay_permitted_until: string | null; has_photo: boolean; doc_file_id: string | null; issuing_country?: string | null;
 };
 type Submission = {
   id: string; status: "submitted" | "approved" | "rejected"; submitted_at: string; arrival_date: string | null; arrival_time: string | null;
   kind: "daily" | "monthly"; reservation_id: string | null; lease_id: string | null; room: string | null; reject_reason: string | null; guests: SubGuest[];
 };
+
+type PhotoStatus = { total: number; overdue: number; next_on: string | null; auto: boolean };
 
 export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
   const sp = await searchParams;
@@ -29,11 +31,13 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
   const prop = properties[0];
   if (!can(prop, "tm30")) return <p className="card">{t("คุณไม่มีสิทธิ์ดูข้อมูล ตม.30", "You don't have TM.30 permission")}</p>;
   const today = todayInBangkok();
-  const [{ data, error }, { data: inbox }, { data: p }] = await Promise.all([
+  const [{ data, error }, { data: inbox }, { data: p }, { data: photoData }] = await Promise.all([
     supabase.rpc("tm30_people", { p_property: prop.property_id, p_from: addDays(today, -14) }),
     supabase.rpc("checkin_inbox", { p_property: prop.property_id }),
     supabase.from("properties").select("tm30_portal_url").eq("id", prop.property_id).single(),
+    supabase.rpc("id_photo_status", { p_property: prop.property_id }),
   ]);
+  const photos = photoData as PhotoStatus | null;
   if (error) return <p className="err">{error.message}</p>;
   const rows = (data ?? []) as Tm30Person[];
   const unknown = rows.filter((r) => r.status === "need_nationality");
@@ -130,6 +134,20 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
         </details>
       )}
 
+      {photos && (
+        <section data-photo-status className="card space-y-2 text-sm">
+          <h2 className="font-semibold">{t("รูปพาสปอร์ตที่เก็บไว้", "Passport photos kept")} ({photos.total})</h2>
+          <p className="text-mute">{photos.next_on
+            ? t(`รูปถูกลบภายใน 90 วันหลังแขกส่ง รูปถัดไปครบกำหนด ${fmtDate(photos.next_on, lang, { dateStyle: "medium" })}`, `Photos are deleted within 90 days of being sent. Next one due ${fmtDate(photos.next_on, lang, { dateStyle: "medium" })}.`)
+            : t("ตอนนี้ไม่มีรูปที่เก็บไว้ รูปที่แขกส่งมาจะถูกลบภายใน 90 วัน", "No photos kept now. Photos guests send are deleted within 90 days.")}</p>
+          {!photos.auto && <p className="text-warn">{t("การลบอัตโนมัติยังไม่ได้เปิดในฐานข้อมูลนี้ เจ้าของต้องกดลบเองเมื่อครบกำหนด", "Automatic deletion is not switched on in this database. The owner must delete due photos by hand.")}</p>}
+          {photos.overdue > 0 && <p className="text-bad">{t(`มีรูปเลยกำหนดลบ ${photos.overdue} รูป`, `${photos.overdue} photo(s) past the delete date`)}</p>}
+          {prop.role === "owner" && (photos.overdue > 0 || (photos.next_on !== null && photos.next_on <= today)) && (
+            <form action={purgePhotosAction}><button className="btn w-full">{t("ลบรูปที่ครบกำหนดตอนนี้", "Delete due photos now")}</button></form>
+          )}
+        </section>
+      )}
+
       {can(prop, "settings") && (
         <details className="card text-sm">
           <summary className="cursor-pointer font-medium">{t("ลิงก์เว็บไซต์ที่ใช้แจ้ง ตม.30", "TM.30 reporting website link")}</summary>
@@ -164,7 +182,7 @@ function Sub({ s, lang }: { s: Submission; lang: "th" | "en" }) {
               {g.nationality} · {idk(g.id_kind)} •••{g.id_last4}
               {g.birth_date ? ` · ${t("เกิด", "Born")} ${fmtDate(g.birth_date, lang)}` : ""}
               {g.entry_date ? ` · ${t("เข้าไทย", "Entered")} ${fmtDate(g.entry_date, lang)}` : ""}
-              {g.visa_type ? ` · ${g.visa_type}` : ""}{g.arrival_card_no ? ` · TDAC ${g.arrival_card_no}` : ""}
+              {g.issuing_country ? ` · ${t("ออกโดย", "Issued by")} ${g.issuing_country}` : ""}{g.visa_type ? ` · ${g.visa_type}` : ""}{g.arrival_card_no ? ` · TDAC ${g.arrival_card_no}` : ""}
             </div>
             {g.doc_file_id && <ViewPhoto file={g.doc_file_id} lang={lang} />}
           </li>
@@ -207,7 +225,10 @@ function Item({ r, lang, pick, group }: { r: Tm30Person; lang: "th" | "en"; pick
           ? <div className="text-mute">{t("ยังไม่ทราบว่าต้องแจ้ง ตม.30 หรือไม่", "Not known yet whether TM.30 applies")}</div>
           : r.status !== "reported"
           ? <div className={r.status === "overdue" ? "text-bad" : "text-mute"}>⏱ {dueText(r.due_at, lang)}</div>
-          : <div className="text-mute">{t("เลขอ้างอิง", "Reference")} {r.reference_no}</div>}
+          : <div className="text-mute">{t("เลขอ้างอิง", "Reference")} {r.reference_no}{!r.evidence_path && <span className="text-warn"> · {t("ยังไม่มีไฟล์หลักฐาน", "no evidence file")}</span>}</div>}
+        {r.status !== "reported" && r.status !== "need_nationality" && (r.missing ?? []).length > 0 && (
+          <div className="text-xs text-warn">{t("ขาด", "Missing")}: {missingText(r.missing, lang)}</div>
+        )}
       </Link>
     </div>
   );

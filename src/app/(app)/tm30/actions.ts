@@ -24,6 +24,8 @@ export async function saveInfoAction(f: FormData) {
   const { error } = await supabase.rpc("save_tm30_info", {
     p_reservation: res, p_guest: guest,
     p: {
+      first_name: s(f, "first_name"), middle_name: s(f, "middle_name"), last_name: s(f, "last_name"), no_last_name: s(f, "no_last_name"),
+      gender: s(f, "gender"), birth_date: s(f, "birth_date"),
       nationality: s(f, "nationality"), passport_no: s(f, "passport_no"), issuing_country: s(f, "issuing_country"),
       visa_type: s(f, "visa_type"), entry_date: s(f, "entry_date"), point_of_entry: s(f, "point_of_entry"),
       arrival_card_no: s(f, "arrival_card_no"), stay_permitted_until: s(f, "stay_permitted_until"),
@@ -77,6 +79,14 @@ export async function reviewCheckinAction(f: FormData) {
   const { error } = await supabase.rpc("checkin_review", { p_submission: id, p_approve: approve, p_reason: s(f, "reason") || null });
   revalidatePath("/tm30");
   redirect(`/tm30?${error ? `error=${encodeURIComponent(error.message)}` : "ok=1"}#inbox`);
+}
+
+/** Owner: delete the passport photos whose delete date has come, without waiting for the nightly job. */
+export async function purgePhotosAction() {
+  const { supabase, properties } = await requireUser();
+  const { error } = await supabase.rpc("purge_id_photos", { p_property: properties[0].property_id });
+  revalidatePath("/tm30");
+  redirect(`/tm30?${error ? `error=${encodeURIComponent(error.message)}` : "ok=1"}`);
 }
 
 /** A check-in photo (passport / ID) as a data URL, on request only. Each view is logged. */

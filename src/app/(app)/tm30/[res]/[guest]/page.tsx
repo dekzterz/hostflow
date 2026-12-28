@@ -7,7 +7,7 @@ import { Notice } from "@/components/Notice";
 import { addDays, fmtDate } from "@/lib/booking";
 import { confirmAction, saveInfoAction } from "../../actions";
 import { RevealPassport } from "../../RevealPassport";
-import { TM30_STATUS, dt, dueText, type Tm30Person } from "../../lib";
+import { TM30_STATUS, dt, dueText, missingText, type Tm30Person } from "../../lib";
 
 export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm30/[res]/[guest]">) {
   const { res, guest } = await params;
@@ -24,6 +24,8 @@ export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm
   const evidenceUrl = r.evidence_path ? (await supabase.storage.from("tm30").createSignedUrl(r.evidence_path, 300)).data?.signedUrl : null;
   const nowLocal = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" }).format(new Date()).replace(" ", "T");
   const today = todayInBangkok();
+  const missing = r.missing ?? [];
+  const sex = r.gender === "M" ? t("ชาย", "Male") : r.gender === "F" ? t("หญิง", "Female") : r.gender === "X" ? t("ไม่ระบุ", "Unspecified") : "-";
 
   return (
     <div className="space-y-4">
@@ -46,7 +48,15 @@ export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm
 
       <section className="card space-y-3 text-sm">
         <h2 className="font-semibold">{t("1. ข้อมูลสำหรับแจ้ง", "1. Details to report")}</h2>
+        {missing.length > 0 && r.status !== "reported" && (
+          <p data-missing className="rounded-xl bg-warn-bg p-3 text-warn">{t("ยังขาด", "Still missing")}: {missingText(missing, lang)}</p>
+        )}
         <dl className="divide-y divide-line">
+          <Row k={t("ชื่อ", "First name")} v={r.first_name ?? "-"} />
+          {r.middle_name && <Row k={t("ชื่อกลาง", "Middle name")} v={r.middle_name} />}
+          <Row k={t("นามสกุล", "Last name")} v={r.last_name ?? (r.no_last_name ? t("ไม่มีในพาสปอร์ต", "None in passport") : "-")} />
+          <Row k={t("เพศ", "Gender")} v={sex} />
+          <Row k={t("วันเกิด", "Birth date")} v={r.birth_date ? fmtDate(r.birth_date, lang, { dateStyle: "medium" }) : "-"} />
           <Row k={t("เลขหนังสือเดินทาง", "Passport no.")} v={<RevealPassport guest={r.guest_id} last4={r.passport_last4} lang={lang} />} />
           <Row k={t("สัญชาติ", "Nationality")} v={r.nationality ?? "-"} />
           <Row k={t("ประเภทวีซ่า", "Visa type")} v={r.visa_type ?? "-"} />
@@ -55,10 +65,26 @@ export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm
           <Row k={t("เลข TDAC / ตม.6", "TDAC / TM.6 no.")} v={r.arrival_card_no ?? "-"} />
           <Row k={t("อยู่ได้ถึง", "Permitted until")} v={r.stay_permitted_until ? fmtDate(r.stay_permitted_until, lang, { dateStyle: "medium" }) : "-"} />
         </dl>
-        <details open={r.status === "waiting_info"} className="rounded-xl border border-line p-3">
+        <details open={missing.length > 0 && r.status !== "reported"} className="rounded-xl border border-line p-3">
           <summary className="cursor-pointer font-medium">{t("แก้ไขข้อมูล", "Edit details")}</summary>
           <form action={saveInfoAction} className="mt-2 space-y-2">
             <input type="hidden" name="res" value={r.stay_id} /><input type="hidden" name="kind" value={r.kind} /><input type="hidden" name="guest" value={r.guest_id} />
+            <div className="grid grid-cols-2 gap-2">
+              <div><label className="label" htmlFor="first_name">{t("ชื่อ (ตามพาสปอร์ต)", "First name (as in passport)")}</label>
+                <input id="first_name" name="first_name" maxLength={80} className="field" autoComplete="off" defaultValue={r.first_name ?? ""} /></div>
+              <div><label className="label" htmlFor="middle_name">{t("ชื่อกลาง (ถ้ามี)", "Middle name (if any)")}</label>
+                <input id="middle_name" name="middle_name" maxLength={80} className="field" autoComplete="off" defaultValue={r.middle_name ?? ""} /></div>
+              <div className="col-span-2"><label className="label" htmlFor="last_name">{t("นามสกุล", "Last name")}</label>
+                <input id="last_name" name="last_name" maxLength={80} className="field" autoComplete="off" defaultValue={r.last_name ?? ""} />
+                <label className="mt-1 flex items-center gap-2 text-xs"><input type="checkbox" name="no_last_name" value="1" className="size-5 accent-[var(--sage)]" defaultChecked={r.no_last_name ?? false} />
+                  {t("พาสปอร์ตไม่มีนามสกุล (เว้นช่องนามสกุลว่างไว้)", "The passport has no last name (leave the box empty)")}</label></div>
+              <div><label className="label" htmlFor="gender">{t("เพศ", "Gender")}</label>
+                <select id="gender" name="gender" className="field" defaultValue={r.gender ?? ""}>
+                  <option value="">-</option><option value="M">{t("ชาย", "Male")}</option><option value="F">{t("หญิง", "Female")}</option><option value="X">{t("ไม่ระบุ", "Unspecified")}</option>
+                </select></div>
+              <div><label className="label" htmlFor="birth_date">{t("วันเกิด", "Birth date")}</label>
+                <input id="birth_date" name="birth_date" type="date" min="1900-01-01" max={today} className="field" defaultValue={r.birth_date ?? ""} /></div>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <div><label className="label" htmlFor="nationality">{t("สัญชาติ (3 ตัวอักษร)", "Nationality (3 letters)")}</label>
                 <input id="nationality" name="nationality" maxLength={3} className="field uppercase" placeholder="DEU" defaultValue={r.nationality ?? ""} /></div>
@@ -100,6 +126,7 @@ export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm
           <div className="rounded-xl bg-sage2 p-3">
             ✓ {t("แจ้งแล้ว เลขอ้างอิง", "Reported, reference")} <b>{r.reference_no}</b> · {r.reported_at ? dt(r.reported_at, lang) : ""}
             {evidenceUrl && <a href={evidenceUrl} target="_blank" rel="noopener noreferrer" className="ml-2 text-sage underline">{t("ดูหลักฐาน", "View evidence")}</a>}
+            {!r.evidence_path && <p className="mt-1 text-warn">{t("รายการนี้บันทึกไว้โดยยังไม่มีไฟล์หลักฐาน แนบเพิ่มได้ที่ \"แก้ไขผลการแจ้ง\"", "Recorded without an evidence file. Add it under “Correct the record”.")}</p>}
           </div>
         )}
         <details open={!r.confirmed_at} className="rounded-xl border border-line p-3">
@@ -111,8 +138,11 @@ export default async function Tm30Guest({ params, searchParams }: PageProps<"/tm
             <div><label className="label" htmlFor="reported_at">{t("วันเวลาที่แจ้ง", "Reported at")}</label>
               <input id="reported_at" name="reported_at" type="datetime-local" className="field" required max={nowLocal}
                 defaultValue={r.reported_at ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" }).format(new Date(r.reported_at)).replace(" ", "T") : nowLocal} /></div>
-            <div><label className="label" htmlFor="evidence">{t("ภาพหน้าจอหรือ PDF ใบตอบรับ (แนะนำ)", "Screenshot or PDF of the confirmation (recommended)")}</label>
-              <input id="evidence" name="evidence" type="file" accept="image/*,application/pdf" className="field py-2" /></div>
+            <div><label className="label" htmlFor="evidence">{r.evidence_path
+              ? t("ภาพหน้าจอหรือ PDF ใบตอบรับ (เว้นว่าง = ใช้ไฟล์เดิม)", "Screenshot or PDF of the confirmation (blank = keep the current file)")
+              : t("ภาพหน้าจอหรือ PDF ใบตอบรับ (จำเป็น)", "Screenshot or PDF of the confirmation (required)")}</label>
+              <input id="evidence" name="evidence" type="file" accept="image/*,application/pdf" className="field py-2" required={!r.evidence_path} />
+              <p className="text-xs text-mute">{t("ระบบจะขึ้น \"แจ้งแล้ว\" เมื่อมีทั้งเลขอ้างอิงและไฟล์หลักฐานเท่านั้น", "Shown as reported only with both the reference number and the evidence file")}</p></div>
             <button className="btn-primary w-full">{t("บันทึกว่าแจ้งแล้ว", "Save as reported")}</button>
           </form>
         </details>

@@ -13,11 +13,11 @@ export type Stay = {
 type Guest = {
   first_name: string; middle_name: string; last_name: string; nationality: string; other_nat: string; gender: string; birth_date: string;
   phone: string; id_no: string; entry_date: string; visa_type: string; point_of_entry: string; arrival_card_no: string;
-  stay_permitted_until: string; photo?: { b64: string; mime: string } | null;
+  stay_permitted_until: string; issuing_country: string; photo?: { b64: string; mime: string } | null;
 };
 const NAT = NATIONALITIES;
 const blank = (): Guest => ({ first_name: "", middle_name: "", last_name: "", nationality: "", other_nat: "", gender: "", birth_date: "", phone: "",
-  id_no: "", entry_date: "", visa_type: "", point_of_entry: "", arrival_card_no: "", stay_permitted_until: "", photo: null });
+  id_no: "", entry_date: "", visa_type: "", point_of_entry: "", arrival_card_no: "", stay_permitted_until: "", issuing_country: "", photo: null });
 
 export function CheckinForm({ token, stay, initialLang }: { token: string; stay: Stay; initialLang: "th" | "en" }) {
   const [lang, setLang] = useState<"th" | "en">(initialLang);
@@ -34,7 +34,7 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
     if (j !== i) return x;
     const known = NAT.some(([c]) => c === f.nationality);
     return { ...x, first_name: f.first_name || x.first_name, middle_name: f.middle_name, last_name: f.last_name || x.last_name,
-      gender: f.gender || x.gender, birth_date: f.birth_date || x.birth_date, id_no: f.id_no || x.id_no,
+      gender: f.gender || x.gender, birth_date: f.birth_date || x.birth_date, id_no: f.id_no || x.id_no, issuing_country: f.issuing_country || x.issuing_country,
       ...(f.nationality && f.nationality !== "THA" ? (known ? { nationality: f.nationality, other_nat: "" } : { nationality: "OTHER", other_nat: f.nationality }) : {}) };
   }));
   const [done, setDone] = useState(false);
@@ -61,7 +61,7 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
         first_name: g.first_name, middle_name: g.middle_name, last_name: g.last_name, nationality: nat(g), gender: g.gender,
         birth_date: g.birth_date, phone: g.phone, id_no: g.id_no,
         ...(nat(g) !== "THA" ? { entry_date: g.entry_date, visa_type: g.visa_type, point_of_entry: g.point_of_entry,
-          arrival_card_no: g.arrival_card_no, stay_permitted_until: g.stay_permitted_until } : {}),
+          arrival_card_no: g.arrival_card_no, stay_permitted_until: g.stay_permitted_until, issuing_country: g.issuing_country } : {}),
         ...(g.photo ? { photo_b64: g.photo.b64, photo_mime: g.photo.mime } : {}),
       })),
     };
@@ -148,6 +148,8 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
               )}
               {foreign && (
                 <>
+                  <div className="col-span-2"><label className="label" htmlFor={p + "iss"}>{t("ประเทศที่ออกพาสปอร์ต (รหัส 3 ตัว ถ้าทราบ)", "Passport issuing country (3-letter code, if known)")}</label>
+                    <input id={p + "iss"} className="field uppercase" maxLength={3} pattern="[A-Za-z]{3}" placeholder="e.g. DEU" value={g.issuing_country} onChange={(e) => set(i, "issuing_country", e.target.value)} autoComplete="off" /></div>
                   <div><label className="label" htmlFor={p + "entry"}>{t("วันที่เดินทางเข้าไทย", "Date entered Thailand")}</label><input id={p + "entry"} type="date" max={today} className="field" value={g.entry_date} onChange={(e) => set(i, "entry_date", e.target.value)} required /></div>
                   <div><label className="label" htmlFor={p + "until"}>{t("อยู่ได้ถึง (ตามตราประทับ)", "Permitted to stay until")}</label><input id={p + "until"} type="date" className="field" value={g.stay_permitted_until} onChange={(e) => set(i, "stay_permitted_until", e.target.value)} /></div>
                   <div><label className="label" htmlFor={p + "visa"}>{t("ประเภทวีซ่า", "Visa type")}</label><input id={p + "visa"} className="field" placeholder="Exempt / TR / Non-B" value={g.visa_type} onChange={(e) => set(i, "visa_type", e.target.value)} /></div>
