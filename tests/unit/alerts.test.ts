@@ -65,3 +65,10 @@ test("Excel cycle: on the 24th the meter alert is for next month's bills", () =>
   const b = buildAlerts({ today: "2026-12-25", round: { ...round, month: "2027-01", done: 23, draft_bills: 23, billing_ready: true }, openingStockConfirmed: true });
   assert.equal(b[0].href, "/monthly/bills?month=2027-01");
 });
+
+test("TM.30 reported without a file has its own reminder", () => {
+  const list = buildAlerts({ today: "2026-12-29", tm30: [], tm30Waiting: 2, round: null, overview: null, openingStockConfirmed: true });
+  assert.equal(list.length, 1);
+  assert.equal(list[0].href, "/tm30/attach");
+  assert.match(list[0].title[0], /รอแนบหลักฐาน 2 คน/);
+});

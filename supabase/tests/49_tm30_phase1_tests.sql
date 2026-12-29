@@ -110,11 +110,11 @@ do $$ declare pa uuid := '20000000-0000-0000-0000-00000000000a'; d date := priva
   select sg.doc_file_id into f from public.checkin_submission_guests sg join public.checkin_submissions s on s.id = sg.submission_id
     join public.checkin_links l on l.id = s.link_id where l.reservation_id = test.get('p1_bk')::uuid and sg.doc_file_id is not null;
   perform test.put('p1_photo', f::text);
-  perform test.ok((select purge_after from public.secure_files where id = f) = d + 60, 'a new photo gets a delete date 60 days ahead');
+  perform test.ok(private.file_due(f) = d + 402 + 60, 'an approved photo is kept until 60 days after check-out (rule of migration 0043)', private.file_due(f)::text);
   perform private.purge_id_photos_all();
   perform test.ok(exists (select 1 from public.secure_files where id = f), 'a photo that is not due is kept');
   insert into public.secure_files(property_id, kind, mime, size_bytes, sha256, data_enc, purge_after) values (pa, 'slip', 'image/png', 1, '\x00', '\x00', d - 5);
-  update public.secure_files set purge_after = d where id = f;
+  update public.reservations set check_in_date = d - 62, check_out_date = d - 60 where id = test.get('p1_bk')::uuid;   -- the stay ended 60 days ago
 end $$;
 set role authenticated;
 select test.as_user('00000000-0000-0000-0000-0000000000a3');

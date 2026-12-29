@@ -9,8 +9,12 @@ const ENTITY: Record<string, [string, string]> = {
   reservations: ["การจอง", "Bookings"], payments: ["รับเงินรายวัน", "Daily payments"], expenses: ["ค่าใช้จ่าย", "Expenses"],
   memberships: ["ทีมและสิทธิ์", "Team"], login_accounts: ["บัญชีผู้ใช้", "Logins"], deposits: ["เงินประกัน", "Deposits"],
   guests: ["ข้อมูลแขก/ผู้เช่า", "Guests / tenants"], receipts: ["ใบเสร็จ", "Receipts"],
+  stay_documents: ["เอกสารแขกต่างชาติ", "Guest documents"], tm30_reports: ["การแจ้ง ตม.30", "TM.30 reports"],
 };
-const ACTION: Record<string, [string, string]> = { insert: ["เพิ่ม", "Added"], update: ["แก้ไข", "Changed"], delete: ["ลบ", "Deleted"] };
+const ACTION: Record<string, [string, string]> = { insert: ["เพิ่ม", "Added"], update: ["แก้ไข", "Changed"], delete: ["ลบ", "Deleted"],
+  guest_doc_view: ["เปิดดูเอกสาร", "Opened a document"], guest_doc_pdf: ["รวมเอกสารเป็น PDF", "Combined into a PDF"], guest_pdf_open: ["เปิด PDF", "Opened the PDF"],
+  guest_pdf_download: ["ดาวน์โหลด PDF", "Downloaded the PDF"], guest_pdf_print: ["พิมพ์ PDF", "Printed the PDF"],
+  confirm_tm30: ["ยืนยันว่าแจ้งแล้ว", "Confirmed as reported"], tm30_mark_reported: ["บันทึกวันเวลาที่แจ้ง", "Recorded the report time"] };
 const PAGE = 50;
 
 /** Owner only: who changed what and when. Shows field names only, never the values (they can hold personal data). */

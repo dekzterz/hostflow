@@ -8,7 +8,7 @@ import { PassportScan, type ScanFill } from "./PassportScan";
 
 export type Stay = {
   property: string; room: string | null; check_in: string | null; check_out: string | null; kind: "daily" | "monthly";
-  expected_guests: number; check_in_time: string; check_out_time: string; house_rules_th: string | null; house_rules_en: string | null; guide_th?: string | null; guide_en?: string | null;
+  expected_guests: number; check_in_time: string; check_out_time: string; house_rules_th: string | null; house_rules_en: string | null; guide_th?: string | null; guide_en?: string | null; photo_days?: number; result_days?: number;
 };
 type Guest = {
   first_name: string; middle_name: string; last_name: string; nationality: string; other_nat: string; gender: string; birth_date: string;
@@ -176,8 +176,8 @@ export function CheckinForm({ token, stay, initialLang }: { token: string; stay:
           <span>{t("ฉันอ่านและยอมรับกฎของที่พัก", "I have read and accept the house rules")}</span></label>
         <div className="rounded-xl bg-soft p-3 text-xs text-mute">
           {t(
-            "การใช้ข้อมูลส่วนบุคคล: ที่พักใช้ข้อมูลนี้เพื่อลงทะเบียนผู้เข้าพักและแจ้งที่พักของคนต่างด้าว (ตม.30) ตามกฎหมายเท่านั้น เลขบัตร/พาสปอร์ตเก็บแบบเข้ารหัส เห็นได้เฉพาะเจ้าของที่พักและผู้ได้รับสิทธิ์ รูปพาสปอร์ตลบอัตโนมัติภายใน 90 วัน ไม่ขายหรือส่งต่อให้บุคคลอื่น ยกเว้นหน่วยงานรัฐตามกฎหมาย ขอดู แก้ไข หรือลบข้อมูลได้โดยติดต่อที่พัก",
-            "Privacy: the property uses these details only to register your stay and to notify Immigration (TM.30) as Thai law requires. ID/passport numbers are stored encrypted and seen only by the owner and authorised staff. Passport photos are deleted automatically within 90 days. Nothing is sold or shared except with government agencies as required by law. Contact the property to see, correct or delete your data.",
+            `การใช้ข้อมูลส่วนบุคคล: ที่พักใช้ข้อมูลนี้เพื่อลงทะเบียนผู้เข้าพักและแจ้งที่พักของคนต่างด้าว (ตม.30) ตามกฎหมายเท่านั้น เลขบัตร/พาสปอร์ตเก็บแบบเข้ารหัส เห็นได้เฉพาะเจ้าของที่พักและผู้ได้รับสิทธิ์ รูปพาสปอร์ตลบอัตโนมัติภายใน ${(stay.photo_days ?? 60) + 30} วันหลังเช็กเอาต์ และหลักฐานการแจ้ง ตม.30 ภายใน ${(stay.result_days ?? 365) + 30} วันหลังเช็กเอาต์ (รวมไฟล์สำรอง) ไม่ใช้ฝึก AI ไม่ขายหรือส่งต่อให้บุคคลอื่น ยกเว้นหน่วยงานรัฐตามกฎหมาย ขอดู แก้ไข หรือลบข้อมูลได้โดยติดต่อที่พัก`,
+            `Privacy: the property uses these details only to register your stay and to notify Immigration (TM.30) as Thai law requires. ID/passport numbers are stored encrypted and seen only by the owner and authorised staff. Passport photos are deleted automatically within ${(stay.photo_days ?? 60) + 30} days after check-out, and the TM.30 confirmation within ${(stay.result_days ?? 365) + 30} days after check-out (backups included). Nothing is used to train AI, sold or shared except with government agencies as required by law. Contact the property to see, correct or delete your data.`,
           )}
         </div>
         <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} required />

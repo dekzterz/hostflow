@@ -22,7 +22,7 @@ type Submission = {
   kind: "daily" | "monthly"; reservation_id: string | null; lease_id: string | null; room: string | null; reject_reason: string | null; guests: SubGuest[];
 };
 
-type PhotoStatus = { total: number; overdue: number; next_on: string | null; auto: boolean };
+type PhotoStatus = { results: number; photo_days: number; result_days: number; total: number; overdue: number; next_on: string | null; auto: boolean };
 
 export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
   const sp = await searchParams;
@@ -48,8 +48,13 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
   const { data: recentPeople } = recentIds.length
     ? await supabase.from("guests").select("id,full_name,nationality").in("id", recentIds)
     : { data: [] as { id: string; full_name: string; nationality: string | null }[] };
-  const open = rows.filter((r) => r.status !== "reported" && r.status !== "need_nationality");
+  const open = rows.filter((r) => !["reported", "need_nationality", "awaiting_result"].includes(r.status));
+  const waiting = rows.filter((r) => r.status === "awaiting_result");
   const done = rows.filter((r) => r.status === "reported");
+  const { data: files } = done.length
+    ? await supabase.from("stay_documents").select("reservation_id,lease_id,guest_id").eq("property_id", prop.property_id).eq("kind", "tm30").is("removed_at", null)
+    : { data: [] as { reservation_id: string | null; lease_id: string | null; guest_id: string }[] };
+  const withFile = new Set((files ?? []).map((x) => `${x.reservation_id ?? x.lease_id}/${x.guest_id}`));
   const subs = ((inbox ?? []) as Submission[]);
   const pending = subs.filter((s) => s.status === "submitted");
 
@@ -58,11 +63,16 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
       <h1 className="text-2xl font-semibold">{t("ตม.30 แจ้งที่พักคนต่างชาติ", "TM.30 foreign guest reports")}</h1>
       <Notice sp={sp} lang={lang} />
       <div className="rounded-xl bg-soft p-3 text-sm">
-        {t("ต้องแจ้งภายใน 24 ชั่วโมงหลังแขกต่างชาติเข้าพัก แยกรายคน ทั้งแขกรายวันและผู้เช่ารายเดือน ระบบไม่ได้ส่งข้อมูลให้ ตม. เอง ให้แจ้งในระบบของ ตม. แล้วกลับมาบันทึกเลขอ้างอิงที่นี่",
-          "Report each foreign guest or tenant within 24 hours of arrival. The system does not submit to Immigration: report on the official system, then record the reference here.")}
+        {t("ต้องแจ้งภายใน 24 ชั่วโมงหลังแขกต่างชาติเข้าพัก แยกรายคน ทั้งแขกรายวันและผู้เช่ารายเดือน ระบบไม่ได้ส่งข้อมูลให้ ตม. เอง ให้แจ้งในระบบของ ตม. แล้วกลับมาแนบหลักฐานที่นี่",
+          "Report each foreign guest or tenant within 24 hours of arrival. The system does not submit to Immigration: report on the official system, then attach the result here.")}
         {p?.tm30_portal_url
           ? <a href={p.tm30_portal_url} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-sage underline">{t("เปิดเว็บไซต์แจ้ง ตม.30 ›", "Open the TM.30 website ›")}</a>
           : <span className="mt-1 block text-xs text-mute">{t("ยังไม่ได้ใส่ลิงก์เว็บไซต์ที่ใช้แจ้ง (ใส่ได้ด้านล่าง)", "No reporting website link yet (add it below)")}</span>}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <Link href="/tm30/attach" className="btn-primary text-center">{t("แนบหลักฐาน ตม.30", "Attach a TM.30 result")}</Link>
+        <Link href="/tm30/documents" className="btn text-center">{t("แฟ้มเอกสารแขก", "Guest documents")}</Link>
       </div>
 
       <section id="inbox" className="space-y-2">
@@ -113,10 +123,17 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
         {open.map((r) => <Item key={r.stay_id + r.guest_id} r={r} lang={lang} pick />)}
       </form>
 
+      {waiting.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">{t("แจ้งแล้ว รอแนบหลักฐาน", "Reported, file needed")} ({waiting.length})</h2>
+          {waiting.map((r) => <Item key={r.stay_id + r.guest_id} r={r} lang={lang} />)}
+        </section>
+      )}
+
       {done.length > 0 && (
         <section className="space-y-2">
           <h2 className="font-semibold">{t("แจ้งแล้ว (14 วันล่าสุด)", "Reported (last 14 days)")}</h2>
-          {done.map((r) => <Item key={r.stay_id + r.guest_id} r={r} lang={lang} />)}
+          {done.map((r) => <Item key={r.stay_id + r.guest_id} r={r} lang={lang} file={!!r.evidence_path || withFile.has(`${r.stay_id}/${r.guest_id}`)} />)}
         </section>
       )}
 
@@ -137,13 +154,12 @@ export default async function Tm30({ searchParams }: PageProps<"/tm30">) {
       {photos && (
         <section data-photo-status className="card space-y-2 text-sm">
           <h2 className="font-semibold">{t("รูปพาสปอร์ตที่เก็บไว้", "Passport photos kept")} ({photos.total})</h2>
-          <p className="text-mute">{photos.next_on
-            ? t(`รูปถูกลบภายใน 60 วันหลังแขกส่ง รูปถัดไปครบกำหนด ${fmtDate(photos.next_on, lang, { dateStyle: "medium" })}`, `Photos are deleted within 60 days of being sent. Next one due ${fmtDate(photos.next_on, lang, { dateStyle: "medium" })}.`)
-            : t("ตอนนี้ไม่มีรูปที่เก็บไว้ รูปที่แขกส่งมาจะถูกลบภายใน 60 วัน", "No photos kept now. Photos guests send are deleted within 60 days.")}</p>
+          <p className="text-mute">{t(`หลักฐาน ตม.30 ที่เก็บไว้ ${photos.results} ไฟล์ รูปพาสปอร์ตลบเอง ${photos.photo_days} วันหลังเช็กเอาต์ หลักฐานลบเอง ${photos.result_days} วันหลังเช็กเอาต์`, `TM.30 results kept: ${photos.results}. Passport photos are deleted ${photos.photo_days} days after check-out, results after ${photos.result_days} days.`)}
+            {photos.next_on ? ` ${t("ไฟล์ถัดไปครบกำหนด", "Next one due")} ${fmtDate(photos.next_on, lang, { dateStyle: "medium" })}` : ""}</p>
           {!photos.auto && <p className="text-warn">{t("การลบอัตโนมัติยังไม่ได้เปิดในฐานข้อมูลนี้ เจ้าของต้องกดลบเองเมื่อครบกำหนด", "Automatic deletion is not switched on in this database. The owner must delete due photos by hand.")}</p>}
-          {photos.overdue > 0 && <p className="text-bad">{t(`มีรูปเลยกำหนดลบ ${photos.overdue} รูป`, `${photos.overdue} photo(s) past the delete date`)}</p>}
+          {photos.overdue > 0 && <p className="text-bad">{t(`มีไฟล์เลยกำหนดลบ ${photos.overdue} ไฟล์`, `${photos.overdue} file(s) past the delete date`)}</p>}
           {prop.role === "owner" && (photos.overdue > 0 || (photos.next_on !== null && photos.next_on <= today)) && (
-            <form action={purgePhotosAction}><button className="btn w-full">{t("ลบรูปที่ครบกำหนดตอนนี้", "Delete due photos now")}</button></form>
+            <form action={purgePhotosAction}><button className="btn w-full">{t("ลบไฟล์ที่ครบกำหนดตอนนี้", "Delete due files now")}</button></form>
           )}
         </section>
       )}
@@ -207,7 +223,7 @@ function Sub({ s, lang }: { s: Submission; lang: "th" | "en" }) {
   );
 }
 
-function Item({ r, lang, pick, group }: { r: Tm30Person; lang: "th" | "en"; pick?: boolean; group?: string }) {
+function Item({ r, lang, pick, group, file }: { r: Tm30Person; lang: "th" | "en"; pick?: boolean; group?: string; file?: boolean }) {
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const st = TM30_STATUS[r.status];
   return (
@@ -223,10 +239,12 @@ function Item({ r, lang, pick, group }: { r: Tm30Person; lang: "th" | "en"; pick
         </div>
         {r.status === "need_nationality"
           ? <div className="text-mute">{t("ยังไม่ทราบว่าต้องแจ้ง ตม.30 หรือไม่", "Not known yet whether TM.30 applies")}</div>
+          : r.status === "awaiting_result"
+          ? <div className="text-warn">{t("แตะเพื่อแนบผลการแจ้ง", "Tap to attach the result")}</div>
           : r.status !== "reported"
           ? <div className={r.status === "overdue" ? "text-bad" : "text-mute"}>⏱ {dueText(r.due_at, lang)}</div>
-          : <div className="text-mute">{t("เลขอ้างอิง", "Reference")} {r.reference_no}{!r.evidence_path && <span className="text-warn"> · {t("ยังไม่มีไฟล์หลักฐาน", "no evidence file")}</span>}</div>}
-        {r.status !== "reported" && r.status !== "need_nationality" && (r.missing ?? []).length > 0 && (
+          : <div className="text-mute">{r.reference_no ? `${t("เลขอ้างอิง", "Reference")} ${r.reference_no}` : r.reported_at ? dt(r.reported_at, lang) : ""}{!file && <span className="text-warn"> · {t("ยังไม่มีไฟล์หลักฐาน", "no evidence file")}</span>}</div>}
+        {!["reported", "need_nationality", "awaiting_result"].includes(r.status) && (r.missing ?? []).length > 0 && (
           <div className="text-xs text-warn">{t("ขาด", "Missing")}: {missingText(r.missing, lang)}</div>
         )}
       </Link>

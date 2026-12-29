@@ -17,7 +17,7 @@ $P -c "update public.app_settings set single_property = false, allow_public_sign
 FAILED=0
 # in this order: each file reuses the fixtures of the ones before it
 for f in 10_core 30_phase2a 40_phase2b 41_confirmed_rules 42_uat_fixes 43_finance_range 44_meter_round 45_building_electric \
-         46_property_images 47_notification_states 48_bill_message 49_tm30_phase1; do
+         46_property_images 47_notification_states 48_bill_message 49_tm30_phase1 50_guest_document_files; do
   OUT=$($P -f "supabase/tests/${f}_tests.sql")
   echo "$OUT"
   if echo "$OUT" | grep -q ' FAIL '; then FAILED=1; echo "FAILED CHECKS IN $f"; fi

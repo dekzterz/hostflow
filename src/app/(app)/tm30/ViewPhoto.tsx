@@ -1,15 +1,16 @@
 "use client";
 import { useState } from "react";
-import { viewPhotoAction } from "./actions";
+import { openDocAction, viewPhotoAction } from "./actions";
 import { errorText } from "@/lib/errors";
 
 /** Loads a check-in photo only when the owner taps it, and hides it again after 2 minutes. */
-export function ViewPhoto({ file, lang, label }: { file: string; lang: "th" | "en"; label?: [string, string] }) {
+export function ViewPhoto({ file, doc, lang, label }: { file?: string; doc?: string; lang: "th" | "en"; label?: [string, string] }) {
   const t = (th: string, en: string) => (lang === "en" ? en : th);
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   async function load() {
-    const r = await viewPhotoAction(file);
+    const o = doc ? await openDocAction(doc, "view") : null;
+    const r: { url?: string; error?: string } = o ? (o.error ? { error: o.error } : { url: `data:${o.mime};base64,${o.data}` }) : await viewPhotoAction(file ?? "");
     if (r.error) return setErr(r.error);
     setUrl(r.url ?? null);
     setTimeout(() => setUrl(null), 120000);

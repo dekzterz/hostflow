@@ -18,6 +18,9 @@ else
   $P -f - < supabase/tests/00_local_supabase_stub.sql
 fi
 for f in supabase/migrations/*.sql; do $P -f - < "$f" > /dev/null; done
+# The migrations put in a few starting rows (for example app_settings). The backup has its own, so empty the new tables first.
+# Safe: the migrations above only succeed on an empty database, so nothing but those rows can be here.
+$P -c "do \$\$ declare t text; begin for t in select format('%I.%I', schemaname, tablename) from pg_tables where schemaname = 'public' loop execute 'truncate table ' || t || ' cascade'; end loop; end \$\$"
 $P -c "set session_replication_role = replica" -c "\copy auth.users(id, email) from stdin with csv header" < "$W/auth-users.csv"
 $PG_RESTORE --data-only --disable-triggers --no-owner --exit-on-error -d "$TARGET_URL" < "$W/public-data.dump"
 $P -At -f - < scripts/backup-counts.sql > "$W/restored.txt"

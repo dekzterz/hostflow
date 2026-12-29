@@ -509,10 +509,14 @@ try {
   const { data: logs } = await sb.from("audit_logs").select("action").eq("property_id", propId).eq("action", "tm30_export");
   ok((logs ?? []).length >= 1, "opening the TM.30 copy page is written to the audit log");
   await page.goto(BASE + `/tm30/${leaseId}/${me?.guest_id}`);
+  await page.getByRole("link", { name: "มีหลักฐานแล้ว แนบไฟล์" }).click();
+  await page.waitForURL(/\/tm30\/attach\?/);
   await page.fill("#reference", "TEST-TM30-001");
-  await page.setInputFiles("#evidence", { name: "tm30.png", mimeType: "image/png",
+  await page.setInputFiles("#result-file", { name: "tm30.png", mimeType: "image/png",
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
-  await page.getByRole("button", { name: "บันทึกว่าแจ้งแล้ว" }).click();
+  await page.locator("[data-result-page]").waitFor();
+  await page.check("#is_result"); await page.check("#is_theirs");
+  await page.getByRole("button", { name: "บันทึก แจ้งสำเร็จแล้ว" }).click();
   await okUrl();
   const { data: ppl2 } = await sb.rpc("tm30_people", { p_property: propId, p_from: plus(-30) });
   ok(ppl2.find((x) => x.guest_id === me?.guest_id)?.status === "reported", "monthly tenant TM.30 marked reported with reference and evidence");

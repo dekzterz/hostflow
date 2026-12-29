@@ -44,6 +44,7 @@ export function menus(prop: MyProperty): { main: MenuItem[]; groups: MenuGroup[]
       ...show(can(prop, "bookings"), { href: "/bookings", icon: "bed", th: "การจองรายวัน", en: "Daily bookings", hint: ["Airbnb และจองตรง", "Airbnb and direct"] }),
       { href: "/calendar", icon: "calendar", th: "ปฏิทินการจอง", en: "Booking calendar", hint: ["ห้อง 101 และ 103 วันเข้า วันออก สถานะเช็กอิน", "Rooms 101 and 103, arrivals, departures, check-in"] },
       ...show(can(prop, "tm30"), { href: "/tm30", icon: "idcard", th: "ตม.30 และเช็กอินออนไลน์", en: "TM.30 and online check-in", hint: ["ตรวจข้อมูลที่แขกกรอก สถานะรายคน", "Review guest data, status per person"] }),
+      ...show(can(prop, "tm30"), { href: "/tm30/documents", icon: "file", th: "แฟ้มเอกสารแขกต่างชาติ", en: "Foreign guest documents", hint: ["พาสปอร์ตคู่กับหลักฐาน ตม.30 ค้นหาและรวม PDF", "Passport with TM.30 result, search, combined PDF"] }),
     ] },
     { key: "work", icon: "sparkle", title: ["งานประจำวันและสต๊อก", "Daily work and stock"], items: [
       // แจ้งซ่อม / พัสดุ / ประกาศ: hidden from the menu for now (Final Improvement, 22 Dec 2569). The page and its data are kept.
