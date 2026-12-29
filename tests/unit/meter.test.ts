@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cycleStep, meterFlag, nextRoom, photoStats, photoWarning, unitsUsed, type RoundRoom } from "../../src/lib/meter.ts";
+import { costRate, cycleStep, meterFlag, nextRoom, photoStats, photoWarning, unitCost, unitsUsed, type RoundRoom } from "../../src/lib/meter.ts";
 
 const L = { high_factor: 2, low_factor: 0.3, max_units: 2000 };
 
@@ -58,4 +58,19 @@ test("groups and billing readiness: daily / storage rooms never block bills", as
   assert.equal(billingReady({ billing_required: 23, billing_done: 23 }), true);
   assert.equal(billingReady({ billing_required: 23, billing_done: 22 }), false);
   assert.equal(billingReady({ billing_required: 0, billing_done: 0 }), false);
+});
+
+test("owner's cost per unit: this month's bill, then the estimate, then the newest earlier bill", () => {
+  const bills = [{ period_month: "2026-11-01", units: "1000", amount: "4000" }, { period_month: "2026-12-01", units: 3000, amount: 13500 }, { period_month: "2027-02-01", units: 1, amount: 99 }];
+  assert.deepEqual(costRate("2026-12", bills, 5), { rate: 4.5, from: "bill", month: "2026-12" });
+  assert.deepEqual(costRate("2027-01", bills, "5"), { rate: 5, from: "estimate", month: "2027-01" });
+  const r = costRate("2027-01", bills, null);
+  assert.deepEqual(r, { rate: 4.5, from: "last_bill", month: "2026-12" });
+  assert.equal(costRate("2027-01", [], null), null);
+  assert.equal(costRate("2027-01", [{ period_month: "2026-12-01", units: 0, amount: 10 }], null), null);
+  assert.equal(unitCost(66, r), 297);
+  assert.equal(unitCost(0, r), 0);
+  assert.equal(unitCost(null, r), null);
+  assert.equal(unitCost(-3, r), null);
+  assert.equal(unitCost(66, null), null);
 });

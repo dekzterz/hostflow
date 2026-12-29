@@ -6,7 +6,8 @@ import { getT } from "@/lib/i18n";
 import { can } from "@/lib/perm";
 import { Notice } from "@/components/Notice";
 import { monthName, shiftMonth } from "@/lib/rent";
-import { FLAG_TEXT, GROUPS, STATE_TEXT, billingReady, groupOf, nextRoom, normalizeRound } from "@/lib/meter";
+import { fmtMoney } from "@/lib/booking";
+import { FLAG_TEXT, GROUPS, STATE_TEXT, billingReady, costRate, groupOf, nextRoom, normalizeRound, unitCost } from "@/lib/meter";
 import { generateBillsAction } from "../../actions";
 import { cycleMonth, pickMonth, meterRound } from "@/lib/cycle";
 
@@ -19,7 +20,13 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
   const today = todayInBangkok();
   const cycle = await cycleMonth(supabase, prop.property_id, today);
   const month = pickMonth(sp.month, cycle, cycle);
-  const { data, error } = await meterRound(supabase, prop.property_id, month);
+  const seeCost = can(prop, "finance_view");
+  const [{ data, error }, { data: utility }, { data: rates }] = await Promise.all([
+    meterRound(supabase, prop.property_id, month),
+    seeCost ? supabase.from("utility_bills").select("period_month,units,amount").eq("property_id", prop.property_id).eq("kind", "electric")
+      .is("voided_at", null).gt("units", 0).lte("period_month", `${month}-01`).order("period_month", { ascending: false }).limit(1) : { data: null },
+    seeCost ? supabase.from("properties").select("electric_cost_rate").eq("id", prop.property_id).maybeSingle() : { data: null },
+  ]);
   if (error || !data) return <p className="err">{error?.message ?? "error"}</p>;
   const r = normalizeRound(data as Record<string, unknown>);
   const next = nextRoom(r.rooms, null);
@@ -27,6 +34,9 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
   const allDone = r.required > 0 && r.done === r.required;
   const billDone = billingReady(r);
   const bpct = r.billing_required ? Math.round((r.billing_done / r.billing_required) * 100) : 0;
+  // Rooms without a tenant bill (Airbnb, storage): what their electricity costs the owner
+  const cost = seeCost ? costRate(month, utility ?? [], rates?.electric_cost_rate) : null;
+  const about = cost && cost.from !== "bill" ? t("ประมาณ ", "about ") : "";
   const flagged = r.rooms.filter((x) => x.flag);
   const canBill = can(prop, "finance_edit") && (!r.billing_from || month >= r.billing_from);
   const totalAmount = r.rooms.reduce((s, x) => s + (x.amount ?? 0), 0);
@@ -111,6 +121,9 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
         const list = r.rooms.filter((x) => groupOf(x.mode) === g.key);
         if (!list.length) return null;
         const read = list.filter((x) => x.reading_id).length;
+        const own = g.key === "monthly" ? [] : list.filter((x) => x.state === "done" && unitCost(x.units, cost) !== null);
+        const ownUnits = own.reduce((s, x) => s + x.units!, 0);
+        const ownCost = own.reduce((s, x) => s + unitCost(x.units, cost)!, 0);
         return (
           <section key={g.key} className="space-y-1" aria-label={lang === "en" ? g.en : g.th}>
             <h2 className="flex justify-between px-1 text-sm font-semibold"><span>{lang === "en" ? g.en : g.th}</span><span className="text-mute">{read}/{list.length}</span></h2>
@@ -125,7 +138,7 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
                       <b>{x.code}</b>{x.billable && <span className="ml-2 rounded bg-soft px-1.5 text-[10px] text-mute">{t("ออกบิล", "billed")}</span>}
                       <span className="block text-xs text-mute">
                         {x.state === "done"
-                          ? `${x.replaced ? t("เปลี่ยนมิเตอร์ · ", "new meter · ") : ""}${x.prev ?? "–"} → ${x.reading} = ${x.units ?? "–"} ${t("หน่วย", "units")}${x.amount !== null ? ` · ฿${x.amount.toLocaleString()}` : ""}${x.photos.length ? ` · ${t("มีรูป", "photo")}` : ""}`
+                          ? `${x.replaced ? t("เปลี่ยนมิเตอร์ · ", "new meter · ") : ""}${x.prev ?? "–"} → ${x.reading} = ${x.units ?? "–"} ${t("หน่วย", "units")}${x.amount !== null ? ` · ฿${x.amount.toLocaleString()}` : own.includes(x) && x.units! > 0 ? ` · ${about}฿${fmtMoney(unitCost(x.units, cost)!)}` : ""}${x.photos.length ? ` · ${t("มีรูป", "photo")}` : ""}`
                           : x.state === "opening" ? `${t(...STATE_TEXT.opening)}: ${x.reading}${x.photos.length ? ` · ${t("มีรูป", "photo")}` : ""}`
                           : x.state === "needs_opening" ? t(...STATE_TEXT.needs_opening)
                           : t(`ยังไม่จด · เดือนก่อน ${x.prev ?? "–"}`, `Not read · last ${x.prev ?? "–"}`)}
@@ -136,6 +149,19 @@ export default async function MeterRound({ searchParams }: PageProps<"/monthly/m
                 </li>
               ))}
             </ul>
+            {ownUnits > 0 && cost && (
+              <div className="card space-y-1 p-3 text-sm">
+                <p className="flex justify-between gap-2"><span>{t("ค่าไฟรวม", "Electricity total")} · {ownUnits.toLocaleString()} {t("หน่วย", "units")}</span><b>{about}฿{fmtMoney(ownCost)}</b></p>
+                <p className="text-xs text-mute">
+                  {t(`ต้นทุนหน่วยละ ฿${cost.rate.toFixed(2)} `, `Cost ฿${cost.rate.toFixed(2)} per unit, `)}
+                  {cost.from === "bill" ? t("จากบิลการไฟฟ้าเดือนนี้", "from this month's utility bill")
+                    : cost.from === "estimate" ? t("ตามอัตราประมาณการที่ตั้งไว้", "the estimate rate you set")
+                    : t(`จากบิลการไฟฟ้า${monthName(cost.month, lang)} จะเปลี่ยนเป็นยอดจริงเมื่อบันทึกบิลเดือนนี้`, `from the ${monthName(cost.month, lang)} utility bill; becomes exact once this month's bill is saved`)}
+                  {own.length < list.length && t(` · ยังไม่รวม ${list.length - own.length} ห้องที่ยังไม่มีหน่วย`, ` · ${list.length - own.length} room(s) without units not included`)}
+                </p>
+                {g.key === "daily" && <Link href="/report/daily-rooms" className="block text-sage">{t("ดูค่าไฟห้อง Airbnb ย้อนหลังรายเดือน ›", "Airbnb electricity, month by month ›")}</Link>}
+              </div>
+            )}
           </section>
         );
       })}
