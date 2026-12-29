@@ -123,3 +123,23 @@ export function cycleStep(day: number, r: { read_day: number; bill_day: number; 
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
+
+export type CostRate = { rate: number; from: "bill" | "estimate" | "last_bill"; month: string };
+
+/** What one unit costs the owner: this month's utility bill, else the estimate set by the owner, else the newest earlier bill.
+ *  `bills` = utility bills up to this month. Null when there is nothing to go on (no number is made up). */
+export function costRate(month: string, bills: { period_month: string; units: unknown; amount: unknown }[], estimate: unknown): CostRate | null {
+  const usable = bills
+    .map((b) => ({ month: b.period_month.slice(0, 7), units: n(b.units), amount: n(b.amount) }))
+    .filter((b) => b.month <= month && b.units !== null && b.units > 0 && b.amount !== null)
+    .sort((a, b) => b.month.localeCompare(a.month));
+  const last = usable[0];
+  const rate = last ? Math.round((last.amount! / last.units!) * 10000) / 10000 : 0;   // same rounding as private.electric_rate
+  if (last?.month === month) return { rate, from: "bill", month };
+  const est = n(estimate);
+  if (est !== null) return { rate: est, from: "estimate", month };
+  return last ? { rate, from: "last_bill", month: last.month } : null;
+}
+
+/** The owner's cost of a room's units; null while there are no (valid) units. */
+export const unitCost = (units: number | null, r: CostRate | null) => (units === null || units < 0 || !r ? null : round2(units * r.rate));
